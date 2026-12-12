@@ -1,6 +1,7 @@
 # degitx common — architecture
 
-`common` is a cross-platform C++20 library of reusable primitives (namespace `degitx`).
+`common` is a cross-platform C++20 library of reusable building blocks (namespace `degitx`):
+foundational types, data structures and algorithms, codecs, and complete shared components.
 It exists so that the same things — error handling, containers, JSON, an event loop,
 sockets, HTTP, logging — are written **once**, tested and benchmarked properly, and
 shared by every project instead of being re-implemented in each of them.
@@ -18,8 +19,8 @@ Decisions that change this document are recorded as ADRs in `docs/adr/`.
 ## 1. Scope
 
 **Belongs in common:** anything generic that more than one project needs or plausibly will:
-foundational types, containers, codecs and parsers, OS abstraction, async runtime,
-networking and protocols, logging/metrics, storage wrappers, service hosting.
+foundational types, data structures and algorithms, codecs and parsers, OS abstraction,
+async runtime, networking and protocols, logging/metrics, storage wrappers, service hosting.
 
 **Does not belong in common:**
 - application or domain logic (content items, P2P overlay, game code);
@@ -27,7 +28,7 @@ networking and protocols, logging/metrics, storage wrappers, service hosting.
   — it may move here later if it becomes shared;
 - game/graphics math (`dx/math`) — out of scope for now.
 
-A primitive is added to common **when a consumer needs it**, not speculatively.
+Code is added to common **when a consumer needs it**, not speculatively.
 The plan orders work by what dxdemon needs first.
 
 ---
@@ -317,7 +318,11 @@ using Status = Result<void>;
 - `std::format` for formatting; our types provide `std::formatter` specializations.
 - Wall time is `std::chrono::system_clock` (UTC, microsecond precision in persisted forms);
   durations and deadlines use `steady_clock`. No tzdb: local time is obtained from the OS
-  (`sys`) when needed (cron).
+  (`sys`) when needed (cron). `UtcTime` is `sys_time<microseconds>`; leap seconds are not
+  counted (a parsed `:60` is the next minute). Calendar math is our own constexpr code
+  (Hinnant's algorithms), not `std::chrono::year_month_day` formatting/parsing, which is uneven
+  across standard libraries. Strict parsers (`parse_rfc3339`, `parse_http_date`) follow their
+  RFCs; `parse_rss_date` is the explicit tolerant one for feeds and mail.
 
 ### 6.5 Concurrency and async
 

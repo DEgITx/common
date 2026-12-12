@@ -1,11 +1,16 @@
 # degitx common
 
-Cross-platform C++20 library of reusable primitives: core types and containers, JSON/XML,
-an async runtime (event loop + coroutines), networking, HTTP/WebSocket, logging, metrics,
-SQLite wrapper and a service host. Namespace `degitx`, MIT license.
+Cross-platform C++20 library of reusable building blocks, namespace `degitx`, MIT license:
 
-Written once, tested, benchmarked and fuzzed, and shared by several projects instead of being
-re-implemented in each of them.
+- **Foundations** — error model and `Result<T>`, data structures (containers, lock-free queues,
+  arenas), byte I/O, text and time utilities;
+- **Algorithms and codecs** — hashing and checksums, UTF-8, hex/base64, number parsing,
+  JSON/XML, compression;
+- **Ready-made components** — an async runtime (event loop + coroutines), networking, TLS,
+  HTTP/WebSocket, logging, metrics, a SQLite wrapper and a service host.
+
+Each piece is written once, tested, benchmarked and fuzzed, and shared by several projects
+instead of being re-implemented in each of them.
 
 **Status:** early development — the project skeleton is in place, components arrive stage by
 stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.

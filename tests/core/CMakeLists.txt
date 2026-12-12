@@ -19,7 +19,9 @@ degitx_add_test(core
         ring_buffer_test.cpp
         scope_exit_test.cpp
         small_vector_test.cpp
+        stopwatch_test.cpp
         strings_test.cpp
+        time_test.cpp
         utf8_test.cpp
         version_test.cpp
 )

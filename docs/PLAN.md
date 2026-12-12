@@ -7,7 +7,8 @@ Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: 
 (ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
 `RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`), memory (`AlignedBuffer`, `MonotonicArena`,
 `ArenaScope`), strings (`ascii`, `strings`, `utf8`, `parse`, `encoding`; fuzz targets `utf8`,
-`encoding`, `parse` replace the placeholder); next: time, PRNG, `Stopwatch`.
+`encoding`, `parse` replace the placeholder), time (`UtcTime`, RFC 3339, HTTP dates, tolerant
+RSS/mail dates; fuzz target `time`), `Stopwatch`; next: PRNG (ADR).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -382,9 +383,9 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `utf8.hpp` | `utf8_is_valid`, `utf8_valid_prefix`, `utf8_decode`, `utf8_encode`, `utf8_append`, `utf8_sanitize`, `utf8_append_sanitized`, `utf8_truncate` | new |
 | `parse.hpp` | `parse_int<T>`, `parse_double` (strict grammar; `strtod_l` "C" fallback on libc++) | ii |
 | `encoding.hpp` | `hex_encode`, `hex_decode(_to)`, `base64_encode/decode`, `base64url_encode/decode` | new |
-| `time.hpp` | `UtcTime`, `format_rfc3339`, `parse_rfc3339`, `parse_http_date`, `parse_rss_date` | new |
+| `time.hpp` | `UtcTime`, `utc_now`, `UtcDateTime`/`to_date_time`, `make_utc_time`, `format_rfc3339`/`append_rfc3339`, `parse_rfc3339`, `format_http_date`, `parse_http_date`, `parse_rss_date` | new |
 | `random.hpp` | `Xoshiro256` or PCG (ADR) | new |
-| `stopwatch.hpp` | `Stopwatch` | ii |
+| `stopwatch.hpp` | `Stopwatch`, `BasicStopwatch<Clock>` (testable clock) | ii |
 
 **sys** (`degitx::sys`): `last_os_error`, `File`, `read_file`, `write_file`, `write_file_atomic` (new);
 `MappedFile`, `DynamicLibrary`, `CpuInfo`/`cpu_info()` (ii); `get_env`, `config_dir`, `data_dir`,

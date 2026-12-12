@@ -32,7 +32,10 @@ degitx_add_component(core
         scope_exit.hpp
         small_vector.hpp
         spsc_queue.hpp
+        stopwatch.hpp
         strings.hpp
+        time.cpp
+        time.hpp
         utf8.cpp
         utf8.hpp
         version.cpp

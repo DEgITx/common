@@ -26,5 +26,8 @@ Versions are `0.x` until the API settles; consumers pin commits.
   `split_once`), `utf8.hpp` (validation, decoding with maximal-subpart errors, encoding,
   sanitizing, truncation), `parse.hpp` (`parse_int<T>`, `parse_double`), `encoding.hpp` (hex,
   base64, base64url). Fuzz targets `utf8`, `encoding`, `parse` replace the `smoke` placeholder.
+- `degitx::core` time: `time.hpp` (`UtcTime`, `utc_now`, `to_date_time`, `make_utc_time`,
+  RFC 3339 format/parse, HTTP date format/parse in all three RFC 9110 forms, tolerant
+  `parse_rss_date`), `stopwatch.hpp` (`Stopwatch`, `BasicStopwatch<Clock>`); fuzz target `time`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.
