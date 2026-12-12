@@ -51,7 +51,7 @@ CheckOptions:
   - { key: readability-identifier-naming.TypeAliasCase,              value: CamelCase }
   - { key: readability-identifier-naming.TypedefCase,                value: CamelCase }
   # Standard-library-compatible member types (value_type, iterator, promise_type, ...).
-  - { key: readability-identifier-naming.TypeAliasIgnoredRegexp,     value: '^([a-z_]+_type|rebind|is_transparent|iterator|const_iterator|reverse_iterator|const_reverse_iterator|reference|const_reference|pointer|const_pointer)$' }
+  - { key: readability-identifier-naming.TypeAliasIgnoredRegexp,     value: '^([a-z_]+_type|rebind|is_transparent|iterator_concept|iterator_category|iterator|const_iterator|reverse_iterator|const_reverse_iterator|reference|const_reference|pointer|const_pointer)$' }
   - { key: readability-identifier-naming.FunctionCase,               value: lower_case }
   - { key: readability-identifier-naming.MethodCase,                 value: lower_case }
   - { key: readability-identifier-naming.ParameterCase,              value: lower_case }
@@ -70,4 +70,6 @@ CheckOptions:
   - { key: readability-identifier-naming.MacroDefinitionCase,        value: UPPER_CASE }
   - { key: readability-implicit-bool-conversion.AllowPointerConditions, value: true }
   - { key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor, value: true }
+  # Raw element storage (std::byte arrays) is deliberately left uninitialized.
+  - { key: cppcoreguidelines-pro-type-member-init.IgnoreArrays,       value: true }
   - { key: misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic, value: true }

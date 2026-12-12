@@ -4,8 +4,9 @@ Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the wor
 
 Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: `compiler.hpp`,
 `assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
-(ADR 0002), `crc32`/`crc32c`; next: containers, memory, strings, time, PRNG. Living document — update stage status as
-work lands.
+(ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
+`RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`); next: memory, strings, time, PRNG.
+Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
 stable. If a stage is split, use suffixes (`4a`, `4b`) rather than renumbering.
@@ -312,6 +313,10 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 6. Local time for cron without tzdb: OS APIs per platform — stage 9.
 7. `io_uring` backend on Linux — only if benchmarks show a real benefit.
 8. Install/export and a vcpkg port — when a consumer that is not a submodule appears.
+9. `MpmcQueue` under N:N contention: with 2 producers + 2 consumers it is slower than a
+   mutex + `std::deque` on the hybrid x64 dev machine (~150 vs ~95 ns per item; 1P1C: 8 vs
+   49 ns). Padding cells and CAS backoff did not help — the shared positions are the limit.
+   Revisit (sharded or ticket-based design) if a consumer needs N:N throughput — stage 4.
 
 ---
 
@@ -365,11 +370,11 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `endian.hpp`, `byte_io.hpp` | `byteswap`, `load_le/be<T>`, `store_le/be<T>`, `ByteReader`, `ByteWriter`, `append_le/be` (bit tricks: `<bit>`) | L `bittorrent/byte_io` |
 | `hash.hpp` | `hash_bytes` (rapidhash V3), `hash_mix`, `hash_combine`, `Hash<T>`, `TransparentHash` | rapidhash (MIT) + dx mixers, ADR 0002 |
 | `crc.hpp` | `crc32`, `crc32c` | new |
-| `small_vector.hpp` | `SmallVector<T, N>` | ii |
-| `inplace_function.hpp`, `function_ref.hpp` | `InplaceFunction<Sig, Cap>`, `FunctionRef<Sig>` | dx, ii |
-| `ring_buffer.hpp` | `RingBuffer<T>` | L, dx |
-| `mpmc_queue.hpp`, `spsc_queue.hpp` | `MpmcQueue<T>`, `SpscQueue<T>` | dx, new |
-| `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize` | ii |
+| `small_vector.hpp` | `SmallVector<T, N>`, `erase`, `erase_if` | ii |
+| `inplace_function.hpp`, `function_ref.hpp` | `InplaceFunction<Sig, Cap>` (move-only), `FunctionRef<Sig>` | dx, ii |
+| `ring_buffer.hpp` | `RingBuffer<T>` (growable deque in one block) | L, dx |
+| `mpmc_queue.hpp`, `spsc_queue.hpp` | `MpmcQueue<T>` (Vyukov), `SpscQueue<T>` (cached indices) | dx, new |
+| `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize`, `kDestructiveInterferenceSize` | ii |
 | `memory.hpp`, `arena.hpp` | `AlignedBuffer`, `MonotonicArena`, `ArenaScope` | ii, dx |
 | `ascii.hpp`, `strings.hpp` | `ascii_lower`, `iequals`, `trim`, `split` | new |
 | `utf8.hpp` | `utf8_validate`, `utf8_decode`, `utf8_encode` | new |

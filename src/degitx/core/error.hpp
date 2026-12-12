@@ -191,16 +191,21 @@ static_assert(sizeof(Error) == 16);
 
 } // namespace degitx
 
+// format() is a template over the context, as the standard's Formatter requirements expect:
+// libc++ (NDK r28) checks formattability with a context other than std::format_context and
+// rejects a formatter that accepts only std::format_context.
 template <>
 struct std::formatter<degitx::Error> : std::formatter<std::string_view> {
-    auto format(const degitx::Error& error, std::format_context& context) const {
+    template <class FormatContext>
+    auto format(const degitx::Error& error, FormatContext& context) const {
         return std::formatter<std::string_view>::format(error.message(), context);
     }
 };
 
 template <>
 struct std::formatter<degitx::Errc> : std::formatter<std::string_view> {
-    auto format(degitx::Errc code, std::format_context& context) const {
+    template <class FormatContext>
+    auto format(degitx::Errc code, FormatContext& context) const {
         return std::formatter<std::string_view>::format(degitx::to_string(code), context);
     }
 };

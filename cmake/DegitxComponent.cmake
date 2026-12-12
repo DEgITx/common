@@ -80,6 +80,8 @@ function(degitx_add_test component)
     add_executable(${target} ${ARG_SOURCES})
     target_link_libraries(${target} PRIVATE degitx::${component} ${ARG_DEPS}
                                             GTest::gtest GTest::gmock GTest::gtest_main)
+    # Shared test helpers: #include <support/...>.
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     degitx_target_options(${target} TEST)
     if(NOT CMAKE_CROSSCOMPILING)
         gtest_discover_tests(${target} DISCOVERY_MODE PRE_TEST TEST_PREFIX "${component}.")

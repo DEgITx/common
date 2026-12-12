@@ -31,6 +31,26 @@
 #define DEGITX_NO_UNIQUE_ADDRESS [[no_unique_address]]
 #endif
 
+// DEGITX_LIFETIMEBOUND on a parameter: the returned object (or the constructed object, for a
+// constructor) refers to that argument. Clang then diagnoses binding it to a temporary that dies
+// first, e.g. `FunctionRef<void()> f = [] {};`. Other compilers ignore the annotation.
+#if DEGITX_COMPILER_CLANG
+#define DEGITX_LIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define DEGITX_LIFETIMEBOUND
+#endif
+
+// MSVC warns (C4324, level 4) whenever alignas() pads a class, which is exactly the intent of
+// cache-line separation. These wrap such class definitions in public headers.
+#if DEGITX_COMPILER_MSVC
+#define DEGITX_DISABLE_PADDING_WARNING_BEGIN                                                       \
+    __pragma(warning(push)) __pragma(warning(disable : 4324))
+#define DEGITX_DISABLE_PADDING_WARNING_END __pragma(warning(pop))
+#else
+#define DEGITX_DISABLE_PADDING_WARNING_BEGIN
+#define DEGITX_DISABLE_PADDING_WARNING_END
+#endif
+
 // Stops in an attached debugger (or crashes with a breakpoint trap when there is none).
 #if DEGITX_COMPILER_MSVC_ABI
 #define DEGITX_DEBUG_BREAK() __debugbreak()

@@ -4,17 +4,26 @@ degitx_add_component(core
         assert.hpp
         byte_io.hpp
         compiler.hpp
+        cpu_relax.hpp
         crc.cpp
         crc.hpp
+        detail/callable.hpp
+        detail/uninitialized.hpp
         endian.hpp
         error.cpp
         error.hpp
+        function_ref.hpp
         hash.hpp
+        inplace_function.hpp
+        mpmc_queue.hpp
         platform.hpp
         platform/cpu_features.hpp
         result.cpp
         result.hpp
+        ring_buffer.hpp
         scope_exit.hpp
+        small_vector.hpp
+        spsc_queue.hpp
         version.cpp
         version.hpp
     WINDOWS_SOURCES

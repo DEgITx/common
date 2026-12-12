@@ -14,3 +14,9 @@ Versions are `0.x` until the API settles; consumers pin commits.
   (`ByteReader`, `ByteWriter`, `append_le/be/bytes`), `hash.hpp` (`hash_bytes` = rapidhash V3,
   `hash_mix`, `hash_combine`, `Hash<T>`, `TransparentHash`; ADR 0002), `crc.hpp` (`crc32`,
   `crc32c` with SSE4.2 / ARMv8 CRC acceleration).
+- `degitx::core` containers: `SmallVector<T, N>`, `FunctionRef<R(Args...)>`,
+  `InplaceFunction<R(Args...), Capacity>`, `RingBuffer<T>`, `MpmcQueue<T>`, `SpscQueue<T>`;
+  `cpu_relax.hpp` (`cpu_relax`, `kCacheLineSize`, `kDestructiveInterferenceSize`);
+  `DEGITX_LIFETIMEBOUND` in `compiler.hpp`.
+- Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
+  `std::format("{}", error)` compiles with the libc++ of NDK r28.

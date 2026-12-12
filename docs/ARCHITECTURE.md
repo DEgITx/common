@@ -284,8 +284,13 @@ using Status = Result<void>;
   where they demonstrably win (`SmallVector`, ring buffers, I/O buffers) — each must have a
   benchmark against the `std` alternative.
 - Arenas are `std::pmr::memory_resource` implementations (monotonic, with marker/rewind
-  scopes), so they work with `std::pmr::vector` / `std::pmr::string` and our containers. They
-  align the **address**, not the offset, and check size arithmetic for overflow.
+  scopes), so they work with `std::pmr::vector` / `std::pmr::string` and the other `std::pmr`
+  containers. They align the **address**, not the offset, and check size arithmetic for overflow.
+- Our containers (`SmallVector`, `RingBuffer`, the queues) take no allocator parameter: they
+  exist to avoid or amortize allocation, and allocator propagation would complicate every move
+  and swap. An arena-backed variant, if ever needed, gets an ADR.
+- Container element types may throw from constructors and copies (strong guarantee on growth,
+  `move_if_noexcept` semantics); destructors must not throw. Our own code still never throws.
 - Shared immutable data travels as `std::shared_ptr<const T>`; payloads broadcast to many
   receivers are serialized once.
 - Out of memory is fatal (terminate); we do not propagate allocation failure as `Result`,
