@@ -41,6 +41,7 @@
 //   DEALINGS IN THE SOFTWARE.
 
 #include <degitx/core/compiler.hpp>
+#include <degitx/core/detail/int128.hpp>
 #include <degitx/core/endian.hpp>
 
 #include <array>
@@ -53,10 +54,6 @@
 #include <string_view>
 #include <type_traits>
 
-#if DEGITX_COMPILER_MSVC
-#include <intrin.h> // _umul128, __umulh
-#endif
-
 namespace degitx {
 namespace detail::rapidhash {
 
@@ -67,37 +64,9 @@ inline constexpr std::array<std::uint64_t, 8> kSecret = {
 
 // 64x64 -> 128-bit multiply: a = low half, b = high half.
 DEGITX_FORCEINLINE constexpr void mum(std::uint64_t& a, std::uint64_t& b) noexcept {
-#if defined(__SIZEOF_INT128__)
-    __extension__ typedef unsigned __int128 U128; // NOLINT(modernize-use-using)
-    const U128 product = static_cast<U128>(a) * b;
-    a = static_cast<std::uint64_t>(product);
-    b = static_cast<std::uint64_t>(product >> 64U);
-#else
-    if (!std::is_constant_evaluated()) {
-#if DEGITX_ARCH_X64
-        a = _umul128(a, b, &b);
-#else
-        const std::uint64_t high = __umulh(a, b);
-        a *= b;
-        b = high;
-#endif
-        return;
-    }
-    const std::uint64_t ha = a >> 32U;
-    const std::uint64_t hb = b >> 32U;
-    const std::uint64_t la = a & 0xFFFFFFFFU;
-    const std::uint64_t lb = b & 0xFFFFFFFFU;
-    const std::uint64_t rh = ha * hb;
-    const std::uint64_t rm0 = ha * lb;
-    const std::uint64_t rm1 = hb * la;
-    const std::uint64_t rl = la * lb;
-    const std::uint64_t t = rl + (rm0 << 32U);
-    std::uint64_t carry = t < rl ? 1U : 0U;
-    const std::uint64_t low = t + (rm1 << 32U);
-    carry += low < t ? 1U : 0U;
-    a = low;
-    b = rh + (rm0 >> 32U) + (rm1 >> 32U) + carry;
-#endif
+    const WideProduct product = multiply_wide(a, b);
+    a = product.low;
+    b = product.high;
 }
 
 DEGITX_FORCEINLINE constexpr std::uint64_t mix(std::uint64_t a, std::uint64_t b) noexcept {

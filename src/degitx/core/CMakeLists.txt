@@ -11,6 +11,7 @@ degitx_add_component(core
         crc.cpp
         crc.hpp
         detail/callable.hpp
+        detail/int128.hpp
         detail/uninitialized.hpp
         encoding.cpp
         encoding.hpp
@@ -26,6 +27,7 @@ degitx_add_component(core
         parse.hpp
         platform.hpp
         platform/cpu_features.hpp
+        random.hpp
         result.cpp
         result.hpp
         ring_buffer.hpp

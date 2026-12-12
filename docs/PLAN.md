@@ -2,13 +2,14 @@
 
 Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
 
-Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: `compiler.hpp`,
+Status: **stage 0 done** (all CI jobs green). **Stage 1 code complete** (pending CI) — `compiler.hpp`,
 `assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
 (ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
 `RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`), memory (`AlignedBuffer`, `MonotonicArena`,
 `ArenaScope`), strings (`ascii`, `strings`, `utf8`, `parse`, `encoding`; fuzz targets `utf8`,
 `encoding`, `parse` replace the placeholder), time (`UtcTime`, RFC 3339, HTTP dates, tolerant
-RSS/mail dates; fuzz target `time`), `Stopwatch`; next: PRNG (ADR).
+RSS/mail dates; fuzz target `time`), `Stopwatch`, PRNG (`Xoshiro256PlusPlus`, `SplitMix64` and
+portable distributions; ADR 0003). Next: stage 2 (JSON).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -112,7 +113,7 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
   no locale), hex and base64/base64url encode/decode.
 - Time: `UtcTime` (system_clock, µs), format/parse RFC 3339, RFC 1123/822 (HTTP, RSS, mail),
   tolerant RSS date parsing as a separate explicit function.
-- Non-crypto PRNG (xoshiro256** or PCG — ADR together with the hash).
+- Non-crypto PRNG: xoshiro256++ and portable distributions (ADR 0003).
 
 Benchmarks: hash vs. `std::hash` and FNV, crc32/crc32c, base64, UTF-8 validation,
 `SmallVector` vs `std::vector`, queue throughput (1P1C, NPNC).
@@ -308,7 +309,7 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 
 ## 4. Open questions
 
-1. PRNG algorithm choice (xoshiro256** vs PCG) — ADR in stage 1 (hash: ADR 0002).
+1. ~~PRNG algorithm choice~~ — resolved: xoshiro256++ (ADR 0003).
 2. zlib vs zlib-ng; keep a zero-dependency inflate (from ii) as a fallback? — stage 6.
 3. Android minimum API level and iOS minimum version — confirm at P1/P2.
 4. DNS: is `getaddrinfo` on the thread pool enough, or do we need our own async resolver? — stage 5.
@@ -384,7 +385,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `parse.hpp` | `parse_int<T>`, `parse_double` (strict grammar; `strtod_l` "C" fallback on libc++) | ii |
 | `encoding.hpp` | `hex_encode`, `hex_decode(_to)`, `base64_encode/decode`, `base64url_encode/decode` | new |
 | `time.hpp` | `UtcTime`, `utc_now`, `UtcDateTime`/`to_date_time`, `make_utc_time`, `format_rfc3339`/`append_rfc3339`, `parse_rfc3339`, `format_http_date`, `parse_http_date`, `parse_rss_date` | new |
-| `random.hpp` | `Xoshiro256` or PCG (ADR) | new |
+| `random.hpp` | `Xoshiro256PlusPlus`, `SplitMix64`, `RandomGenerator64`, `uniform_below`, `uniform_int`, `uniform_double`, `bernoulli`, `shuffle`, `fill_random` | dx (PCG32), new; ADR 0003 |
 | `stopwatch.hpp` | `Stopwatch`, `BasicStopwatch<Clock>` (testable clock) | ii |
 
 **sys** (`degitx::sys`): `last_os_error`, `File`, `read_file`, `write_file`, `write_file_atomic` (new);

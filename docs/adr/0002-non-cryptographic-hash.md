@@ -43,4 +43,4 @@ Measured (Windows x64, release, median; ns per call):
 - One hash for all components; consumers needing persistence-stable hashes must use a
   specified algorithm (CRC32C, SHA-256) instead.
 - No HashDoS resistance by default; tables exposed to adversarial keys can pass a secret seed.
-- The PRNG choice (planned in the same ADR) is deferred to its own ADR when `random.hpp` lands.
+- The PRNG choice (planned in the same ADR) got its own ADR: 0003.

@@ -29,3 +29,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## xoshiro256++ and SplitMix64
+
+Used in: `src/degitx/core/random.hpp` (`Xoshiro256PlusPlus`, `SplitMix64`), reimplemented from
+the reference code by David Blackman and Sebastiano Vigna (https://prng.di.unimi.it/), which is
+dedicated to the public domain under CC0 1.0. No notice is required; listed for attribution.

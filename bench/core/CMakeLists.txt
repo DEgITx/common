@@ -4,6 +4,7 @@ degitx_add_bench(core
         hash_bench.cpp
         memory_bench.cpp
         queue_bench.cpp
+        random_bench.cpp
         result_bench.cpp
         strings_bench.cpp
         time_bench.cpp

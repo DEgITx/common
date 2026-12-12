@@ -15,6 +15,7 @@ degitx_add_test(core
         parse_test.cpp
         platform_test.cpp
         queue_test.cpp
+        random_test.cpp
         result_test.cpp
         ring_buffer_test.cpp
         scope_exit_test.cpp

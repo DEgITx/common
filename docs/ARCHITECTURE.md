@@ -11,7 +11,7 @@ Consumers, in order of adoption:
 2. **librats** — P2P networking library (will migrate from its own `core/`/`util/`).
 3. Other projects (`dx`, `ii`, ...) later, as needed.
 
-Status: design agreed; stage 0 done, stage 1 (core) in progress (see `docs/PLAN.md`).
+Status: design agreed; stage 0 done, stage 1 (core) code complete (see `docs/PLAN.md`).
 Decisions that change this document are recorded as ADRs in `docs/adr/`.
 
 ---
@@ -301,7 +301,7 @@ using Status = Result<void>;
   except for explicitly bounded/limit-checked allocations (e.g. a parser refusing input that
   exceeds a configured size).
 
-### 6.4 Strings, text and time
+### 6.4 Strings, text, time and randomness
 
 - UTF-8 `std::string` / `std::string_view`; no own string class. `char8_t` is not used in APIs.
 - Number parsing and formatting via `std::from_chars` / `std::to_chars` — never locale-dependent
@@ -323,6 +323,12 @@ using Status = Result<void>;
   (Hinnant's algorithms), not `std::chrono::year_month_day` formatting/parsing, which is uneven
   across standard libraries. Strict parsers (`parse_rfc3339`, `parse_http_date`) follow their
   RFCs; `parse_rss_date` is the explicit tolerant one for feeds and mail.
+- Randomness (ADR 0003): `Xoshiro256PlusPlus` with our own distributions (`uniform_int`,
+  `uniform_double`, `shuffle`, ...), so a seeded generator gives the same values on every
+  platform; `std::` distributions are implementation-specific and are not used for anything that
+  must be reproducible. It is not a secret source: keys, tokens and anti-spoofing ids come from
+  the OS CSPRNG (`sys::secure_random`). No process-wide generator: each user owns one per
+  thread, streams split with `jump()`.
 
 ### 6.5 Concurrency and async
 

@@ -29,5 +29,9 @@ Versions are `0.x` until the API settles; consumers pin commits.
 - `degitx::core` time: `time.hpp` (`UtcTime`, `utc_now`, `to_date_time`, `make_utc_time`,
   RFC 3339 format/parse, HTTP date format/parse in all three RFC 9110 forms, tolerant
   `parse_rss_date`), `stopwatch.hpp` (`Stopwatch`, `BasicStopwatch<Clock>`); fuzz target `time`.
+- `degitx::core` random: `random.hpp` (`Xoshiro256PlusPlus` with `jump` / `long_jump`,
+  `SplitMix64`, `RandomGenerator64`, and platform-independent `uniform_below`, `uniform_int`,
+  `uniform_double`, `bernoulli`, `shuffle`, `fill_random`; ADR 0003). The sequences produced for
+  a seed are part of the API.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.
