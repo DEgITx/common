@@ -9,8 +9,15 @@ Cross-platform C++20 library of reusable building blocks, namespace `degitx`, MI
 - **Ready-made components** — an async runtime (event loop + coroutines), networking, TLS,
   HTTP/WebSocket, logging, metrics, a SQLite wrapper and a service host.
 
-Each piece is written once, tested, benchmarked and fuzzed, and shared by several projects
-instead of being re-implemented in each of them.
+Each piece is written once and shared by several projects instead of being re-implemented in
+each of them, so it is held to one bar:
+
+- **Efficient** — no hidden copies or allocations on hot paths, zero-copy parsing where the
+  format allows, hardware acceleration where the CPU has it (CRC32C), no CPU use when idle;
+- **Proven** — unit tests including error paths, benchmarks for hot paths, fuzz targets for
+  parsers of untrusted input, clean under sanitizers;
+- **Predictable** — no exceptions (`Result<T>`), RAII, documented ownership and thread-safety,
+  standard library only by default.
 
 **Status:** early development — the project skeleton is in place, components arrive stage by
 stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.
