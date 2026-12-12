@@ -1,20 +1,25 @@
 degitx_add_test(core
     SOURCES
         arena_test.cpp
+        ascii_test.cpp
         assert_test.cpp
         byte_io_test.cpp
         compiler_test.cpp
         crc_test.cpp
+        encoding_test.cpp
         endian_test.cpp
         error_test.cpp
         function_test.cpp
         hash_test.cpp
         memory_test.cpp
+        parse_test.cpp
         platform_test.cpp
         queue_test.cpp
         result_test.cpp
         ring_buffer_test.cpp
         scope_exit_test.cpp
         small_vector_test.cpp
+        strings_test.cpp
+        utf8_test.cpp
         version_test.cpp
 )

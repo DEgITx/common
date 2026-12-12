@@ -2,6 +2,7 @@ degitx_add_component(core
     SOURCES
         arena.cpp
         arena.hpp
+        ascii.hpp
         assert.cpp
         assert.hpp
         byte_io.hpp
@@ -11,6 +12,8 @@ degitx_add_component(core
         crc.hpp
         detail/callable.hpp
         detail/uninitialized.hpp
+        encoding.cpp
+        encoding.hpp
         endian.hpp
         error.cpp
         error.hpp
@@ -19,6 +22,8 @@ degitx_add_component(core
         inplace_function.hpp
         memory.hpp
         mpmc_queue.hpp
+        parse.cpp
+        parse.hpp
         platform.hpp
         platform/cpu_features.hpp
         result.cpp
@@ -27,6 +32,9 @@ degitx_add_component(core
         scope_exit.hpp
         small_vector.hpp
         spsc_queue.hpp
+        strings.hpp
+        utf8.cpp
+        utf8.hpp
         version.cpp
         version.hpp
     WINDOWS_SOURCES
@@ -37,6 +45,8 @@ degitx_add_component(core
     POSIX_SOURCES
         platform/error_platform.hpp
         platform/error_posix.cpp
+        platform/strtod.hpp
+        platform/strtod_posix.cpp
     LINUX_SOURCES
         platform/cpu_features_linux.cpp
         platform/cpuid_x64.hpp

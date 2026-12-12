@@ -304,7 +304,16 @@ using Status = Result<void>;
 
 - UTF-8 `std::string` / `std::string_view`; no own string class. `char8_t` is not used in APIs.
 - Number parsing and formatting via `std::from_chars` / `std::to_chars` — never locale-dependent
-  functions (`strtod`, `snprintf("%g")`, `iostream`).
+  functions (`strtod`, `snprintf("%g")`, `iostream`). One exception, hidden in `parse_double`:
+  libc++ before 20 (Apple, NDK r28) lacks `from_chars` for `double`, so there it uses `strtod_l`
+  with an explicit "C" locale, after validating the grammar itself — results are identical on
+  every platform.
+- Invalid UTF-8 is handled per "maximal subpart" (Unicode §3.9, WHATWG): decoders report the
+  length of the bad subpart, sanitizers replace it with one U+FFFD. Validation is strict
+  (no overlongs, surrogates, values above U+10FFFF).
+- Text codecs for untrusted input are strict (no whitespace, canonical padding and trailing
+  bits); tolerant variants are separate, explicitly named functions where a format needs them
+  (MIME, RSS dates).
 - `std::format` for formatting; our types provide `std::formatter` specializations.
 - Wall time is `std::chrono::system_clock` (UTC, microsecond precision in persisted forms);
   durations and deadlines use `steady_clock`. No tzdb: local time is obtained from the OS

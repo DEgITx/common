@@ -21,5 +21,10 @@ Versions are `0.x` until the API settles; consumers pin commits.
 - `degitx::core` memory: `memory.hpp` (`align_up`, `is_aligned`, `AlignedBuffer`), `arena.hpp`
   (`MonotonicArena` — a `std::pmr::memory_resource` with markers — and `ArenaScope`);
   `DEGITX_ASAN_ENABLED` in `compiler.hpp`.
+- `degitx::core` strings: `ascii.hpp` (locale-independent classes, case conversion, `iequals`,
+  `AsciiCaseInsensitiveHash` / `AsciiCaseInsensitiveEqual`), `strings.hpp` (`trim`, lazy `split`,
+  `split_once`), `utf8.hpp` (validation, decoding with maximal-subpart errors, encoding,
+  sanitizing, truncation), `parse.hpp` (`parse_int<T>`, `parse_double`), `encoding.hpp` (hex,
+  base64, base64url). Fuzz targets `utf8`, `encoding`, `parse` replace the `smoke` placeholder.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

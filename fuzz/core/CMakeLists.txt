@@ -1,6 +1,12 @@
-# Plumbing check for the fuzzing setup; replaced by real core targets (utf8, base64, time)
-# in stage 1.
-degitx_add_fuzz(smoke
-    SOURCES smoke_fuzz.cpp
+degitx_add_fuzz(encoding
+    SOURCES encoding_fuzz.cpp
+    DEPS degitx::core
+)
+degitx_add_fuzz(parse
+    SOURCES parse_fuzz.cpp
+    DEPS degitx::core
+)
+degitx_add_fuzz(utf8
+    SOURCES utf8_fuzz.cpp
     DEPS degitx::core
 )

@@ -6,7 +6,8 @@ Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: 
 `assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
 (ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
 `RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`), memory (`AlignedBuffer`, `MonotonicArena`,
-`ArenaScope`); next: strings, time, PRNG.
+`ArenaScope`), strings (`ascii`, `strings`, `utf8`, `parse`, `encoding`; fuzz targets `utf8`,
+`encoding`, `parse` replace the placeholder); next: time, PRNG, `Stopwatch`.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -80,7 +81,7 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
 - `.clang-format`, `.clang-tidy`, `.editorconfig`, `.gitattributes` (LF), `.gitignore`
   (`build/`, `reference/`, IDE files).
 - CI (`.github/workflows/ci.yml`): Windows, Linux, macOS matrix as in the presets; Android build;
-  clang-format check; fuzz smoke job (placeholder target until stage 2).
+  clang-format check; fuzz smoke job (placeholder target until stage 1 strings).
 - `tools/dev-env.ps1` (enter VS Build Tools environment), `tools/android-test.ps1`
   (adb push + run test binaries on a device/emulator, collect results).
 - `core` with `platform.hpp` and `version.hpp`; one test, one benchmark, one fuzz target to prove
@@ -377,10 +378,10 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `mpmc_queue.hpp`, `spsc_queue.hpp` | `MpmcQueue<T>` (Vyukov), `SpscQueue<T>` (cached indices) | dx, new |
 | `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize`, `kDestructiveInterferenceSize` | ii |
 | `memory.hpp`, `arena.hpp` | `align_up`, `is_aligned`, `AlignedBuffer`, `MonotonicArena` (`std::pmr::memory_resource`, markers, ASan poisoning), `ArenaScope` | ii, dx |
-| `ascii.hpp`, `strings.hpp` | `ascii_lower`, `iequals`, `trim`, `split` | new |
-| `utf8.hpp` | `utf8_validate`, `utf8_decode`, `utf8_encode` | new |
-| `parse.hpp` | `parse_int<T>`, `parse_double` | ii |
-| `encoding.hpp` | `hex_encode/decode`, `base64_encode/decode` (+ url alphabet) | new |
+| `ascii.hpp`, `strings.hpp` | `ascii_is_*`, `ascii_to_lower/upper`, `ascii_lower/upper(_in_place)`, `iequals`, `istarts_with`, `iends_with`, `AsciiCaseInsensitiveHash/Equal`; `trim*`, `split` (lazy `SplitView`), `split_once` | new |
+| `utf8.hpp` | `utf8_is_valid`, `utf8_valid_prefix`, `utf8_decode`, `utf8_encode`, `utf8_append`, `utf8_sanitize`, `utf8_append_sanitized`, `utf8_truncate` | new |
+| `parse.hpp` | `parse_int<T>`, `parse_double` (strict grammar; `strtod_l` "C" fallback on libc++) | ii |
+| `encoding.hpp` | `hex_encode`, `hex_decode(_to)`, `base64_encode/decode`, `base64url_encode/decode` | new |
 | `time.hpp` | `UtcTime`, `format_rfc3339`, `parse_rfc3339`, `parse_http_date`, `parse_rss_date` | new |
 | `random.hpp` | `Xoshiro256` or PCG (ADR) | new |
 | `stopwatch.hpp` | `Stopwatch` | ii |
