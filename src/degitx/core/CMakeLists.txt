@@ -1,5 +1,7 @@
 degitx_add_component(core
     SOURCES
+        arena.cpp
+        arena.hpp
         assert.cpp
         assert.hpp
         byte_io.hpp
@@ -15,6 +17,7 @@ degitx_add_component(core
         function_ref.hpp
         hash.hpp
         inplace_function.hpp
+        memory.hpp
         mpmc_queue.hpp
         platform.hpp
         platform/cpu_features.hpp

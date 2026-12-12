@@ -5,7 +5,8 @@ Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the wor
 Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: `compiler.hpp`,
 `assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
 (ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
-`RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`); next: memory, strings, time, PRNG.
+`RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`), memory (`AlignedBuffer`, `MonotonicArena`,
+`ArenaScope`); next: strings, time, PRNG.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -375,7 +376,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `ring_buffer.hpp` | `RingBuffer<T>` (growable deque in one block) | L, dx |
 | `mpmc_queue.hpp`, `spsc_queue.hpp` | `MpmcQueue<T>` (Vyukov), `SpscQueue<T>` (cached indices) | dx, new |
 | `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize`, `kDestructiveInterferenceSize` | ii |
-| `memory.hpp`, `arena.hpp` | `AlignedBuffer`, `MonotonicArena`, `ArenaScope` | ii, dx |
+| `memory.hpp`, `arena.hpp` | `align_up`, `is_aligned`, `AlignedBuffer`, `MonotonicArena` (`std::pmr::memory_resource`, markers, ASan poisoning), `ArenaScope` | ii, dx |
 | `ascii.hpp`, `strings.hpp` | `ascii_lower`, `iequals`, `trim`, `split` | new |
 | `utf8.hpp` | `utf8_validate`, `utf8_decode`, `utf8_encode` | new |
 | `parse.hpp` | `parse_int<T>`, `parse_double` | ii |

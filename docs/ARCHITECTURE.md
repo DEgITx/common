@@ -286,6 +286,9 @@ using Status = Result<void>;
 - Arenas are `std::pmr::memory_resource` implementations (monotonic, with marker/rewind
   scopes), so they work with `std::pmr::vector` / `std::pmr::string` and the other `std::pmr`
   containers. They align the **address**, not the offset, and check size arithmetic for overflow.
+  `MonotonicArena` grows by blocks from an upstream resource (or has a fixed capacity with
+  `null_memory_resource`), rewinds to markers (`ArenaScope`) keeping its blocks for reuse, and
+  poisons memory it is not handing out in AddressSanitizer builds, so use-after-rewind is caught.
 - Our containers (`SmallVector`, `RingBuffer`, the queues) take no allocator parameter: they
   exist to avoid or amortize allocation, and allocator propagation would complicate every move
   and swap. An arena-backed variant, if ever needed, gets an ADR.

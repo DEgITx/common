@@ -1,5 +1,6 @@
 degitx_add_test(core
     SOURCES
+        arena_test.cpp
         assert_test.cpp
         byte_io_test.cpp
         compiler_test.cpp
@@ -8,6 +9,7 @@ degitx_add_test(core
         error_test.cpp
         function_test.cpp
         hash_test.cpp
+        memory_test.cpp
         platform_test.cpp
         queue_test.cpp
         result_test.cpp

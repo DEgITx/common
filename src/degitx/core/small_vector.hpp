@@ -454,8 +454,12 @@ private:
     }
 
     void reallocate(size_type new_capacity) {
+        // Read the range before allocating: operator new is opaque to the optimizer, which would
+        // otherwise reload the members and (GCC -Warray-bounds) reason about impossible paths.
+        T* const first = data_;
+        T* const last = data_ + size_;
         detail::RawBuffer<T> next(new_capacity);
-        detail::uninitialized_move_if_noexcept(data_, data_ + size_, next.data());
+        detail::uninitialized_move_if_noexcept(first, last, next.data());
         replace_storage(next.release(), new_capacity);
     }
 

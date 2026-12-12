@@ -1,0 +1,140 @@
+#pragma once
+
+// MonotonicArena: a bump allocator as a std::pmr::memory_resource, with markers to rewind to.
+//
+//     MonotonicArena arena;                        // grows from the default resource
+//     {
+//         ArenaScope scope(arena);                 // everything below is freed at scope exit
+//         std::pmr::vector<std::pmr::string> parts(&arena);
+//         ...
+//     }
+//
+// Allocation is a pointer bump; deallocate() does nothing; memory comes back all at once by
+// rewind(marker), reset() (keep the blocks for reuse) or release() (return them upstream).
+// Compared with std::pmr::monotonic_buffer_resource it adds rewinding to a marker, so one
+// arena serves many short-lived scopes (per request, per parsed document) without returning
+// memory to the heap in between.
+//
+// Memory comes from an optional caller-provided first buffer, then from blocks of `block_size`
+// bytes (doubling up to kMaxBlockSize, or larger for a large request) taken from `upstream`.
+// With std::pmr::null_memory_resource() as upstream the arena has a fixed capacity and an
+// exhausted arena throws std::bad_alloc like any memory_resource. Requests that cannot be
+// represented (size + alignment overflow) are a checked failure.
+//
+// Rules: objects allocated after a marker must be destroyed before rewinding to it (declare the
+// ArenaScope before the containers that use the arena); the arena must outlive everything
+// allocated from it. In AddressSanitizer builds memory that is not handed out is poisoned, so
+// a use after rewind/reset is reported. Not thread-safe: one arena per thread or per task.
+
+#include <cstddef>
+#include <memory_resource>
+#include <span>
+
+namespace degitx {
+
+class MonotonicArena final : public std::pmr::memory_resource {
+    struct Block;
+
+public:
+    static constexpr std::size_t kDefaultBlockSize = 4096;
+    // Block growth stops here; larger requests still get a block of their own size.
+    static constexpr std::size_t kMaxBlockSize = std::size_t{1} << 20;
+
+    // A position in the arena, from marker(). Valid until the arena is rewound or reset to an
+    // earlier position, or released.
+    class Marker {
+    public:
+        Marker() noexcept = default; // the start of the arena
+
+    private:
+        friend class MonotonicArena;
+        Marker(Block* block, std::byte* cursor, std::size_t used) noexcept
+            : block_(block), cursor_(cursor), used_(used) {}
+
+        Block* block_ = nullptr;
+        std::byte* cursor_ = nullptr;
+        std::size_t used_ = 0;
+    };
+
+    // Takes all memory from `upstream` in blocks starting at `block_size` bytes.
+    explicit MonotonicArena(std::size_t block_size = kDefaultBlockSize,
+                            std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
+
+    // Uses `buffer` (any alignment) first, then blocks from `upstream`. The buffer is not owned
+    // and must outlive the arena.
+    explicit MonotonicArena(std::span<std::byte> buffer,
+                            std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
+
+    MonotonicArena(const MonotonicArena&) = delete;
+    MonotonicArena& operator=(const MonotonicArena&) = delete;
+    MonotonicArena(MonotonicArena&&) = delete;
+    MonotonicArena& operator=(MonotonicArena&&) = delete;
+
+    ~MonotonicArena() override;
+
+    [[nodiscard]] Marker marker() const noexcept { return {current_, cursor_, used_}; }
+
+    // Frees everything allocated after `marker`; the blocks stay for reuse.
+    void rewind(const Marker& marker) noexcept;
+
+    // Frees everything; the blocks stay for reuse.
+    void reset() noexcept { rewind(Marker{}); }
+
+    // Frees everything and returns all blocks to upstream (the caller's buffer is kept).
+    void release() noexcept;
+
+    // Bytes handed out since the last reset, including alignment padding.
+    [[nodiscard]] std::size_t used() const noexcept { return used_; }
+
+    // Total bytes of the caller's buffer and all blocks held.
+    [[nodiscard]] std::size_t capacity() const noexcept;
+
+    [[nodiscard]] std::pmr::memory_resource* upstream() const noexcept { return upstream_; }
+
+private:
+    void* do_allocate(std::size_t bytes, std::size_t alignment) override;
+    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override;
+    [[nodiscard]] bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override;
+
+    [[nodiscard]] void* try_bump(std::size_t bytes, std::size_t alignment) noexcept;
+    [[nodiscard]] void* allocate_slow(std::size_t bytes, std::size_t alignment);
+    [[nodiscard]] Block* allocate_block(std::size_t bytes, std::size_t alignment);
+    void enter(Block* block) noexcept;
+
+    struct Block {
+        Block* next = nullptr;
+        std::byte* begin = nullptr;
+        std::byte* end = nullptr;
+        std::size_t allocation_size = 0; // 0 for the caller's buffer
+    };
+
+    Block initial_;            // the caller's buffer; part of the chain when non-empty
+    Block* first_ = nullptr;   // head of the block chain
+    Block* current_ = nullptr; // block being filled; blocks after it are spare
+    std::byte* cursor_ = nullptr;
+    std::size_t used_ = 0;
+    std::size_t first_block_size_;
+    std::size_t next_block_size_;
+    std::pmr::memory_resource* upstream_;
+};
+
+// Rewinds `arena` to the position at construction when the scope ends.
+class [[nodiscard]] ArenaScope {
+public:
+    explicit ArenaScope(MonotonicArena& arena) noexcept : arena_(&arena), marker_(arena.marker()) {}
+
+    ArenaScope(const ArenaScope&) = delete;
+    ArenaScope& operator=(const ArenaScope&) = delete;
+    ArenaScope(ArenaScope&&) = delete;
+    ArenaScope& operator=(ArenaScope&&) = delete;
+
+    ~ArenaScope() { arena_->rewind(marker_); }
+
+    [[nodiscard]] MonotonicArena& arena() const noexcept { return *arena_; }
+
+private:
+    MonotonicArena* arena_;
+    MonotonicArena::Marker marker_;
+};
+
+} // namespace degitx

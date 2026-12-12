@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -26,9 +27,12 @@ struct Counter {
     }
 };
 
+// At least pointer-sized: for a call through a member function pointer GCC 14 (-O2) emits the
+// virtual-dispatch branch that reads a vtable pointer from the object and warns
+// (-Warray-bounds) when the object is smaller, although the branch is never taken.
 struct Box {
-    int value = 0;
-    [[nodiscard]] int get() const { return value; }
+    std::int64_t value = 0;
+    [[nodiscard]] int get() const { return static_cast<int>(value); }
 };
 
 struct ConstCallable {

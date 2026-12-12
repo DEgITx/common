@@ -18,5 +18,8 @@ Versions are `0.x` until the API settles; consumers pin commits.
   `InplaceFunction<R(Args...), Capacity>`, `RingBuffer<T>`, `MpmcQueue<T>`, `SpscQueue<T>`;
   `cpu_relax.hpp` (`cpu_relax`, `kCacheLineSize`, `kDestructiveInterferenceSize`);
   `DEGITX_LIFETIMEBOUND` in `compiler.hpp`.
+- `degitx::core` memory: `memory.hpp` (`align_up`, `is_aligned`, `AlignedBuffer`), `arena.hpp`
+  (`MonotonicArena` — a `std::pmr::memory_resource` with markers — and `ArenaScope`);
+  `DEGITX_ASAN_ENABLED` in `compiler.hpp`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.
