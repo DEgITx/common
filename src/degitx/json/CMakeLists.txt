@@ -1,0 +1,16 @@
+degitx_add_component(json
+    SOURCES
+        json.hpp
+        parse.cpp
+        parse.hpp
+        pointer.cpp
+        pointer.hpp
+        reader.cpp
+        reader.hpp
+        value.cpp
+        value.hpp
+        writer.cpp
+        writer.hpp
+    PUBLIC_DEPS
+        degitx::core
+)

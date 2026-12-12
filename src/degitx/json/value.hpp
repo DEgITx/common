@@ -1,0 +1,318 @@
+#pragma once
+
+// JSON document model.
+//
+//   Result<json::Value> doc = json::parse(text);
+//   const json::Value* title = doc->find("title");           // nullptr if absent / not an object
+//   if (std::optional<std::string_view> s = title ? title->get_string() : std::nullopt) ...
+//
+//   json::Value reply = json::object({{"id", 7}, {"tags", json::array({"a", "b"})}});
+//   reply["ok"] = true;                                       // operator[] only on objects
+//   reply.find("tags")->push_back("c");                       // push_back only on arrays
+//
+// Kinds: null, boolean, int64, uint64, float64, string, array, object. Integers are int64 when
+// they fit and uint64 only above INT64_MAX, so each number has one representation.
+//
+// Accessors never change a value's kind: get_X() returns std::optional / a pointer (empty for
+// another kind), as_X() is a checked failure (DEGITX_CHECK) for another kind, operator[] and
+// push_back are checked failures on anything but an object / array. find() and size() are
+// total.
+//
+// Objects keep insertion order and unique keys; lookup is a linear scan up to 16 members and a
+// hash index above. Equality is structural: object member order does not matter, numbers compare
+// by value across kinds (1 == 1.0, int64 vs uint64).
+//
+// Allocators: Value, Array, Object and String follow the std::pmr conventions. Every node
+// allocates from its allocator's memory_resource, containers pass theirs to their elements,
+// copies take the default resource unless an allocator is given, and moves between different
+// resources copy. Parsing with an arena allocator (json::parse(text, {}, &arena)) builds the
+// whole document there.
+//
+// Destruction, copying, comparison and writing recurse over nesting; the parser limits depth
+// (ParseOptions::max_depth), documents built by hand should stay similarly shallow.
+// Thread-safety: like std containers (concurrent const access is safe).
+
+#include <degitx/core/assert.hpp>
+
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <memory_resource>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace degitx::json {
+
+class Value;
+class Object;
+class Member;
+
+using String = std::pmr::string;
+using Array = std::pmr::vector<Value>;
+
+enum class Kind : std::uint8_t {
+    null,
+    boolean,
+    int64,
+    uint64,
+    float64,
+    string,
+    array,
+    object
+};
+
+[[nodiscard]] std::string_view to_string(Kind kind) noexcept;
+
+namespace detail {
+
+// Integer types a Value holds as a number: not bool, not character types.
+template <class T>
+concept NumberInteger = std::integral<T> && !std::same_as<T, bool> && !std::same_as<T, char> &&
+                        !std::same_as<T, wchar_t> && !std::same_as<T, char8_t> &&
+                        !std::same_as<T, char16_t> && !std::same_as<T, char32_t>;
+
+// Strings other than const char* (std::string, std::pmr::string, std::string_view).
+template <class T>
+concept StringLike =
+    std::convertible_to<const T&, std::string_view> && !std::convertible_to<const T&, const char*>;
+
+} // namespace detail
+
+class Value {
+public:
+    using allocator_type = std::pmr::polymorphic_allocator<>;
+
+    // null
+    Value() noexcept = default;
+    explicit Value(const allocator_type& alloc) noexcept : alloc_(alloc) {}
+    Value(std::nullptr_t, const allocator_type& alloc = {}) noexcept : alloc_(alloc) {}
+
+    // A template so that pointers and other types convertible to bool do not select it.
+    template <std::same_as<bool> B>
+    Value(B value, const allocator_type& alloc = {}) noexcept
+        : alloc_(alloc), kind_(Kind::boolean) {
+        payload_.boolean = value;
+    }
+
+    template <detail::NumberInteger I>
+    Value(I value, const allocator_type& alloc = {}) noexcept : alloc_(alloc) {
+        if constexpr (std::is_signed_v<I>) {
+            kind_ = Kind::int64;
+            payload_.int64 = value;
+        } else if (static_cast<std::uint64_t>(value) <=
+                   static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            kind_ = Kind::int64;
+            payload_.int64 = static_cast<std::int64_t>(value);
+        } else {
+            kind_ = Kind::uint64;
+            payload_.uint64 = value;
+        }
+    }
+
+    template <std::floating_point F>
+    Value(F value, const allocator_type& alloc = {}) noexcept
+        : alloc_(alloc), kind_(Kind::float64) {
+        payload_.float64 = static_cast<double>(value);
+    }
+
+    Value(std::string_view text, const allocator_type& alloc = {});
+    Value(const char* text, const allocator_type& alloc = {}) // text must not be null
+        : Value(std::string_view(text), alloc) {}
+    template <detail::StringLike S>
+    Value(const S& text, const allocator_type& alloc = {}) : Value(std::string_view(text), alloc) {}
+
+    Value(Array array, const allocator_type& alloc = {});
+    Value(Object object, const allocator_type& alloc = {});
+
+    Value(const Value& other) : Value(other, allocator_type{}) {}
+    Value(const Value& other, const allocator_type& alloc);
+    Value(Value&& other) noexcept;
+    Value(Value&& other, const allocator_type& alloc);
+    Value& operator=(const Value& other);
+    // Not noexcept: between different memory resources a move copies (std::pmr semantics).
+    // NOLINTNEXTLINE(cppcoreguidelines-noexcept-move-operations,performance-noexcept-move-constructor)
+    Value& operator=(Value&& other);
+    ~Value() { destroy(); }
+
+    [[nodiscard]] allocator_type get_allocator() const noexcept { return alloc_; }
+
+    // --- Kind ----------------------------------------------------------------------------------
+    [[nodiscard]] Kind kind() const noexcept { return kind_; }
+    [[nodiscard]] bool is_null() const noexcept { return kind_ == Kind::null; }
+    [[nodiscard]] bool is_bool() const noexcept { return kind_ == Kind::boolean; }
+    [[nodiscard]] bool is_number() const noexcept {
+        return kind_ == Kind::int64 || kind_ == Kind::uint64 || kind_ == Kind::float64;
+    }
+    [[nodiscard]] bool is_integer() const noexcept {
+        return kind_ == Kind::int64 || kind_ == Kind::uint64;
+    }
+    [[nodiscard]] bool is_string() const noexcept { return kind_ == Kind::string; }
+    [[nodiscard]] bool is_array() const noexcept { return kind_ == Kind::array; }
+    [[nodiscard]] bool is_object() const noexcept { return kind_ == Kind::object; }
+
+    // --- Checked-free access: empty for another kind ----------------------------------------
+    [[nodiscard]] std::optional<bool> get_bool() const noexcept;
+    // Integers that fit the type; doubles are not converted.
+    [[nodiscard]] std::optional<std::int64_t> get_int64() const noexcept;
+    [[nodiscard]] std::optional<std::uint64_t> get_uint64() const noexcept;
+    // Any number (integers are converted, possibly rounded above 2^53).
+    [[nodiscard]] std::optional<double> get_double() const noexcept;
+    [[nodiscard]] std::optional<std::string_view> get_string() const noexcept;
+    [[nodiscard]] const Array* get_array() const noexcept;
+    [[nodiscard]] Array* get_array() noexcept;
+    [[nodiscard]] const Object* get_object() const noexcept;
+    [[nodiscard]] Object* get_object() noexcept;
+
+    // --- Checked access: DEGITX_CHECK failure for another kind -------------------------------
+    [[nodiscard]] bool as_bool() const;
+    [[nodiscard]] std::int64_t as_int64() const;   // int64 kind only
+    [[nodiscard]] std::uint64_t as_uint64() const; // non-negative integers
+    [[nodiscard]] double as_double() const;        // any number
+    [[nodiscard]] const String& as_string() const;
+    [[nodiscard]] String& as_string();
+    [[nodiscard]] const Array& as_array() const;
+    [[nodiscard]] Array& as_array();
+    [[nodiscard]] const Object& as_object() const;
+    [[nodiscard]] Object& as_object();
+
+    // --- Containers ------------------------------------------------------------------------------
+    // The member `key` of an object; nullptr if absent or this is not an object.
+    [[nodiscard]] const Value* find(std::string_view key) const noexcept;
+    [[nodiscard]] Value* find(std::string_view key) noexcept;
+    // The member `key`, inserted as null if absent. Checked: this must be an object.
+    Value& operator[](std::string_view key);
+    // Element `index`. Checked: this must be an array and index < size().
+    [[nodiscard]] const Value& operator[](std::size_t index) const;
+    Value& operator[](std::size_t index);
+    // Appends to an array. Checked: this must be an array.
+    Value& push_back(Value value);
+    // Elements of an array, members of an object, 0 otherwise.
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool empty() const noexcept { return size() == 0; }
+
+    friend bool operator==(const Value& a, const Value& b) noexcept;
+
+private:
+    void destroy() noexcept;
+    void copy_payload(const Value& other); // other's payload into this, using alloc_
+    void steal(Value& other) noexcept;     // takes other's payload, leaves it null
+
+    allocator_type alloc_;
+    Kind kind_ = Kind::null;
+    union Payload {
+        bool boolean;
+        std::int64_t int64 = 0;
+        std::uint64_t uint64;
+        double float64;
+        String* string;
+        Array* array;
+        Object* object;
+    } payload_;
+};
+
+// An object member: an immutable key and a mutable value.
+class Member {
+public:
+    using allocator_type = std::pmr::polymorphic_allocator<>;
+
+    Member(std::string_view key, Value value, const allocator_type& alloc = {})
+        : key_(key, alloc), value_(std::move(value), alloc) {}
+    Member(const Member& other, const allocator_type& alloc = {})
+        : key_(other.key_, alloc), value_(other.value_, alloc) {}
+    Member(Member&& other) noexcept = default;
+    // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved): moves the members
+    Member(Member&& other, const allocator_type& alloc)
+        : key_(std::move(other.key_), alloc), value_(std::move(other.value_), alloc) {}
+    Member& operator=(const Member& other) = default;
+    // NOLINTNEXTLINE(cppcoreguidelines-noexcept-move-operations,performance-noexcept-move-constructor)
+    Member& operator=(Member&& other) = default; // may copy between memory resources
+    ~Member() = default;
+
+    [[nodiscard]] const String& key() const noexcept { return key_; }
+    [[nodiscard]] const Value& value() const noexcept { return value_; }
+    [[nodiscard]] Value& value() noexcept { return value_; }
+
+private:
+    String key_;
+    Value value_;
+};
+
+// Insertion-ordered map with unique keys. Lookup takes std::string_view.
+class Object {
+public:
+    using allocator_type = std::pmr::polymorphic_allocator<>;
+    using iterator = std::pmr::vector<Member>::iterator;
+    using const_iterator = std::pmr::vector<Member>::const_iterator;
+
+    // Members up to which lookup scans linearly; larger objects keep a hash index.
+    static constexpr std::size_t kIndexThreshold = 16;
+
+    Object() noexcept = default;
+    explicit Object(const allocator_type& alloc) noexcept : members_(alloc), index_(alloc) {}
+    Object(const Object& other) : Object(other, allocator_type{}) {}
+    Object(const Object& other, const allocator_type& alloc);
+    Object(Object&& other) noexcept = default;
+    Object(Object&& other, const allocator_type& alloc);
+    Object& operator=(const Object& other);
+    // NOLINTNEXTLINE(cppcoreguidelines-noexcept-move-operations,performance-noexcept-move-constructor)
+    Object& operator=(Object&& other); // may copy between memory resources
+    ~Object() = default;
+
+    [[nodiscard]] allocator_type get_allocator() const noexcept { return members_.get_allocator(); }
+
+    [[nodiscard]] std::size_t size() const noexcept { return members_.size(); }
+    [[nodiscard]] bool empty() const noexcept { return members_.empty(); }
+    [[nodiscard]] iterator begin() noexcept { return members_.begin(); }
+    [[nodiscard]] iterator end() noexcept { return members_.end(); }
+    [[nodiscard]] const_iterator begin() const noexcept { return members_.begin(); }
+    [[nodiscard]] const_iterator end() const noexcept { return members_.end(); }
+
+    [[nodiscard]] const Value* find(std::string_view key) const noexcept;
+    [[nodiscard]] Value* find(std::string_view key) noexcept;
+    [[nodiscard]] bool contains(std::string_view key) const noexcept {
+        return find(key) != nullptr;
+    }
+
+    // The value of `key`, inserted as null if absent.
+    Value& operator[](std::string_view key);
+    // Inserts if absent. Returns the member's value and whether it was inserted.
+    std::pair<Value&, bool> insert(std::string_view key, Value value);
+    // Inserts, or replaces the value of an existing member (keeping its position).
+    Value& insert_or_assign(std::string_view key, Value value);
+    // Removes the member `key`, preserving the order of the others. O(size).
+    bool erase(std::string_view key);
+
+    void reserve(std::size_t members) { members_.reserve(members); }
+    void clear() noexcept;
+
+    friend bool operator==(const Object& a, const Object& b) noexcept;
+
+private:
+    static constexpr std::size_t kNotFound = std::numeric_limits<std::size_t>::max();
+
+    [[nodiscard]] std::size_t find_position(std::string_view key) const noexcept;
+    Value& append(std::string_view key, Value value); // key known to be absent
+    void rebuild_index();
+    void index_position(std::size_t position) noexcept;
+
+    std::pmr::vector<Member> members_;
+    // Open addressing over member positions + 1 (0 = empty slot); empty below the threshold.
+    std::pmr::vector<std::uint32_t> index_;
+};
+
+// An array value from a list of elements: json::array({1, "two", nullptr}).
+[[nodiscard]] Value array(std::initializer_list<Value> elements = {},
+                          const Value::allocator_type& alloc = {});
+
+// An object value from key/value pairs; a repeated key keeps the last value:
+// json::object({{"id", 7}, {"name", "x"}}).
+[[nodiscard]] Value object(std::initializer_list<std::pair<std::string_view, Value>> members = {},
+                           const Value::allocator_type& alloc = {});
+
+} // namespace degitx::json

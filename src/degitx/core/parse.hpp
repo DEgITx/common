@@ -49,6 +49,7 @@ template <ParsableInteger T>
     }
     std::remove_cv_t<T> value{};
     const char* const last = text.data() + text.size();
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): from_chars takes [first, last)
     const auto [end, error] = std::from_chars(text.data(), last, value, base);
     // Trailing garbage is a syntax error even when the digits before it overflow.
     if (end != last || error == std::errc::invalid_argument) {

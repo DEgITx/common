@@ -33,5 +33,10 @@ Versions are `0.x` until the API settles; consumers pin commits.
   `SplitMix64`, `RandomGenerator64`, and platform-independent `uniform_below`, `uniform_int`,
   `uniform_double`, `bernoulli`, `shuffle`, `fill_random`; ADR 0003). The sequences produced for
   a seed are part of the API.
+- `degitx::json` (new component): streaming parser `parse_sax` with the `Handler` concept,
+  `ParseOptions` (depth/size limits, JSONC comments and trailing commas, duplicate-key policy),
+  DOM `Value` / `Object` / `Array` (insertion-ordered objects with a hash index, `std::pmr`
+  allocators), `parse`, streaming `Writer` and `write` (compact/pretty, U+FFFD for invalid UTF-8,
+  optional `\uXXXX` output), JSON Pointer `find_pointer`; fuzz target `json`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

@@ -225,6 +225,7 @@ public:
     [[nodiscard]] size_type capacity() const noexcept { return capacity_; }
     [[nodiscard]] static constexpr size_type inline_capacity() noexcept { return N; }
     [[nodiscard]] static constexpr size_type max_size() noexcept {
+        // NOLINTNEXTLINE(bugprone-sizeof-expression): T may legitimately be a pointer
         return static_cast<size_type>(std::numeric_limits<difference_type>::max()) / sizeof(T);
     }
     // True while the elements live inside the object (no heap block is owned).
@@ -509,7 +510,7 @@ private:
     T* data_;
     size_type size_ = 0;
     size_type capacity_ = N;
-    alignas(T) std::byte storage_[N * sizeof(T)];
+    alignas(T) std::byte storage_[N * sizeof(T)]; // NOLINT(bugprone-sizeof-expression)
 };
 
 DEGITX_DISABLE_PADDING_WARNING_END

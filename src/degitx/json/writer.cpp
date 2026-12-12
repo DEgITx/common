@@ -1,0 +1,299 @@
+#include <degitx/core/assert.hpp>
+#include <degitx/core/endian.hpp>
+#include <degitx/core/utf8.hpp>
+#include <degitx/json/writer.hpp>
+
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <system_error>
+
+namespace degitx::json {
+namespace {
+
+constexpr std::uint64_t kOnes = 0x0101010101010101ULL;
+constexpr std::uint64_t kHighBits = 0x8080808080808080ULL;
+
+constexpr bool has_zero_byte(std::uint64_t word) noexcept {
+    return ((word - kOnes) & ~word & kHighBits) != 0;
+}
+
+// Whether any byte of `word` needs attention: '"', '\\', a control character or non-ASCII.
+constexpr bool needs_escape_check(std::uint64_t word) noexcept {
+    return has_zero_byte(word ^ (kOnes * '"')) || has_zero_byte(word ^ (kOnes * '\\')) ||
+           ((word - kOnes * 0x20) & ~word & kHighBits) != 0 || (word & kHighBits) != 0;
+}
+
+constexpr std::string_view kHexDigits = "0123456789abcdef";
+
+void append_u_escape(std::string& out, std::uint32_t unit) {
+    const std::array<char, 6> escape = {
+        '\\',
+        'u',
+        kHexDigits[(unit >> 12U) & 0xFU],
+        kHexDigits[(unit >> 8U) & 0xFU],
+        kHexDigits[(unit >> 4U) & 0xFU],
+        kHexDigits[unit & 0xFU],
+    };
+    out.append(escape.data(), escape.size());
+}
+
+void append_code_point_escaped(std::string& out, char32_t code_point) {
+    if (code_point < 0x10000) {
+        append_u_escape(out, static_cast<std::uint32_t>(code_point));
+        return;
+    }
+    const std::uint32_t value = static_cast<std::uint32_t>(code_point) - 0x10000;
+    append_u_escape(out, 0xD800 + (value >> 10U));
+    append_u_escape(out, 0xDC00 + (value & 0x3FFU));
+}
+
+} // namespace
+
+void append_string(std::string& out, std::string_view text, const WriteOptions& options) {
+    const bool check_non_ascii = options.validate_utf8 || options.escape_unicode;
+    out.push_back('"');
+    const char* const data = text.data();
+    const std::size_t size = text.size();
+    std::size_t run = 0; // start of the bytes not yet copied
+    std::size_t i = 0;
+    while (i < size) {
+        // Skip eight plain ASCII bytes at a time.
+        if (size - i >= 8 && !needs_escape_check(load_le<std::uint64_t>(data + i))) {
+            i += 8;
+            continue;
+        }
+        const auto c = static_cast<unsigned char>(data[i]);
+        if (c >= 0x20 && c != '"' && c != '\\' && c < 0x80) {
+            ++i;
+            continue;
+        }
+        if (c >= 0x80) {
+            if (!check_non_ascii) {
+                ++i;
+                continue;
+            }
+            const Utf8Decoded decoded = utf8_decode(text.substr(i));
+            if (decoded.valid && !options.escape_unicode) {
+                i += decoded.size;
+                continue;
+            }
+            out.append(data + run, i - run);
+            if (options.escape_unicode) {
+                append_code_point_escaped(out, decoded.valid ? decoded.code_point
+                                                             : kReplacementCharacter);
+            } else {
+                utf8_append(out, kReplacementCharacter);
+            }
+            i += decoded.size;
+            run = i;
+            continue;
+        }
+        out.append(data + run, i - run);
+        switch (c) {
+        case '"':
+            out.append("\\\"");
+            break;
+        case '\\':
+            out.append("\\\\");
+            break;
+        case '\b':
+            out.append("\\b");
+            break;
+        case '\f':
+            out.append("\\f");
+            break;
+        case '\n':
+            out.append("\\n");
+            break;
+        case '\r':
+            out.append("\\r");
+            break;
+        case '\t':
+            out.append("\\t");
+            break;
+        default:
+            append_u_escape(out, c);
+            break;
+        }
+        ++i;
+        run = i;
+    }
+    out.append(data + run, size - run);
+    out.push_back('"');
+}
+
+// --- Writer --------------------------------------------------------------------------------------
+
+void Writer::newline_and_indent() {
+    out_->push_back('\n');
+    out_->append(open_.size() * options_.indent, ' ');
+}
+
+void Writer::before_value() {
+    if (open_.empty()) {
+        DEGITX_ASSERT_MSG(!done_, "json::Writer: a second top-level value");
+        done_ = true;
+        return;
+    }
+    Frame& frame = open_.back();
+    if (frame.object) {
+        DEGITX_ASSERT_MSG(after_key_, "json::Writer: a value in an object needs a key first");
+        after_key_ = false;
+        return;
+    }
+    if (!frame.empty) {
+        out_->push_back(',');
+    }
+    frame.empty = false;
+    if (options_.indent != 0) {
+        newline_and_indent();
+    }
+}
+
+void Writer::key(std::string_view name) {
+    DEGITX_ASSERT_MSG(!open_.empty() && open_.back().object && !after_key_,
+                      "json::Writer: a key outside an object or twice in a row");
+    Frame& frame = open_.back();
+    if (!frame.empty) {
+        out_->push_back(',');
+    }
+    frame.empty = false;
+    if (options_.indent != 0) {
+        newline_and_indent();
+    }
+    append_string(*out_, name, options_);
+    out_->push_back(':');
+    if (options_.indent != 0) {
+        out_->push_back(' ');
+    }
+    after_key_ = true;
+}
+
+void Writer::open(bool object) {
+    before_value();
+    out_->push_back(object ? '{' : '[');
+    open_.push_back(Frame{.object = object, .empty = true});
+}
+
+void Writer::close(bool object) {
+    DEGITX_ASSERT_MSG(!open_.empty() && open_.back().object == object && !after_key_,
+                      "json::Writer: unbalanced end_object / end_array");
+    const bool empty = open_.back().empty;
+    open_.pop_back();
+    if (options_.indent != 0 && !empty) {
+        newline_and_indent();
+    }
+    out_->push_back(object ? '}' : ']');
+}
+
+void Writer::begin_object() {
+    open(true);
+}
+
+void Writer::end_object() {
+    close(true);
+}
+
+void Writer::begin_array() {
+    open(false);
+}
+
+void Writer::end_array() {
+    close(false);
+}
+
+void Writer::null() {
+    before_value();
+    out_->append("null");
+}
+
+void Writer::value(std::string_view text) {
+    before_value();
+    append_string(*out_, text, options_);
+}
+
+void Writer::write_int64(std::int64_t number) {
+    before_value();
+    std::array<char, 24> buffer{};
+    const std::to_chars_result result =
+        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
+    out_->append(buffer.data(), result.ptr);
+}
+
+void Writer::write_uint64(std::uint64_t number) {
+    before_value();
+    std::array<char, 24> buffer{};
+    const std::to_chars_result result =
+        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
+    out_->append(buffer.data(), result.ptr);
+}
+
+void Writer::write_double(double number) {
+    before_value();
+    if (!std::isfinite(number)) {
+        out_->append("null");
+        return;
+    }
+    std::array<char, 32> buffer{};
+    const std::to_chars_result result =
+        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
+    DEGITX_ASSERT(result.ec == std::errc{});
+    const std::string_view text(buffer.data(),
+                                static_cast<std::size_t>(result.ptr - buffer.data()));
+    out_->append(text);
+    if (text.find_first_of(".e") == std::string_view::npos) {
+        out_->append(".0"); // keep it a double when read back
+    }
+}
+
+void Writer::value(const Value& node) {
+    switch (node.kind()) {
+    case Kind::null:
+        null();
+        break;
+    case Kind::boolean:
+        value(node.as_bool());
+        break;
+    case Kind::int64:
+        write_int64(node.as_int64());
+        break;
+    case Kind::uint64:
+        write_uint64(node.as_uint64());
+        break;
+    case Kind::float64:
+        write_double(node.as_double());
+        break;
+    case Kind::string:
+        value(std::string_view(node.as_string()));
+        break;
+    case Kind::array:
+        begin_array();
+        for (const Value& element : node.as_array()) {
+            value(element);
+        }
+        end_array();
+        break;
+    case Kind::object:
+        begin_object();
+        for (const Member& member : node.as_object()) {
+            key(member.key());
+            value(member.value());
+        }
+        end_object();
+        break;
+    }
+}
+
+std::string write(const Value& value, const WriteOptions& options) {
+    std::string out;
+    write(out, value, options);
+    return out;
+}
+
+void write(std::string& out, const Value& value, const WriteOptions& options) {
+    Writer writer(out, options);
+    writer.value(value);
+}
+
+} // namespace degitx::json
