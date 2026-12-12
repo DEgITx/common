@@ -280,26 +280,88 @@ Value* Value::find(std::string_view key) noexcept {
     return kind_ == Kind::object ? payload_.object->find(key) : nullptr;
 }
 
+Value::Value(std::initializer_list<Value> elements, const allocator_type& alloc) : alloc_(alloc) {
+    const bool is_object =
+        elements.size() != 0 && std::ranges::all_of(elements, [](const Value& element) {
+            return element.is_array() && element.size() == 2 &&
+                   element.payload_.array->front().is_string();
+        });
+    if (is_object) {
+        Object object(alloc_);
+        object.reserve(elements.size());
+        for (const Value& pair : elements) {
+            const Array& entry = *pair.payload_.array;
+            object.insert_or_assign(*entry[0].payload_.string, entry[1]);
+        }
+        *this = Value(std::move(object), alloc_);
+    } else {
+        Array array(alloc_);
+        array.reserve(elements.size());
+        for (const Value& element : elements) {
+            array.push_back(element);
+        }
+        *this = Value(std::move(array), alloc_);
+    }
+}
+
 Value& Value::operator[](std::string_view key) {
+    if (kind_ == Kind::null) {
+        *this = Value(Object(alloc_), alloc_);
+    }
     return as_object()[key];
 }
 
-const Value& Value::operator[](std::size_t index) const {
-    const Array& array = as_array();
-    DEGITX_CHECK_MSG(index < array.size(), "json array index {} out of range (size {})", index,
-                     array.size());
+bool Value::erase(std::string_view key) {
+    return kind_ == Kind::object && payload_.object->erase(key);
+}
+
+std::span<const Member> Value::items() const noexcept {
+    return kind_ == Kind::object
+               ? std::span<const Member>(payload_.object->begin(), payload_.object->end())
+               : std::span<const Member>();
+}
+
+std::span<Member> Value::items() noexcept {
+    return kind_ == Kind::object
+               ? std::span<Member>(payload_.object->begin(), payload_.object->end())
+               : std::span<Member>();
+}
+
+std::span<const Value> Value::elements() const noexcept {
+    return kind_ == Kind::array ? std::span<const Value>(*payload_.array)
+                                : std::span<const Value>();
+}
+
+std::span<Value> Value::elements() noexcept {
+    return kind_ == Kind::array ? std::span<Value>(*payload_.array) : std::span<Value>();
+}
+
+Value& Value::element_or_grow(std::size_t index) {
+    if (kind_ == Kind::null) {
+        *this = Value(Array(alloc_), alloc_);
+    }
+    Array& array = as_array();
+    if (index >= array.size()) {
+        array.resize(index + 1);
+    }
     return array[index];
 }
 
-Value& Value::operator[](std::size_t index) {
-    Array& array = as_array();
-    DEGITX_CHECK_MSG(index < array.size(), "json array index {} out of range (size {})", index,
-                     array.size());
-    return array[index];
+const Value& Value::null_value() noexcept {
+    static const Value kNull(nullptr);
+    return kNull;
+}
+
+const Value& Value::get(std::string_view key) const noexcept {
+    const Value* member = find(key);
+    return member != nullptr ? *member : null_value();
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): moved into the array
 Value& Value::push_back(Value value) {
+    if (kind_ == Kind::null) {
+        *this = Value(Array(alloc_), alloc_);
+    }
     return as_array().emplace_back(std::move(value));
 }
 

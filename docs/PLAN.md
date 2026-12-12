@@ -11,7 +11,9 @@ Status: **stage 0 done** (all CI jobs green). **Stage 1 code complete** (pending
 RSS/mail dates; fuzz target `time`), `Stopwatch`, PRNG (`Xoshiro256PlusPlus`, `SplitMix64` and
 portable distributions; ADR 0003).
 **Stage 2 in progress** — done: `degitx::json` streaming parser (`parse_sax`, JSONC, limits),
-DOM (`Value`/`Object`, pmr-aware), `parse`, `Writer`/`write`, JSON Pointer, fuzz target `json`,
+DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `get`), `parse`,
+`Writer`/`write`,
+`std::format` support, JSON Pointer, Merge Patch, fuzz target `json`,
 benchmarks (`docs/components/json.md`); next: struct binding (`DEGITX_JSON_FIELDS`).
 Living document — update stage status as work lands.
 
@@ -127,8 +129,9 @@ Fuzz: UTF-8, base64, time parsing.
 - SAX parser over `std::string_view` (push handler concept) — the single parsing core.
 - DOM `json::Value` built from SAX: null/bool/int64/uint64/double/string/array/object,
   object keeps insertion order with a hashed index above a size threshold; heterogeneous
-  lookup by `string_view`; mutable builder API (`operator[]` only on objects — no silent
-  type changes); allocator-aware (`std::pmr`) for arena-built documents.
+  lookup by `string_view`; nlohmann-like ergonomics without exceptions (literals, building on
+  write — only null changes kind implicitly —, total reads, `value(key, default)`, structured
+  bindings); allocator-aware (`std::pmr`) for arena-built documents.
 - Options: `max_depth`, comments and trailing commas (JSONC), duplicate-key policy
   (error / first / last), maximum input size.
 - Writer: streaming, compact and pretty, `to_chars` for numbers (shortest round-trip),
@@ -401,7 +404,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `metrics::Counter`, `Gauge`, `Histogram`, `Registry`, `write_prometheus` (new).
 
 **json**: `json::Value`, `Object`, `Member`, `Array`, `parse`, `ParseOptions`, `DuplicateKeys`, `parse_sax` +
-`Handler` concept, `Writer`, `write`, `WriteOptions`, `find_pointer`; planned: `DEGITX_JSON_FIELDS`,
+`Handler` concept, `Writer`, `write`, `WriteOptions`, `find_pointer`, `merge_patch`; planned: `DEGITX_JSON_FIELDS`,
 `to_json`/`from_json` (L `util/json` base, ii strictness; design in `docs/components/json.md`).
 
 **async**: `EventLoop`, `Watch`, `Timer`, internal `EpollPoller`/`KqueuePoller`/`AfdPoller`/`PollPoller`

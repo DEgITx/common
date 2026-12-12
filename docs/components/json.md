@@ -7,6 +7,7 @@ JSON (RFC 8259) for configuration (JSONC), API payloads and storage. Headers:
 | `reader.hpp` | `parse_sax`, `ParseOptions`, `DuplicateKeys`, the `Handler` concept |
 | `value.hpp` | `Value`, `Array`, `Object`, `Member`, `Kind`, `json::array()`, `json::object()` |
 | `parse.hpp` | `parse()`: text → `Value` |
+| `patch.hpp` | `merge_patch()` (RFC 7396) |
 | `writer.hpp` | `Writer` (streaming), `write()`, `append_string()`, `WriteOptions` |
 | `pointer.hpp` | `find_pointer()`, `validate_pointer()` (RFC 6901) |
 | `json.hpp` | all of the above |
@@ -53,10 +54,9 @@ The design decisions:
 
 - **One representation per number.** An integer is `int64` when it fits and `uint64` only above
   `INT64_MAX`. Equality compares numbers by value (`1 == 1.0`).
-- **No silent retyping.** These differ from nlohmann (and from librats' `Json`):
-  - `operator[](key)` works only on objects, `push_back` only on arrays;
-  - `as_X()` is a checked failure for another kind;
-  - `get_X()` returns `std::optional` or a pointer, and never converts a double to an integer.
+- **Usage close to nlohmann/json.** The API follows its idioms: literals, building on write,
+  `value(key, default)`, structured-binding iteration. Exceptions are replaced by total reads,
+  `std::optional` and checked `as<T>()` (see below).
 - **Objects** keep insertion order and unique keys (the design benchmarked in librats):
   - up to 16 members, lookup is a linear scan with no extra memory;
   - above 16, an open-addressing index of `uint32_t` positions is added (load ≤ ½,
@@ -71,6 +71,61 @@ The design decisions:
   `keep_first` parses and drops the later value, including nested duplicates inside it.
 - **Recursion.** Destruction, copy, equality and writing recurse. The parser's depth limit
   bounds that for parsed documents.
+
+## Reading and building documents
+
+The API follows nlohmann/json closely enough that its idioms carry over. Reads never throw and
+never change the document.
+
+```cpp
+// Reading: chains that never fail. A missing key or index, or another kind, yields null.
+const json::Value& doc = *result;
+auto title = doc["items"][0]["title"].get<std::string_view>();  // std::optional
+auto same = doc.get("items").get(0).get("title").get<std::string_view>(); // non-const docs too
+int port = doc.value("port", 8080);                    // absent or not an int -> 8080
+std::string_view host = doc.value("host", "localhost");
+for (const auto& [key, value] : doc["headers"].items()) { ... }  // empty unless an object
+for (const json::Value& item : doc["items"].elements()) { ... }  // empty unless an array
+int count = doc["count"].as<int>();                    // when the kind is known: checked
+
+// Building: literals and writes create structure as needed.
+json::Value reply = {{"id", 7}, {"tags", {"a", "b"}}};
+reply["user"]["name"] = "x";          // null -> object, at each level
+reply["user"]["roles"].push_back("a"); // null -> array
+reply["grid"][2] = 1;                 // null -> array, grown with nulls: [null,null,1]
+reply.erase("tags");
+```
+
+- **`get<T>()`** returns `std::optional<T>` for `bool`, any integer type, `float`/`double`,
+  `std::string_view` and `std::string`.
+  - Integers are range-checked: `get<std::int8_t>()` of 300 is empty, not wrapped.
+  - Doubles are never truncated to integers.
+- **`as<T>()`** is the same conversion for callers that know the kind. A mismatch is a checked
+  failure (`DEGITX_CHECK`), where nlohmann's `get<T>()` throws.
+- **`value(key, fallback)`** treats a present value of the wrong kind like an absent one. That
+  suits optional settings. Code that must report a wrong type should use struct binding (next)
+  or `find` + `get<T>`.
+- **`operator[]` reads and writes differently:**
+  - on a const value it is a total read, like `get` (serde_json's `Index`);
+  - on a mutable value it builds: a null becomes an object or array, and arrays grow;
+  - reading through a mutable reference therefore inserts, as in nlohmann. Read through a
+    `const json::Value&` or with `get()` to leave the document untouched;
+  - only null changes kind implicitly: `[key]` on a string or number is a checked failure, never
+    a silent replacement.
+- **Literals** use nlohmann's rule: a list of two-element arrays that start with a string is an
+  object, anything else an array. Braces always mean a list (`Value{5}` is `[5]`); write
+  `Value(5)` for a scalar, and `json::array()` / `json::object()` when the guess is wrong.
+- **Indexes** take any integer type, so `doc[i]` with an `int` needs no cast. A negative index is
+  a checked failure on write and null on read.
+- **Logging:** `std::format("{}", value)` writes compact JSON.
+- **Merge Patch:** `merge_patch(target, patch)` (RFC 7396) applies a partial document. A null
+  removes a key, objects merge recursively, everything else replaces. This is the standard way
+  to lay user configuration over defaults.
+
+Not taken from nlohmann:
+- implicit conversions (`int x = doc["x"]`): they make overloads ambiguous and hide type errors;
+- exceptions: replaced by `std::optional`, total reads and checked `as<T>()`;
+- silent replacement of non-null values by `operator[]`.
 
 ## Writer
 

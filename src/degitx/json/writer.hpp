@@ -10,6 +10,7 @@
 //   w.end_object();                                  // {"id":42,"tags":["a","b"]}
 //
 //   std::string text = json::write(doc, {.indent = 2});
+//   log("reply: {}", doc);                         // std::format: compact JSON
 //
 // Output is always valid JSON:
 //   - strings are escaped ('"', '\\', control characters); with validate_utf8 (default) invalid
@@ -30,6 +31,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -116,3 +118,13 @@ void append_string(std::string& out, std::string_view text, const WriteOptions& 
 void write(std::string& out, const Value& value, const WriteOptions& options = {});
 
 } // namespace degitx::json
+
+// std::format("{}", value): compact JSON. The standard string format spec applies to the whole
+// text ("{:>40}"); json::write gives pretty output.
+template <>
+struct std::formatter<degitx::json::Value> : std::formatter<std::string_view> {
+    template <class FormatContext>
+    auto format(const degitx::json::Value& value, FormatContext& context) const {
+        return std::formatter<std::string_view>::format(degitx::json::write(value), context);
+    }
+};

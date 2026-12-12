@@ -3,6 +3,8 @@ degitx_add_component(json
         json.hpp
         parse.cpp
         parse.hpp
+        patch.cpp
+        patch.hpp
         pointer.cpp
         pointer.hpp
         reader.cpp

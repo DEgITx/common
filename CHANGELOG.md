@@ -37,6 +37,10 @@ Versions are `0.x` until the API settles; consumers pin commits.
   `ParseOptions` (depth/size limits, JSONC comments and trailing commas, duplicate-key policy),
   DOM `Value` / `Object` / `Array` (insertion-ordered objects with a hash index, `std::pmr`
   allocators), `parse`, streaming `Writer` and `write` (compact/pretty, U+FFFD for invalid UTF-8,
-  optional `\uXXXX` output), JSON Pointer `find_pointer`; fuzz target `json`.
+  optional `\uXXXX` output), JSON Pointer `find_pointer`, JSON Merge Patch `merge_patch`,
+  nlohmann-style ergonomics without exceptions (literals `{{"k", v}}`, building on write,
+  total reads through const `operator[]` / `get`, `get<T>()`, checked `as<T>()`,
+  `value(key, fallback)`, `contains`, `erase`, `items()` / `elements()` with structured bindings),
+  `std::formatter<json::Value>`; fuzz target `json`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

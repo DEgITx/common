@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -77,6 +78,12 @@ TEST(JsonWriterTest, Streaming) {
     EXPECT_TRUE(writer.complete());
     EXPECT_EQ(out, R"(prefix:{"n":-9223372036854775808,"u":18446744073709551615,"small":200,)"
                    R"("list":["s",null,false,{"k":[1]}]})");
+}
+
+TEST(JsonWriterTest, StdFormat) {
+    const Value doc = object({{"a", array({1, "x"})}});
+    EXPECT_EQ(std::format("reply: {}", doc), R"(reply: {"a":[1,"x"]})");
+    EXPECT_EQ(std::format("[{:>6}]", Value(42)), "[    42]");
 }
 
 TEST(JsonWriterTest, Escaping) {

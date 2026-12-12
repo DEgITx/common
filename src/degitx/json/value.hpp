@@ -3,20 +3,26 @@
 // JSON document model.
 //
 //   Result<json::Value> doc = json::parse(text);
-//   const json::Value* title = doc->find("title");           // nullptr if absent / not an object
-//   if (std::optional<std::string_view> s = title ? title->get_string() : std::nullopt) ...
+//   auto title = doc->get("items").get(0).get("title").get<std::string_view>(); // optional
+//   int port = doc->value("port", 8080);                     // absent or not an int: 8080
+//   for (const auto& [key, value] : doc->get("headers").items()) ...
 //
-//   json::Value reply = json::object({{"id", 7}, {"tags", json::array({"a", "b"})}});
-//   reply["ok"] = true;                                       // operator[] only on objects
-//   reply.find("tags")->push_back("c");                       // push_back only on arrays
+//   json::Value reply = {{"id", 7}, {"tags", {"a", "b"}}};   // literals as in nlohmann/json
+//   reply["user"]["name"] = "x";                              // nested objects appear on write
+//   reply["tags"].push_back("c");
 //
 // Kinds: null, boolean, int64, uint64, float64, string, array, object. Integers are int64 when
 // they fit and uint64 only above INT64_MAX, so each number has one representation.
 //
-// Accessors never change a value's kind: get_X() returns std::optional / a pointer (empty for
-// another kind), as_X() is a checked failure (DEGITX_CHECK) for another kind, operator[] and
-// push_back are checked failures on anything but an object / array. find() and size() are
-// total.
+// Reading never fails and never changes the document: get(key) / get(index), operator[] on a
+// const value, value(key, fallback), items() / elements() and find() give null / empty / nullptr
+// for anything absent; get<T>() / get_X() return an empty std::optional for another kind or an
+// out-of-range number. as<T>() / as_X() are for callers that know the kind: anything else is a
+// checked failure (DEGITX_CHECK).
+//
+// Writing builds structure like nlohmann/json: on a mutable value, a null becomes an object on
+// operator[](key) and an array on operator[](index) / push_back, and arrays grow with nulls up to
+// an index. Values of other kinds never change kind implicitly (a checked failure instead).
 //
 // Objects keep insertion order and unique keys; lookup is a linear scan up to 16 members and a
 // hash index above. Equality is structural: object member order does not matter, numbers compare
@@ -41,8 +47,10 @@
 #include <limits>
 #include <memory_resource>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -130,6 +138,14 @@ public:
     Value(Array array, const allocator_type& alloc = {});
     Value(Object object, const allocator_type& alloc = {});
 
+    // Literals, as in nlohmann/json: a list whose elements are all two-element arrays starting
+    // with a string is an object, any other list is an array.
+    //   json::Value reply = {{"id", 7}, {"tags", {"a", "b"}}};  // {"id":7,"tags":["a","b"]}
+    //   json::Value list = {1, "two", nullptr};                // [1,"two",null]
+    // Braces always mean a list: Value{5} is [5], write Value(5) or `= 5` for a scalar. When the
+    // guess is wrong ({{"a", 1}} meant as an array of pairs), say it with json::array().
+    Value(std::initializer_list<Value> elements, const allocator_type& alloc = {});
+
     Value(const Value& other) : Value(other, allocator_type{}) {}
     Value(const Value& other, const allocator_type& alloc);
     Value(Value&& other) noexcept;
@@ -181,17 +197,80 @@ public:
     [[nodiscard]] const Object& as_object() const;
     [[nodiscard]] Object& as_object();
 
+    // --- Typed access: empty for another kind or out of range -------------------------------
+    // T is bool; any integer type (range-checked: an int8_t from 300 is empty; doubles are not
+    // truncated); float / double (from any number); std::string_view; std::string (a copy).
+    template <class T>
+    [[nodiscard]] std::optional<T> get() const;
+
+    // The value as T (see get<T>), when the caller knows the kind; anything else is a checked
+    // failure (DEGITX_CHECK). For untrusted input use get<T>() or value(key, fallback).
+    template <class T>
+    [[nodiscard]] T as() const {
+        std::optional<T> result = get<T>();
+        DEGITX_CHECK_MSG(result.has_value(),
+                         "json::Value ({}) does not hold the requested type or is out of range",
+                         to_string(kind_));
+        return *std::move(result);
+    }
+
+    // --- Total lookup: never fails, so lookups chain ------------------------------------------
+    // The member / element, or a null value when it is absent or this is not an object / array:
+    //   doc.get("items").get(0).get("title").get<std::string_view>()   // optional
+    [[nodiscard]] const Value& get(std::string_view key) const noexcept;
+    template <detail::NumberInteger I>
+    [[nodiscard]] const Value& get(I index) const noexcept;
+    [[nodiscard]] bool contains(std::string_view key) const noexcept {
+        return find(key) != nullptr;
+    }
+
+    // The member `key` as T, or `fallback` when it is absent or not a T (see get<T>):
+    //   int port = config.value("port", 8080);
+    // A string literal fallback gives std::string_view (into the document or the literal).
+    template <class T>
+    [[nodiscard]] T value(std::string_view key, T fallback) const {
+        return get(key).get<T>().value_or(std::move(fallback));
+    }
+    [[nodiscard]] std::string_view value(std::string_view key,
+                                         const char* fallback) const noexcept {
+        return get(key).get_string().value_or(fallback);
+    }
+
     // --- Containers ------------------------------------------------------------------------------
     // The member `key` of an object; nullptr if absent or this is not an object.
     [[nodiscard]] const Value* find(std::string_view key) const noexcept;
     [[nodiscard]] Value* find(std::string_view key) noexcept;
-    // The member `key`, inserted as null if absent. Checked: this must be an object.
+    // Writing builds structure the way nlohmann/json does: a null becomes an object on
+    // operator[](key) and an array on operator[](index) / push_back, so
+    //   json::Value doc;  doc["user"]["name"] = "x";  doc["tags"].push_back("a");
+    // works. Other kinds never change: operator[](key) on a number is a checked failure.
+
+    // The member `key`, inserted as null if absent. A null becomes an object first.
     Value& operator[](std::string_view key);
-    // Element `index`. Checked: this must be an array and index < size().
-    [[nodiscard]] const Value& operator[](std::size_t index) const;
-    Value& operator[](std::size_t index);
-    // Appends to an array. Checked: this must be an array.
+    // Element `index`; an array grows with nulls to reach it, a null becomes an array first.
+    // Checked: not another kind, index >= 0.
+    template <detail::NumberInteger I>
+    Value& operator[](I index) {
+        return element_or_grow(checked_index(index));
+    }
+    // Reading through a const value never fails, like get(): an absent member or element, or
+    // another kind, gives null.
+    [[nodiscard]] const Value& operator[](std::string_view key) const noexcept { return get(key); }
+    template <detail::NumberInteger I>
+    [[nodiscard]] const Value& operator[](I index) const noexcept {
+        return get(index);
+    }
+    // Appends to an array; a null becomes an array first. Checked: not another kind.
     Value& push_back(Value value);
+    // Removes the member `key` of an object; false if absent or this is not an object.
+    bool erase(std::string_view key);
+
+    // Members of an object / elements of an array, empty for any other kind, so iteration needs
+    // no kind check:  for (const auto& [key, value] : doc.get("headers").items()) ...
+    [[nodiscard]] std::span<const Member> items() const noexcept;
+    [[nodiscard]] std::span<Member> items() noexcept;
+    [[nodiscard]] std::span<const Value> elements() const noexcept;
+    [[nodiscard]] std::span<Value> elements() noexcept;
     // Elements of an array, members of an object, 0 otherwise.
     [[nodiscard]] std::size_t size() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
@@ -199,6 +278,16 @@ public:
     friend bool operator==(const Value& a, const Value& b) noexcept;
 
 private:
+    template <detail::NumberInteger I>
+    static std::size_t checked_index(I index) {
+        DEGITX_CHECK_MSG(std::in_range<std::size_t>(index), "json array index {} is negative",
+                         index);
+        return static_cast<std::size_t>(index);
+    }
+    [[nodiscard]] Value& element_or_grow(std::size_t index);
+    // The shared immutable null returned by total lookups.
+    [[nodiscard]] static const Value& null_value() noexcept;
+
     void destroy() noexcept;
     void copy_payload(const Value& other); // other's payload into this, using alloc_
     void steal(Value& other) noexcept;     // takes other's payload, leaves it null
@@ -215,6 +304,40 @@ private:
         Object* object;
     } payload_;
 };
+
+template <class T>
+std::optional<T> Value::get() const {
+    if constexpr (std::same_as<T, bool>) {
+        return get_bool();
+    } else if constexpr (detail::NumberInteger<T>) {
+        if (kind_ == Kind::int64 && std::in_range<T>(payload_.int64)) {
+            return static_cast<T>(payload_.int64);
+        }
+        if (kind_ == Kind::uint64 && std::in_range<T>(payload_.uint64)) {
+            return static_cast<T>(payload_.uint64);
+        }
+        return std::nullopt;
+    } else if constexpr (std::floating_point<T>) {
+        const std::optional<double> number = get_double();
+        return number ? std::optional<T>(static_cast<T>(*number)) : std::nullopt;
+    } else if constexpr (std::same_as<T, std::string_view>) {
+        return get_string();
+    } else if constexpr (std::same_as<T, std::string>) {
+        return kind_ == Kind::string ? std::optional<T>(std::in_place, *payload_.string)
+                                     : std::nullopt;
+    } else {
+        static_assert(sizeof(T) == 0, "json::Value::get<T>: unsupported type");
+    }
+}
+
+template <detail::NumberInteger I>
+const Value& Value::get(I index) const noexcept {
+    if (kind_ == Kind::array && std::in_range<std::size_t>(index) &&
+        static_cast<std::size_t>(index) < payload_.array->size()) {
+        return (*payload_.array)[static_cast<std::size_t>(index)];
+    }
+    return null_value();
+}
 
 // An object member: an immutable key and a mutable value.
 class Member {
@@ -237,6 +360,24 @@ public:
     [[nodiscard]] const String& key() const noexcept { return key_; }
     [[nodiscard]] const Value& value() const noexcept { return value_; }
     [[nodiscard]] Value& value() noexcept { return value_; }
+
+    // Structured bindings: for (auto& [key, value] : object) ...; the key stays const.
+    template <std::size_t I>
+    [[nodiscard]] const auto& get() const noexcept {
+        if constexpr (I == 0) {
+            return key_;
+        } else {
+            return value_;
+        }
+    }
+    template <std::size_t I>
+    [[nodiscard]] auto& get() noexcept {
+        if constexpr (I == 0) {
+            return std::as_const(key_);
+        } else {
+            return value_;
+        }
+    }
 
 private:
     String key_;
@@ -316,3 +457,17 @@ private:
                            const Value::allocator_type& alloc = {});
 
 } // namespace degitx::json
+
+// Standard customization points keep their standard names.
+// NOLINTBEGIN(readability-identifier-naming)
+template <>
+struct std::tuple_size<degitx::json::Member> : std::integral_constant<std::size_t, 2> {};
+template <>
+struct std::tuple_element<0, degitx::json::Member> {
+    using type = const degitx::json::String;
+};
+template <>
+struct std::tuple_element<1, degitx::json::Member> {
+    using type = degitx::json::Value;
+};
+// NOLINTEND(readability-identifier-naming)
