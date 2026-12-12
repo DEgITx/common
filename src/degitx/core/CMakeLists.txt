@@ -1,6 +1,20 @@
 degitx_add_component(core
     SOURCES
+        assert.cpp
+        assert.hpp
+        compiler.hpp
+        error.cpp
+        error.hpp
         platform.hpp
-        version.hpp
+        result.cpp
+        result.hpp
+        scope_exit.hpp
         version.cpp
+        version.hpp
+    WINDOWS_SOURCES
+        platform/error_platform.hpp
+        platform/error_windows.cpp
+    POSIX_SOURCES
+        platform/error_platform.hpp
+        platform/error_posix.cpp
 )

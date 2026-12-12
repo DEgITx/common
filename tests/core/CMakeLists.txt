@@ -1,5 +1,10 @@
 degitx_add_test(core
     SOURCES
+        assert_test.cpp
+        compiler_test.cpp
+        error_test.cpp
         platform_test.cpp
+        result_test.cpp
+        scope_exit_test.cpp
         version_test.cpp
 )

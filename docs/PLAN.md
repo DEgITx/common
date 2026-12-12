@@ -2,9 +2,10 @@
 
 Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
 
-Status: **stage 0 implemented** — verified locally on Windows (MSVC debug/release/ASan,
-clang-cl debug/release, MinGW) and on an Android arm64 device; Linux and macOS await the first CI
-run. Living document — update stage status as work lands.
+Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: `compiler.hpp`,
+`assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`; next: bit/endian/byte I/O,
+hash + crc, containers, memory, strings, time, PRNG. Living document — update stage status as
+work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
 stable. If a stage is split, use suffixes (`4a`, `4b`) rather than renumbering.

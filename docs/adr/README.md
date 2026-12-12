@@ -23,3 +23,4 @@ What becomes easier or harder; follow-up work.
 
 | # | Title | Status |
 |---|---|---|
+| [0001](0001-error-model.md) | Error model: one Error type, Result<T> mirroring std::expected | Accepted |

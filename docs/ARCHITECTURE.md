@@ -10,7 +10,7 @@ Consumers, in order of adoption:
 2. **librats** — P2P networking library (will migrate from its own `core/`/`util/`).
 3. Other projects (`dx`, `ii`, ...) later, as needed.
 
-Status: design agreed, stage 0 (skeleton) in place (see `docs/PLAN.md`).
+Status: design agreed; stage 0 done, stage 1 (core) in progress (see `docs/PLAN.md`).
 Decisions that change this document are recorded as ADRs in `docs/adr/`.
 
 ---
@@ -204,23 +204,27 @@ TLS get `Errc::unsupported` for `https` URLs, not a build failure.
 
 ```cpp
 namespace degitx {
-enum class Errc : std::uint16_t {
-    invalid_argument, out_of_range, not_found, already_exists, permission_denied,
-    unsupported, parse_error, protocol_error, io_error, connection_refused,
-    connection_reset, closed, timed_out, cancelled, resource_exhausted, internal, ...
+enum class Errc : std::uint8_t {      // portable categories; callers branch on these
+    unknown, invalid_argument, out_of_range, not_found, already_exists, permission_denied,
+    unsupported, invalid_state, parse_error, protocol_error, data_corrupted, limit_exceeded,
+    resource_exhausted, busy, io_error, connection_refused, connection_reset, ...,
+    closed, timed_out, cancelled, internal,
 };
-enum class ErrorDomain : std::uint8_t { none, os, openssl, sqlite, zlib, ... };
+enum class ErrorDomain : std::uint8_t { none, posix, win32, openssl, sqlite, zlib };
 
 class Error {                       // 16 bytes, cheap to move and copy
     Errc code_;
     ErrorDomain domain_;
     std::int32_t native_;           // errno / GetLastError / WSA / SSL / sqlite code
-    detail::ErrorContextPtr ctx_;   // immutable, ref-counted message chain; null if no text
+    detail::ErrorContextPtr context_; // immutable, ref-counted text chain; null if no text
 public:
-    Errc code() const noexcept;
-    std::int32_t native_code() const noexcept;
-    Error&& with_context(std::string_view what) &&;   // prepends "what: "
-    std::string message() const;    // "reading config: open 'x.jsonc': No such file (os 2)"
+    constexpr explicit Error(Errc);                    // no allocation, literal type
+    Error(Errc, std::string_view description);         // "unexpected '}' at 3:5"
+    constexpr Error(Errc, ErrorDomain, std::int32_t native);
+    static Error from_errno(int);  static Error from_win32(std::uint32_t);
+    Errc code() const;  ErrorDomain domain() const;  std::int32_t native_code() const;
+    Error with_context(std::string_view what) &&;      // prepends "what: ", O(1)
+    std::string message() const;    // "loading config: open 'x.jsonc': No such file or directory (posix 2)"
 };
 
 template <class T> class [[nodiscard]] Result;   // API mirrors std::expected<T, Error>
@@ -228,31 +232,51 @@ using Status = Result<void>;
 }
 ```
 
-- `Result<T>` mirrors the `std::expected` API subset: `has_value`, `operator bool`, `value`,
-  `error`, `value_or`, `and_then`, `transform`, `or_else`, `transform_error`, all ref
-  qualifications. Accessing `value()` of an error is an assertion failure (never UB in
-  checked builds).
+- `Error` is the only error type. `error == Errc::x` compares the category; `==` between errors
+  compares category, domain and native code (never the text).
+- `message()` = contexts (outermost first) + the innermost part: the description if one was
+  given, else the OS text of the native code (looked up lazily: `strerror`-equivalent for
+  `posix`, `FormatMessageW` in English for `win32`), else the category text; a native code is
+  appended as `(domain code)`. Components with their own error tables (OpenSSL, SQLite) attach
+  the library's text as context when creating the error.
 - The context chain is allocated **only** when text is attached (cold path). Copying an
-  `Error` bumps a refcount; adding context is O(1) (new head node pointing at the old chain).
+  `Error` bumps an atomic refcount; adding context is O(1) (new head node pointing at the old
+  chain); destroying a chain is iterative. A text-less `Error` is a literal type.
+- `Result<T>` mirrors the `std::expected` API: `has_value`, `operator bool`, `operator*`/`->`,
+  `value`, `error`, `value_or`, `emplace`, `and_then`, `transform`, `or_else`,
+  `transform_error`, all ref qualifications; plus `with_context(what)` and comparison with values,
+  errors and `Errc`. An error converts implicitly (`return Errc::not_found;`,
+  `return Error{...};`); `kUnexpect` constructs one explicitly. `value()` of an error and
+  `error()` of a value are checked failures in every build (the message includes the error and
+  the caller's location); `operator*` asserts in debug builds only, like `std::expected`.
+  Assignment has the strong exception guarantee.
 - Propagation: `DEGITX_TRY(expr)` (discards the value), `DEGITX_TRY_ASSIGN(decl, expr)`;
   coroutine variants `DEGITX_CO_TRY`, `DEGITX_CO_TRY_ASSIGN` (use `co_return`). Macros use
-  unique names (`__COUNTER__`) and do not leak temporaries into the enclosing scope.
+  unique names (`__COUNTER__`); an lvalue `Result` is copied from, a temporary is moved from.
+  `TRY_ASSIGN` necessarily leaves the moved-from `Result` in the enclosing scope (under its
+  unique name): portable C++ has no statement expressions.
 - Expected non-error outcomes are **not** errors: "would block", "end of stream",
   "need more input" are part of the respective API's vocabulary (e.g. `IoResult`,
   parser `State`), keeping hot paths free of `Error` construction.
 - OS errors are captured via `sys::last_os_error()` / `Error::from_errno(e)` /
-  `Error::from_win32(e)` with a mapping to `Errc`.
+  `Error::from_win32(e)`, which map native codes to `Errc` (`errc_from_errno`,
+  `errc_from_win32`).
 
 ### 6.2 Assertions
 
-- `DEGITX_ASSERT(cond)`, `DEGITX_ASSERT_MSG(cond, fmt, args...)` — debug builds only; in
-  release the expression is still compiled (type-checked) but not evaluated.
+- `DEGITX_ASSERT(cond)`, `DEGITX_ASSERT_MSG(cond, fmt, args...)` — debug builds only
+  (`DEGITX_ASSERTS_ENABLED`, default `!NDEBUG`); in release the expression is still compiled
+  (type-checked, in a discarded `if constexpr` branch) but not evaluated.
 - `DEGITX_CHECK(cond)`, `DEGITX_CHECK_MSG(...)` — always on, for cheap checks guarding
   memory safety.
 - `DEGITX_UNREACHABLE()` — check failure in debug, `std::unreachable`-equivalent hint in release.
-- Messages are formatted only on failure. The failure handler is replaceable (e.g. to log and
-  flush before abort) but is `[[noreturn]]` by contract — no "continue" mode, so code after
-  a failed check is never executed. Tests use GTest death tests.
+- All of them work in `constexpr` functions (a failure during constant evaluation is a compile
+  error). Messages are formatted with `std::format` only on failure; the condition is evaluated
+  exactly once.
+- The failure handler is replaceable (`set_assert_handler`, e.g. to log and flush before
+  abort) but the process is aborted after it returns — there is no "continue" mode, so code
+  after a failed check is never executed. A failure inside the handler bypasses it. The default
+  handler writes one report to stderr (`write_assert_failure`). Tests use GTest death tests.
 
 ### 6.3 Memory
 
