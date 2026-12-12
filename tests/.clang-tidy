@@ -1,0 +1,11 @@
+# Test, benchmark and fuzz code: relaxed on purpose. GTest/Benchmark macros and libFuzzer entry
+# points trip several library-oriented checks. The build runs clang-tidy only on src/.
+InheritParentConfig: true
+Checks: >
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-special-member-functions,
+  -readability-identifier-naming,
+  -misc-use-anonymous-namespace,
+  -cert-err58-cpp

@@ -1,0 +1,23 @@
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+vcpkg_installed/
+
+# Local reference code from other projects (read-only design input, never committed)
+/reference/
+
+# IDE / tooling
+.vs/
+.vscode/
+.idea/
+.cache/
+*.user
+
+# libFuzzer artifacts written to the working directory
+crash-*
+leak-*
+timeout-*
+oom-*
+slow-unit-*

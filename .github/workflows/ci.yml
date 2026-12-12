@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same commit as "builtin-baseline" in vcpkg.json (and in consumers such as dxdemon).
+  VCPKG_COMMIT: 94a541197763a4f449a1b91478df48c0584a6256
+  CLANG_FORMAT_VERSION: 23.1.5
+  LLVM_VERSION: 19
+  NDK_VERSION: r28c
+
+jobs:
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: pipx install clang-format==${CLANG_FORMAT_VERSION}
+      - name: Check formatting
+        run: git ls-files '*.hpp' '*.cpp' | xargs clang-format --dry-run --Werror
+
+  build:
+    name: ${{ matrix.preset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Preset names must match CMakePresets.json.
+          - { preset: windows-msvc-debug,      os: windows-2022 }
+          - { preset: windows-msvc-release,    os: windows-2022 }
+          - { preset: windows-msvc-asan,       os: windows-2022 }
+          - { preset: windows-clangcl-release, os: windows-2022 }
+          - { preset: linux-gcc-debug,         os: ubuntu-24.04 }
+          - { preset: linux-gcc-release,       os: ubuntu-24.04 }
+          - { preset: linux-clang-debug,       os: ubuntu-24.04 }
+          - { preset: linux-clang-asan,        os: ubuntu-24.04 }
+          - { preset: linux-clang-tsan,        os: ubuntu-24.04 }
+          - { preset: linux-clang-fuzz,        os: ubuntu-24.04 }
+          - { preset: macos-clang-debug,       os: macos-15 }
+          - { preset: macos-clang-release,     os: macos-15 }
+          - { preset: macos-clang-asan,        os: macos-15 }
+          - { preset: android-arm64-release,   os: ubuntu-24.04 }
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-
+
+      - name: Set up vcpkg
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/vcpkg"
+          cache="$RUNNER_TEMP/vcpkg-cache"
+          if [ "$RUNNER_OS" = "Windows" ]; then root=$(cygpath -m "$root"); cache=$(cygpath -m "$cache"); fi
+          git clone --quiet --filter=blob:none https://github.com/microsoft/vcpkg "$root"
+          git -C "$root" checkout --quiet "$VCPKG_COMMIT"
+          if [ "$RUNNER_OS" = "Windows" ]; then "$root/bootstrap-vcpkg.bat" -disableMetrics; else "$root/bootstrap-vcpkg.sh" -disableMetrics; fi
+          mkdir -p "$cache"
+          echo "VCPKG_ROOT=$root" >> "$GITHUB_ENV"
+          echo "VCPKG_BINARY_SOURCES=clear;files,$cache,readwrite" >> "$GITHUB_ENV"
+
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Linux toolchain
+        if: runner.os == 'Linux' && !startsWith(matrix.preset, 'android-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh "$LLVM_VERSION"
+          sudo apt-get install -y "clang-tidy-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev"
+          # Presets name the compilers g++ / clang++; point those names at the pinned versions.
+          sudo ln -sf /usr/bin/g++-14 /usr/local/bin/g++
+          sudo ln -sf "/usr/bin/clang++-$LLVM_VERSION" /usr/local/bin/clang++
+          sudo ln -sf "/usr/bin/clang-tidy-$LLVM_VERSION" /usr/local/bin/clang-tidy
+          # Sanitizer runtimes cannot map their shadow memory with the default ASLR entropy of
+          # recent kernels.
+          sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Install Android toolchain
+        if: startsWith(matrix.preset, 'android-')
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: false
+
+      - name: Configure Android environment
+        if: startsWith(matrix.preset, 'android-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+      - name: Install macOS tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure, build, test
+        run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.preset }}
+          path: |
+            build/${{ matrix.preset }}/Testing/Temporary/LastTest*.log
+            build/${{ matrix.preset }}/vcpkg-manifest-install.log
+            build/${{ matrix.preset }}/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore

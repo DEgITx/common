@@ -1,0 +1,44 @@
+# Formatting is enforced in CI with clang-format 23.1.5 (pip package `clang-format==23.1.5`).
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+ColumnLimit: 100
+IndentWidth: 4
+AccessModifierOffset: -4
+NamespaceIndentation: None
+FixNamespaceComments: true
+PointerAlignment: Left
+DerivePointerAlignment: false
+QualifierAlignment: Leave
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+AllowShortEnumsOnASingleLine: false
+BreakTemplateDeclarations: Yes
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: NextLine
+AlignAfterOpenBracket: Align
+AlignTrailingComments:
+  Kind: Always
+InsertBraces: true
+InsertNewlineAtEOF: true
+KeepEmptyLines:
+  AtStartOfFile: false
+  AtStartOfBlock: false
+SeparateDefinitionBlocks: Leave
+SpaceAfterTemplateKeyword: true
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  # degitx headers
+  - Regex: '^<degitx/'
+    Priority: 2
+  # Standard library headers: <name> without a dot or a slash
+  - Regex: '^<[a-z_0-9]+>$'
+    Priority: 4
+  # Other libraries and system headers
+  - Regex: '^<'
+    Priority: 3
+  - Regex: '.*'
+    Priority: 5

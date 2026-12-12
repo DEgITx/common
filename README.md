@@ -1,0 +1,74 @@
+# degitx common
+
+Cross-platform C++20 library of reusable primitives: core types and containers, JSON/XML,
+an async runtime (event loop + coroutines), networking, HTTP/WebSocket, logging, metrics,
+SQLite wrapper and a service host. Namespace `degitx`, MIT license.
+
+Written once, tested, benchmarked and fuzzed, and shared by several projects instead of being
+re-implemented in each of them.
+
+**Status:** early development — the project skeleton is in place, components arrive stage by
+stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.
+
+| Platform | Toolchains |
+|---|---|
+| Windows 10+ (x64, arm64) | MSVC 19.44+ (VS 2022 17.14), clang-cl 19+ |
+| Linux (x64, arm64) | GCC 14+, Clang 19+ |
+| macOS 13.3+ | Apple Clang 16+ (Xcode 16) |
+| Android (API 24+) | NDK r28+ |
+| iOS 16.3+ | planned |
+
+## Using it
+
+Add the repository as a git submodule and link the components you need:
+
+```cmake
+add_subdirectory(external/common)
+target_link_libraries(my_app PRIVATE degitx::core)    # or degitx::common for everything
+```
+
+```cpp
+#include <degitx/core/version.hpp>
+```
+
+As a subproject, common builds only its libraries (no tests, benchmarks or fuzzers) and never
+changes the consumer's compiler flags. Optional components need their dependency enabled:
+`DEGITX_WITH_OPENSSL` (tls), `DEGITX_WITH_ZLIB` (compress), `DEGITX_WITH_SQLITE` (sqlite).
+
+## Building and testing
+
+Requirements: CMake 3.25+, Ninja, [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT`
+set (manifest mode installs GTest and Google Benchmark).
+
+```powershell
+# Windows: enter the Visual Studio developer environment first
+. tools/dev-env.ps1
+cmake --workflow --preset windows-msvc-debug     # configure + build + test
+```
+
+```bash
+cmake --workflow --preset linux-clang-debug      # Linux
+cmake --workflow --preset linux-clang-asan       # ASan + UBSan
+cmake --workflow --preset macos-clang-debug      # macOS
+```
+
+```powershell
+# Android: build, then run the tests on a connected device
+cmake --workflow --preset android-arm64-debug
+tools/android-test.ps1 -Preset android-arm64-debug
+```
+
+`cmake --list-presets` shows every configuration. Release presets also build the benchmarks
+(`build/<preset>/bench/<component>/degitx_bench_<component>`); `linux-clang-fuzz` builds and runs
+the libFuzzer targets.
+
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — design, components, conventions
+- [`docs/PLAN.md`](docs/PLAN.md) — development stages and their status
+- [`docs/adr/`](docs/adr/) — architecture decision records
+- [`CHANGELOG.md`](CHANGELOG.md) — notable and breaking changes
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). Third-party code notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

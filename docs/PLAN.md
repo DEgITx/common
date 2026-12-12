@@ -1,0 +1,415 @@
+# degitx common — development plan
+
+Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
+
+Status: **stage 0 implemented** — verified locally on Windows (MSVC debug/release/ASan,
+clang-cl debug/release, MinGW) and on an Android arm64 device; Linux and macOS await the first CI
+run. Living document — update stage status as work lands.
+
+Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
+stable. If a stage is split, use suffixes (`4a`, `4b`) rather than renumbering.
+
+---
+
+## 1. Ground rules for every stage
+
+A stage (and every change inside it) is done when:
+1. It builds without warnings (warnings are errors) in all CI presets: Windows (MSVC,
+   clang-cl), Linux (GCC, Clang), macOS (Apple Clang), Android (build). Platforms not verified
+   locally are named explicitly in the change description.
+2. Unit tests cover the new behaviour **including error paths and limits**; known defects of
+   the reference implementations (appendix A) have regression tests.
+3. Hot paths have Google Benchmark benchmarks; numbers before/after (or vs. a baseline
+   library) are quoted in the change description.
+4. Every parser of untrusted input has a libFuzzer target and a seed corpus.
+5. ASan/UBSan and TSan runs are clean (TSan mandatory for anything with threads).
+6. Public API is documented in the header (what, ownership, thread-safety, errors); bigger
+   components get `docs/components/<name>.md`. Architecture changes update ARCHITECTURE.md
+   and add an ADR.
+
+Reference code from `dx`, `ii`, `crest`, `librats` is **input, not source**: designs and
+algorithms are reused, code is rewritten to common's style, API and error model.
+
+---
+
+## 2. Stages
+
+| # | Stage | Components | Main consumer need | Depends on |
+|---|---|---|---|---|
+| 0 | Skeleton | build, CI, tooling | everything | — |
+| 1 | Core | `core` | all | 0 |
+| 2 | JSON | `json` (+ fuzz infrastructure) | dxdemon config, API, storage | 1 |
+| 3 | System, logging, metrics | `sys`, `log`, `metrics` | dxdemon app, all services | 1 |
+| 4 | Async runtime | `async` | dxdemon pipeline, librats | 3 |
+| 5 | Networking, crypto, TLS | `net`, `crypto`, `tls` | everything networked | 4 |
+| 6 | URL, compression, HTTP | `url`, `compress`, `http` | dxdemon sources, REST | 5 |
+| 7 | WebSocket | `ws` | dxdemon API + client SDK | 6 |
+| 8 | XML and text | `xml`, `text` | dxdemon RSS/Atom, normalize | 1 |
+| 9 | Scheduling and bus | `cron`, `bus` | dxdemon scheduler, push | 4 |
+| 10 | SQLite | `sqlite` | dxdemon storage | 4 |
+| 11 | Service host | `service` | dxdemon daemon | 3, 4 |
+| 12 | Mail | `mail` | dxdemon IMAP source | 5, 8 |
+| 13 | librats migration | to be scoped | librats | 4, 5 |
+
+Stages 2, 3 and 8 depend only on core and can proceed in parallel with each other;
+stages 9–11 can proceed in parallel after 4.
+
+Mapping to dxdemon (from its plan): storage ← 1–4, 9, 10; pipeline ← 4, 9;
+RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources ← 12; LLM ← 6.
+
+---
+
+### Stage 0 — Skeleton
+
+- Root `CMakeLists.txt`; `cmake/` helpers: `degitx_add_component(name SOURCES ... DEPS ...
+  PLATFORM_SOURCES windows=... linux=... apple=... android=...)`, `degitx_add_test`,
+  `degitx_add_bench`, `degitx_add_fuzz`; options; target-scoped warnings and sanitizers;
+  generated `<degitx/config.hpp>`; configure-time checks (64-bit, little-endian, compiler minimums).
+- `CMakePresets.json` with configure/build/test/workflow presets:
+  - `windows-msvc-{debug,release,asan}`, `windows-clangcl-{debug,release}`
+  - `linux-gcc-{debug,release}`, `linux-clang-{debug,release,asan,tsan,fuzz}`
+  - `macos-clang-{debug,release,asan,tsan}`
+  - `android-arm64-{debug,release}` (NDK toolchain, vcpkg triplet `arm64-android`)
+  - `ios-arm64-release` (added in the platform track, see §3)
+  - `windows-mingw-debug` — optional, local only, not in CI (quick GCC/Clang warning check)
+- `vcpkg.json`: `gtest`, `benchmark`; features `tls` (openssl), `zlib`, `sqlite` (sqlite3[fts5]),
+  `bench-baselines`. `builtin-baseline` equal to CI's `VCPKG_COMMIT` and to dxdemon's.
+- `.clang-format`, `.clang-tidy`, `.editorconfig`, `.gitattributes` (LF), `.gitignore`
+  (`build/`, `reference/`, IDE files).
+- CI (`.github/workflows/ci.yml`): Windows, Linux, macOS matrix as in the presets; Android build;
+  clang-format check; fuzz smoke job (placeholder target until stage 2).
+- `tools/dev-env.ps1` (enter VS Build Tools environment), `tools/android-test.ps1`
+  (adb push + run test binaries on a device/emulator, collect results).
+- `core` with `platform.hpp` and `version.hpp`; one test, one benchmark, one fuzz target to prove
+  the plumbing; `README.md`, `LICENSE` (MIT, Copyright (c) Alexey Kasyanchuk), `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`.
+
+**Done when:** every CI job is green; the Android test binary runs on a phone via
+`tools/android-test.ps1`; a scratch consumer project builds with
+`add_subdirectory(common)` + `target_link_libraries(x degitx::core)` without inheriting flags.
+
+### Stage 1 — Core (`degitx`)
+
+- `platform.hpp`, `compiler.hpp` (force-inline, no-unique-address incl. MSVC spelling,
+  likely/unlikely helpers, debug break), `assert.hpp`, `scope_exit.hpp`.
+- `Error`, `Errc`, `Result<T>`, `Status`, `DEGITX_TRY*` macros (ARCHITECTURE §6.1).
+- `bit.hpp` / `endian.hpp` / `byte_io.hpp`: load/store LE/BE, bit tricks.
+- Hashing: fast 64-bit non-crypto hash (algorithm chosen by benchmark, ADR), `hash_combine`,
+  hasher for heterogeneous lookup in `std::unordered_*`; `crc32` (zlib polynomial) and
+  `crc32c` with hardware paths (SSE4.2 / ARMv8 CRC) and slicing-by-8 fallback, constexpr tables.
+- Containers: `SmallVector<T, N>` (exception-safe growth via `move_if_noexcept`, overflow
+  checks, full insert/erase), `InplaceFunction<Sig, Cap>`, `FunctionRef<Sig>`,
+  `RingBuffer<T>` (proper lifetime, iterators), bounded MPMC queue (Vyukov, non-trivial `T`)
+  and SPSC queue, cache-line constants, `cpu_relax()`.
+- Memory: aligned allocation, `MonotonicArena` / scoped rewind as `std::pmr::memory_resource`.
+- Strings: ASCII case-insensitive compare/hash, trim/split without allocation, UTF-8
+  validate/decode/encode, `parse_int<T>` / `parse_double` on `from_chars` (whole-input match,
+  no locale), hex and base64/base64url encode/decode.
+- Time: `UtcTime` (system_clock, µs), format/parse RFC 3339, RFC 1123/822 (HTTP, RSS, mail),
+  tolerant RSS date parsing as a separate explicit function.
+- Non-crypto PRNG (xoshiro256** or PCG — ADR together with the hash).
+
+Benchmarks: hash vs. `std::hash` and FNV, crc32/crc32c, base64, UTF-8 validation,
+`SmallVector` vs `std::vector`, queue throughput (1P1C, NPNC).
+Fuzz: UTF-8, base64, time parsing.
+
+### Stage 2 — JSON (`degitx::json`)
+
+- SAX parser over `std::string_view` (push handler concept) — the single parsing core.
+- DOM `json::Value` built from SAX: null/bool/int64/uint64/double/string/array/object,
+  object keeps insertion order with a hashed index above a size threshold; heterogeneous
+  lookup by `string_view`; mutable builder API (`operator[]` only on objects — no silent
+  type changes); allocator-aware (`std::pmr`) for arena-built documents.
+- Options: `max_depth`, comments and trailing commas (JSONC), duplicate-key policy
+  (error / first / last), maximum input size.
+- Writer: streaming, compact and pretty, `to_chars` for numbers (shortest round-trip),
+  correct escaping, optional UTF-8 validation, writes into `std::string` or a sink.
+- Struct binding: `DEGITX_JSON_FIELDS(Type, field...)` generating to/from JSON with
+  error paths (`items[3].title: expected string`), optional fields via `std::optional`,
+  enums via explicit name tables, unknown-field policy.
+- Fuzz infrastructure: corpus layout, CI fuzz job, corpus replay test on all platforms.
+
+Reference: librats `util/json` (benchmarked vs nlohmann/RapidJSON — the bar to beat),
+ii `json` (strict grammar, `from_chars`, depth limit), crest (ergonomics only).
+Benchmarks: parse/serialize throughput (MB/s) on realistic documents (API payloads, configs,
+large arrays) vs RapidJSON/nlohmann (`bench-baselines`); DOM lookup.
+Fuzz: parse; parse→write→parse round-trip equality.
+
+### Stage 3 — System, logging, metrics
+
+- `sys`: `last_os_error()` → `Error`; `read_file`, `write_file`, `write_file_atomic`
+  (temp + fsync + rename / `ReplaceFileW`); `MappedFile` (read-only, share-delete on Windows);
+  `DynamicLibrary` (load by name via the search path, no pre-checks); environment; standard
+  directories (config/data/cache/temp/logs, incl. Android/iOS sandbox); `cpu_info()`
+  (features, topology, caches, hybrid cores — from ii); thread name/affinity; CSPRNG
+  (`BCryptGenRandom` / `getrandom` / `arc4random_buf`); process id, executable path;
+  UTF-8 ⇄ UTF-16 for Windows (errors on invalid input).
+- `log`: as ARCHITECTURE §6.7; rotating file sink; platform sinks.
+- `metrics`: counter/gauge/histogram (fixed buckets), registry with labels, Prometheus text,
+  JSON snapshot.
+
+Reference: ii platform layer (cpu features, mapped file, dynlib), dx log (category filtering,
+async design — fix its races), librats `util/os`.
+Benchmarks: disabled log statement (target ≈ 1 ns), enabled to null sink, async throughput
+with N producers; metric increments under contention.
+
+### Stage 4 — Async runtime (`degitx::async`)
+
+- Pollers: epoll (Linux/Android), kqueue (macOS/iOS), AFD_POLL + IOCP (Windows), `poll`
+  fallback for tests; uniform level-triggered semantics; token-based events (slot + generation).
+- `EventLoop`: `run`, `run_once`, `stop`, `post` (coalesced wake-up), `defer`, timers
+  (indexed d-ary heap, real cancel, injectable clock), `watch(handle, interest, cb)` RAII handles.
+- Coroutines: `Task<T>`, `spawn` into `TaskScope`, `std::stop_token` cancellation,
+  `with_timeout`, `sleep_for/until`, `when_all`, `when_any`, `Event`, `Semaphore`, `Mutex`,
+  bounded `Channel<T>` (cross-thread), `offload(pool, fn)`, switching between loops.
+- `ThreadPool`: fork-join `parallel_for` (from ii) + blocking FIFO queue; exception-free
+  contract; graceful shutdown.
+
+Reference: librats `core/io_poller` (AFD backend!), `bittorrent/reactor` (loop shape),
+`transport/reactor` (atomic loop thread id, dirty-flush batching), `timer_queue`, `mpsc_queue`;
+ii `thread_pool`; dx `concurrent_queue`.
+Benchmarks (librats `bench_poller` methodology): cross-thread post latency/throughput, timer
+insert/cancel/fire, coroutine create+resume cost, events/s vs number of registered sockets,
+readiness reports per message (expect 1.0), `parallel_for` overhead.
+Android: first stage whose tests must also pass on a device (`tools/android-test.ps1`).
+
+### Stage 5 — Networking, crypto, TLS
+
+- `net`: `IpAddress`, `Endpoint` (parse/format incl. `[v6]:port`, v4-mapped handling,
+  `<=>`, hash); RAII `TcpSocket`, `TcpListener`, `UdpSocket`; async `connect` (timeout,
+  Happy Eyeballs RFC 8305), `read_some`, `write_all`, vectored writes, `accept`, `send_to`,
+  `receive_from`; socket options; DNS via `offload(getaddrinfo)` (`GetAddrInfoExW` async on
+  Windows as an optimization); `ReceiveBuffer`, `ChainedSendBuffer`, `TokenBucket`;
+  `Stream` concept shared by TCP and TLS; local network interfaces.
+- `crypto`: SHA-1, SHA-256, SHA-512, HMAC, HKDF, constant-time compare, secure zero; portable
+  implementations (librats/noise-c lineage, MIT), hardware SHA (SHA-NI / ARMv8) via runtime
+  dispatch later.
+- `tls` (optional, OpenSSL): client and server over `Stream`, TLS 1.2+, SNI, hostname
+  verification, ALPN, system trust store per OS (Windows cert store, macOS Security,
+  Android system CA directory, Linux default paths), custom CA bundles.
+
+Reference: librats `core/socket`, `ip_address`, `address`, `receive_buffer`,
+`chained_send_buffer`, `token_bucket`, `crypto/*`; dx `net/socket`, `net/tls` (verification
+setup).
+Benchmarks: loopback TCP throughput and small-message latency, SHA throughput (vs OpenSSL),
+TLS handshake rate and bulk throughput.
+Fuzz: address/endpoint parsing.
+
+### Stage 6 — URL, compression, HTTP
+
+- `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
+  percent-encoding, query parameters; IDNA deferred.
+- `compress` (optional, zlib): inflate/deflate, gzip and raw deflate, streaming, hard output
+  limits (decompression-bomb safe).
+- `http`: incremental HTTP/1.1 parser for requests and responses (strict CR/LF and token
+  validation, size limits, chunked with trailer checks); client: connection pool with
+  keep-alive per origin, redirects (limit, method rules), per-phase timeouts, gzip/deflate,
+  `ETag`/`Last-Modified` conditional request helpers, body limits, cancellation; server:
+  keep-alive, limits, request handler interface, upgrade hook (for `ws`). HTTP/2 out of scope.
+
+Reference: dx `net/http` (state machine and test strategy — fix blocking resolve, header
+injection, fixed buffers), librats `util/http`, ii `compress` (bounds checks).
+Benchmarks: parser MB/s and requests/s; client and server requests/s on loopback.
+Fuzz: request parser, response parser, chunked decoder, URL parser.
+
+### Stage 7 — WebSocket (`degitx::ws`)
+
+- RFC 6455 client and server on top of `http` upgrade: framing, masking, fragmentation,
+  control frames, ping/pong keep-alive, close handshake, size limits, UTF-8 validation of text,
+  backpressure; sending one pre-serialized frame to many connections without re-encoding.
+- permessage-deflate deferred (ADR when needed). Autobahn test suite in CI later.
+
+Benchmarks: frame encode/decode, broadcast of one message to N clients.
+Fuzz: frame parser.
+
+### Stage 8 — XML and text
+
+- `text`: charset decoding to UTF-8 (UTF-16LE/BE, Latin-1, Windows-1250..1252, Windows-1251,
+  KOI8-R/U, ISO-8859-x as needed — table-driven), full HTML5 named entities, HTML → plain text
+  (block structure → newlines, skip script/style, preserve links optionally), whitespace normalization.
+- `xml`: pull parser (and SAX adapter) over UTF-8 with encoding detection (BOM, declaration)
+  via `text`; predefined/numeric entities only — no DTD processing, no external entities
+  (XXE- and billion-laughs-safe); CDATA, comments, PIs; namespace resolution; limits;
+  small DOM for convenience (RSS/Atom-sized documents).
+
+Benchmarks: XML MB/s; HTML→text MB/s.
+Fuzz: XML parser, HTML→text, charset decoders.
+
+### Stage 9 — Scheduling and bus
+
+- `cron`: cron expressions (5/6 fields, `@hourly`-style aliases), fixed intervals with jitter,
+  next-fire computation in UTC or local time, overlap policy (skip / queue / allow), jobs are
+  `Task`s on an event loop, deterministic tests via injected clock.
+- `bus`: typed topics, publishing `std::shared_ptr<const T>`, async subscribers with bounded
+  per-subscriber queues, overflow policies (drop-oldest, coalesce, overflow signal → consumer
+  resync), thread-safe publish, RAII subscriptions.
+
+Benchmarks: publish → N subscribers latency/throughput.
+
+### Stage 10 — SQLite (`degitx::sqlite`, optional)
+
+- RAII `Connection`, `Statement`, typed `bind`/`get` via concepts (incl. `std::optional`,
+  `string_view`, blobs as `span<const std::byte>`), row iteration, transactions (RAII,
+  nested via savepoints), versioned migrations runner, pragma presets (WAL, NORMAL sync),
+  busy timeout, statement cache, errors mapped to `Error` (domain `sqlite`).
+- Async facade: dedicated writer thread with batching hook + reader connection pool on
+  `ThreadPool`, `Task`-returning API.
+
+Benchmarks: batched insert rows/s, point query latency, statement cache hit cost.
+
+### Stage 11 — Service host (`degitx::service`)
+
+- Console mode with Ctrl+C / SIGINT / SIGTERM → cancellation of the root `TaskScope`,
+  graceful shutdown with a global timeout, then forced exit.
+- Windows Service (SCM control handler, status reporting, install/uninstall helpers).
+- systemd (`Type=notify` via the `sd_notify` socket protocol, implemented without libsystemd;
+  watchdog), launchd (plist helper).
+- Single-instance lock; Android/iOS: unsupported (compile-time `Errc::unsupported`).
+
+### Stage 12 — Mail (`degitx::mail`)
+
+- MIME: header parsing, RFC 2047 encoded words, RFC 2231 parameters, multipart trees,
+  base64/quoted-printable, charsets via `text`, safe limits.
+- IMAP client (RFC 3501 / 9051 subset): implicit TLS and STARTTLS, LOGIN and
+  AUTHENTICATE XOAUTH2, SELECT/EXAMINE, UID SEARCH/FETCH, IDLE, literal handling, robust
+  response parser.
+
+Fuzz: MIME parser, IMAP response parser. Tests against a fake IMAP server in `tests/support`.
+
+### Stage 13 — librats migration
+
+Scoped when librats starts moving. Expected content: UDP batching (`sendmmsg`/`recvmmsg`,
+GSO), bencode codec, AEAD and key agreement (ChaCha20-Poly1305, X25519, BLAKE2) moving
+from librats into `crypto`, network interface change monitoring, librats reactors running on
+`async::EventLoop` through the callback API.
+
+---
+
+## 3. Platform track
+
+Platform bring-up runs alongside the stages:
+
+| Milestone | When | What |
+|---|---|---|
+| P0 | stage 0 | Windows, Linux, macOS in CI with tests; Android arm64 build in CI |
+| P1 | stage 4 | Android tests run on a device via adb for every stage from here on; consider an emulator job in CI |
+| P2 | after stage 6 | iOS arm64 build in CI; tests on the iOS simulator if practical |
+| P3 | stage 11 | service integration tested on Windows, Linux (systemd), macOS (launchd) |
+
+Locally available on the development machine: Windows (MSVC Build Tools, clang-cl) and an
+Android device via adb. Linux and macOS are verified by CI (and by the user on separate machines).
+
+---
+
+## 4. Open questions
+
+1. Fast hash and PRNG algorithm choice — ADR in stage 1, decided by benchmarks.
+2. zlib vs zlib-ng; keep a zero-dependency inflate (from ii) as a fallback? — stage 6.
+3. Android minimum API level and iOS minimum version — confirm at P1/P2.
+4. DNS: is `getaddrinfo` on the thread pool enough, or do we need our own async resolver? — stage 5.
+5. Charset coverage in `text` (binary size vs. coverage) — stage 8.
+6. Local time for cron without tzdb: OS APIs per platform — stage 9.
+7. `io_uring` backend on Linux — only if benchmarks show a real benefit.
+8. Install/export and a vcpkg port — when a consumer that is not a submodule appears.
+
+---
+
+## Appendix A. Reference implementations and known defects
+
+Use these as design input. Every defect listed becomes a regression test in the stage that
+implements the corresponding primitive.
+
+| Primitive | Take from | Known defects to avoid |
+|---|---|---|
+| Result / Error | ii `status` (context, TRY), dx `result` | dx: unconditional `noexcept` moves, non-exception-safe assignment, `value()` on error returns inactive member when handler continues, `DX_TRY` name collision on one line, non-owning message |
+| Assert | dx `assert` (pluggable handler, compile-checked in release), ii `assert` (lazy formatting) | dx: `UNREACHABLE` UB when the handler continues; ii: release `ASSERT` drops the expression (unused-variable warnings) |
+| SmallVector | ii `small_vector` | growth uses move instead of `move_if_noexcept`; leaks the new block if a move throws; no `capacity*2` overflow check; missing insert/erase |
+| Arenas | dx `linear_arena`, `virtual_arena`, `scratch_arena` | aligns the offset, not the address; no `offset + size` overflow check |
+| String | — (use `std::string`) | dx `String`: self-append use-after-free, `s = view_into_s` corruption |
+| HashMap | dx `hash_map` (only if `std` loses in benchmarks) | no heterogeneous lookup; rehash on `emplace` of an existing key |
+| MPMC queue | dx `concurrent_queue` (Vyukov) | trivially-copyable `T` only; shutdown not synchronized with users |
+| Ring buffer | dx `ring_buffer`, librats `ring_buffer` | dx: capacity-0 `pushBackOverwrite` UB; librats: objects left alive after pop, default-constructible `T` required |
+| Thread pool | ii `thread_pool` | function reference dangles if the submitter's function exits abnormally; no task queue |
+| JSON | librats `util/json`, ii `json` | crest: locale-dependent numbers, O(n²) duplicate keys, `operator[]` silently retypes values; ii: no writer, char-by-char strings |
+| Logger | dx `log` (filtering design) | async enable/disable races (use-after-free, terminate), per-message allocation, flush busy-wait returning early, UTF-8 split on truncation, sinks called under lock; librats logger: heavy header, singleton |
+| Poller | librats `io_poller` (AFD/IOCP, epoll, kqueue) | epoll level- vs kqueue edge-triggered; VLAs on stack; O(n²) kqueue merge; fd-only results (stale events on reuse); bool-only errors |
+| Event loop | librats `bittorrent/reactor`, `transport/reactor` | non-atomic loop thread id; `std::function` copy per dispatch |
+| Timers | librats `timer_queue` | cancel of a fired id leaks a tombstone forever; cancelled captures live until deadline; untestable clock |
+| Wake-up | — | librats `notifier` (loopback TCP pair: connect race, syscall per signal), `wakeup_pipe` (accepts any local sender) |
+| Sockets / DNS | librats `core/socket` (`send_vectored`, sockopts), dx `net/socket` (RAII, poll quirks) | blocking `getaddrinfo` on the reactor (both); mixed return conventions |
+| Addresses | librats `ip_address`, `address` | `Address(string_view, port)` silently yields unspecified address on bad input |
+| I/O buffers | librats `receive_buffer`, `chained_send_buffer` | chunk resize zero-fills |
+| HTTP client | dx `net/http` (state machine, tests) | blocking resolve per attempt; no CR/LF validation (header injection); fixed 1 KiB head buffer aborts the process; no `Content-Length: 0` on empty POST; chunk CRLF not verified; unchecked status-line length |
+| TLS | dx `net/tls` (verification setup) | runtime `dlopen` of OpenSSL; no Windows support; socket handle truncated to `int` |
+| CRC32 / SHA-1 | — (rewrite) | librats: racy lazy table init, bytewise only; SHA-1 one call per byte, UB shift on promoted int |
+| Inflate | ii `compress` (bounds checks, output cap) | bit-at-a-time decoding, byte-at-a-time output |
+| CPU info | ii `cpu_features_*`, `isa`, topology | Windows `current_cpu()` wrong with groups < 64 CPUs; `widen` without `MB_ERR_INVALID_CHARS` |
+| Dynamic libs | ii `dynlib` | POSIX `exists()` pre-check breaks soname search path loads (and is TOCTOU) |
+| Mapped file | ii `mapped_file` | Windows share mode blocks writers/rename while mapped |
+| Parse numbers | ii `parse` | `strtod` fallback is locale-dependent |
+
+---
+
+## Appendix B. Component catalog (planned names)
+
+Source: L = librats, ii, dx, "new" = written from scratch. Reference code is always rewritten.
+
+**core** (`degitx`)
+| File | Types / functions | Source |
+|---|---|---|
+| `platform.hpp`, `compiler.hpp` | `DEGITX_OS_*`, `DEGITX_ARCH_*`, `DEGITX_COMPILER_*`, `DEGITX_FORCEINLINE`, `DEGITX_NO_UNIQUE_ADDRESS`, `DEGITX_DEBUG_BREAK` | dx, ii |
+| `assert.hpp` | `DEGITX_ASSERT[_MSG]`, `DEGITX_CHECK[_MSG]`, `DEGITX_UNREACHABLE`, `set_assert_handler` | dx, ii |
+| `error.hpp`, `result.hpp` | `Errc`, `ErrorDomain`, `Error`, `Result<T>`, `Status`, `DEGITX_TRY`, `DEGITX_TRY_ASSIGN`, `DEGITX_CO_TRY[_ASSIGN]` | ii, dx |
+| `scope_exit.hpp` | `ScopeExit` | new |
+| `bit.hpp`, `endian.hpp`, `byte_io.hpp` | `byteswap`, `load_le/be<T>`, `store_le/be<T>`, `ByteReader`, `ByteWriter` | L `bittorrent/byte_io` |
+| `hash.hpp` | `hash_bytes`, `hash_combine`, `Hash<T>`, `TransparentHash` | dx mixers + new (ADR) |
+| `crc.hpp` | `crc32`, `crc32c` | new |
+| `small_vector.hpp` | `SmallVector<T, N>` | ii |
+| `inplace_function.hpp`, `function_ref.hpp` | `InplaceFunction<Sig, Cap>`, `FunctionRef<Sig>` | dx, ii |
+| `ring_buffer.hpp` | `RingBuffer<T>` | L, dx |
+| `mpmc_queue.hpp`, `spsc_queue.hpp` | `MpmcQueue<T>`, `SpscQueue<T>` | dx, new |
+| `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize` | ii |
+| `memory.hpp`, `arena.hpp` | `AlignedBuffer`, `MonotonicArena`, `ArenaScope` | ii, dx |
+| `ascii.hpp`, `strings.hpp` | `ascii_lower`, `iequals`, `trim`, `split` | new |
+| `utf8.hpp` | `utf8_validate`, `utf8_decode`, `utf8_encode` | new |
+| `parse.hpp` | `parse_int<T>`, `parse_double` | ii |
+| `encoding.hpp` | `hex_encode/decode`, `base64_encode/decode` (+ url alphabet) | new |
+| `time.hpp` | `UtcTime`, `format_rfc3339`, `parse_rfc3339`, `parse_http_date`, `parse_rss_date` | new |
+| `random.hpp` | `Xoshiro256` or PCG (ADR) | new |
+| `stopwatch.hpp` | `Stopwatch` | ii |
+
+**sys** (`degitx::sys`): `last_os_error`, `File`, `read_file`, `write_file`, `write_file_atomic` (new);
+`MappedFile`, `DynamicLibrary`, `CpuInfo`/`cpu_info()` (ii); `get_env`, `config_dir`, `data_dir`,
+`cache_dir`, `temp_dir`, `executable_path`, `secure_random` (new); `set_thread_name`,
+`set_thread_affinity` (ii/new); `detail::to_utf16`/`from_utf16` (ii, strict).
+
+**log / metrics**: `log::Logger`, `Level`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
+`Sink`, `ConsoleSink`, `FileSink`, `LogcatSink`, `OsLogSink`, `DebugOutputSink` (dx design, new code);
+`metrics::Counter`, `Gauge`, `Histogram`, `Registry`, `write_prometheus` (new).
+
+**json**: `json::Value`, `Object`, `Array`, `parse`, `ParseOptions`, `Reader` + `Handler` concept (SAX),
+`Writer`, `DEGITX_JSON_FIELDS`, `to_json`/`from_json` (L `util/json` base, ii strictness).
+
+**async**: `EventLoop`, `Watch`, `Timer`, internal `EpollPoller`/`KqueuePoller`/`AfdPoller`/`PollPoller`
+(L `io_poller`, reactors); timer heap, `Clock`/`ManualClock`, `Task<T>`, `TaskScope`, `spawn`,
+`sleep_for`, `with_timeout`, `when_all`, `when_any`, `Event`, `Semaphore`, `Mutex`, `Channel<T>` (new);
+`ThreadPool`, `offload` (ii + new).
+
+**net / crypto / tls**: `net::IpAddress`, `Endpoint`, `TcpSocket`, `TcpListener`, `UdpSocket`, `resolve`,
+`connect`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx), `Stream` concept, `network_interfaces` (new);
+`crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<H>`, `hkdf`, `constant_time_equal`, `secure_zero` (L, SHA-1 new);
+`tls::Context`, `tls::Stream`, `TrustStore` (new, OpenSSL).
+
+**protocols and formats** (all new): `url::Url`, `parse`, `resolve`, `percent_encode/decode`, `QueryParams`;
+`compress::inflate`, `deflate`, `gzip_*`, `Inflater`, `Deflater`; `http::Request`, `Response`, `Headers`,
+`Method`, `StatusCode`, `RequestParser`, `ResponseParser`, `Client`, `Server`; `ws::Connection`,
+`connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
+`html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
+`MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;
+`bus::Bus`, `Topic<T>`, `Subscription`, `OverflowPolicy`; `sqlite::Database`, `Statement`,
+`Transaction`, `Migrator`, `AsyncDatabase`; `service::Host`, `run`, `install`/`uninstall`.
+
+**Stage 13 (from librats):** `Bencode`, batched UDP I/O, ChaCha20-Poly1305, X25519, BLAKE2.
+
+**Not taken:** dx `String`/`StringView`/`Span`/`Array`/`Optional` (std instead), dx `HashMap` (unless
+benchmarks demand), dx math and game-specific utilities, crest JSON, librats `logger`/`fs`/`notifier`/
+`wakeup_pipe`/`service_registry`/`mpsc_queue` (superseded), all P2P logic.

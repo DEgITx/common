@@ -1,0 +1,804 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "cfg-debug",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "cfg-release",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "DEGITX_BUILD_BENCH": "ON"
+      }
+    },
+    {
+      "name": "cfg-asan",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "DEGITX_SANITIZE": "address;undefined"
+      }
+    },
+    {
+      "name": "cfg-tsan",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "DEGITX_SANITIZE": "thread"
+      }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md"
+      }
+    },
+    {
+      "name": "msvc",
+      "hidden": true,
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "clangcl",
+      "hidden": true,
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang-cl"
+      }
+    },
+    {
+      "name": "mingw",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
+        "VCPKG_HOST_TRIPLET": "x64-mingw-static"
+      }
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+    {
+      "name": "linux-gcc",
+      "hidden": true,
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "hidden": true,
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
+      "name": "macos",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "environment": {
+        "MACOSX_DEPLOYMENT_TARGET": "13.3"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3"
+      }
+    },
+    {
+      "name": "android-arm64",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+        "VCPKG_TARGET_TRIPLET": "arm64-android",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-24",
+        "ANDROID_STL": "c++_static"
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "displayName": "Windows MSVC Debug",
+      "inherits": [
+        "msvc",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "windows-msvc-release",
+      "displayName": "Windows MSVC Release (+bench)",
+      "inherits": [
+        "msvc",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "windows-msvc-asan",
+      "displayName": "Windows MSVC ASan",
+      "inherits": [
+        "msvc",
+        "cfg-asan"
+      ],
+      "cacheVariables": {
+        "DEGITX_SANITIZE": "address"
+      }
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "displayName": "Windows clang-cl Debug",
+      "inherits": [
+        "clangcl",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "windows-clangcl-release",
+      "displayName": "Windows clang-cl Release (+bench)",
+      "inherits": [
+        "clangcl",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "windows-mingw-debug",
+      "displayName": "Windows MinGW Debug (local warning check only, unsupported)",
+      "inherits": [
+        "mingw",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "linux-gcc-debug",
+      "displayName": "Linux GCC Debug",
+      "inherits": [
+        "linux-gcc",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "linux-gcc-release",
+      "displayName": "Linux GCC Release (+bench)",
+      "inherits": [
+        "linux-gcc",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "linux-clang-debug",
+      "displayName": "Linux Clang Debug (+clang-tidy)",
+      "inherits": [
+        "linux-clang",
+        "cfg-debug"
+      ],
+      "cacheVariables": {
+        "DEGITX_CLANG_TIDY": "ON"
+      }
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux Clang Release (+bench)",
+      "inherits": [
+        "linux-clang",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "linux-clang-asan",
+      "displayName": "Linux Clang ASan+UBSan",
+      "inherits": [
+        "linux-clang",
+        "cfg-asan"
+      ]
+    },
+    {
+      "name": "linux-clang-tsan",
+      "displayName": "Linux Clang TSan",
+      "inherits": [
+        "linux-clang",
+        "cfg-tsan"
+      ]
+    },
+    {
+      "name": "linux-clang-fuzz",
+      "displayName": "Linux Clang libFuzzer (+ASan/UBSan)",
+      "inherits": [
+        "linux-clang",
+        "cfg-asan"
+      ],
+      "cacheVariables": {
+        "DEGITX_BUILD_FUZZ": "ON"
+      }
+    },
+    {
+      "name": "macos-clang-debug",
+      "displayName": "macOS Apple Clang Debug",
+      "inherits": [
+        "macos",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "macos-clang-release",
+      "displayName": "macOS Apple Clang Release (+bench)",
+      "inherits": [
+        "macos",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "macos-clang-asan",
+      "displayName": "macOS Apple Clang ASan+UBSan",
+      "inherits": [
+        "macos",
+        "cfg-asan"
+      ]
+    },
+    {
+      "name": "macos-clang-tsan",
+      "displayName": "macOS Apple Clang TSan",
+      "inherits": [
+        "macos",
+        "cfg-tsan"
+      ]
+    },
+    {
+      "name": "android-arm64-debug",
+      "displayName": "Android arm64 Debug (run tests with tools/android-test.ps1)",
+      "inherits": [
+        "android-arm64",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "android-arm64-release",
+      "displayName": "Android arm64 Release (+bench)",
+      "inherits": [
+        "android-arm64",
+        "cfg-release"
+      ]
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc-debug"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release"
+    },
+    {
+      "name": "windows-msvc-asan",
+      "configurePreset": "windows-msvc-asan"
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "configurePreset": "windows-clangcl-debug"
+    },
+    {
+      "name": "windows-clangcl-release",
+      "configurePreset": "windows-clangcl-release"
+    },
+    {
+      "name": "windows-mingw-debug",
+      "configurePreset": "windows-mingw-debug"
+    },
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release"
+    },
+    {
+      "name": "linux-clang-asan",
+      "configurePreset": "linux-clang-asan"
+    },
+    {
+      "name": "linux-clang-tsan",
+      "configurePreset": "linux-clang-tsan"
+    },
+    {
+      "name": "linux-clang-fuzz",
+      "configurePreset": "linux-clang-fuzz"
+    },
+    {
+      "name": "macos-clang-debug",
+      "configurePreset": "macos-clang-debug"
+    },
+    {
+      "name": "macos-clang-release",
+      "configurePreset": "macos-clang-release"
+    },
+    {
+      "name": "macos-clang-asan",
+      "configurePreset": "macos-clang-asan"
+    },
+    {
+      "name": "macos-clang-tsan",
+      "configurePreset": "macos-clang-tsan"
+    },
+    {
+      "name": "android-arm64-debug",
+      "configurePreset": "android-arm64-debug"
+    },
+    {
+      "name": "android-arm64-release",
+      "configurePreset": "android-arm64-release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 600
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-msvc-asan",
+      "configurePreset": "windows-msvc-asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "configurePreset": "windows-clangcl-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-clangcl-release",
+      "configurePreset": "windows-clangcl-release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-mingw-debug",
+      "configurePreset": "windows-mingw-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-clang-asan",
+      "configurePreset": "linux-clang-asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-clang-tsan",
+      "configurePreset": "linux-clang-tsan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-clang-fuzz",
+      "configurePreset": "linux-clang-fuzz",
+      "inherits": "test-base"
+    },
+    {
+      "name": "macos-clang-debug",
+      "configurePreset": "macos-clang-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "macos-clang-release",
+      "configurePreset": "macos-clang-release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "macos-clang-asan",
+      "configurePreset": "macos-clang-asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "macos-clang-tsan",
+      "configurePreset": "macos-clang-tsan",
+      "inherits": "test-base"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "windows-msvc-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-debug"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-debug"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-debug"
+        }
+      ]
+    },
+    {
+      "name": "windows-msvc-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-release"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-release"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-release"
+        }
+      ]
+    },
+    {
+      "name": "windows-msvc-asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-asan"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-asan"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-asan"
+        }
+      ]
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-clangcl-debug"
+        },
+        {
+          "type": "build",
+          "name": "windows-clangcl-debug"
+        },
+        {
+          "type": "test",
+          "name": "windows-clangcl-debug"
+        }
+      ]
+    },
+    {
+      "name": "windows-clangcl-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-clangcl-release"
+        },
+        {
+          "type": "build",
+          "name": "windows-clangcl-release"
+        },
+        {
+          "type": "test",
+          "name": "windows-clangcl-release"
+        }
+      ]
+    },
+    {
+      "name": "windows-mingw-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-mingw-debug"
+        },
+        {
+          "type": "build",
+          "name": "windows-mingw-debug"
+        },
+        {
+          "type": "test",
+          "name": "windows-mingw-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-release"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-release"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-release"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-release"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-release"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-release"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-asan"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-asan"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-asan"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-tsan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-tsan"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-tsan"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-tsan"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-fuzz",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-fuzz"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-fuzz"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-fuzz"
+        }
+      ]
+    },
+    {
+      "name": "macos-clang-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "macos-clang-debug"
+        },
+        {
+          "type": "build",
+          "name": "macos-clang-debug"
+        },
+        {
+          "type": "test",
+          "name": "macos-clang-debug"
+        }
+      ]
+    },
+    {
+      "name": "macos-clang-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "macos-clang-release"
+        },
+        {
+          "type": "build",
+          "name": "macos-clang-release"
+        },
+        {
+          "type": "test",
+          "name": "macos-clang-release"
+        }
+      ]
+    },
+    {
+      "name": "macos-clang-asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "macos-clang-asan"
+        },
+        {
+          "type": "build",
+          "name": "macos-clang-asan"
+        },
+        {
+          "type": "test",
+          "name": "macos-clang-asan"
+        }
+      ]
+    },
+    {
+      "name": "macos-clang-tsan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "macos-clang-tsan"
+        },
+        {
+          "type": "build",
+          "name": "macos-clang-tsan"
+        },
+        {
+          "type": "test",
+          "name": "macos-clang-tsan"
+        }
+      ]
+    },
+    {
+      "name": "android-arm64-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm64-debug"
+        },
+        {
+          "type": "build",
+          "name": "android-arm64-debug"
+        }
+      ]
+    },
+    {
+      "name": "android-arm64-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm64-release"
+        },
+        {
+          "type": "build",
+          "name": "android-arm64-release"
+        }
+      ]
+    }
+  ]
+}

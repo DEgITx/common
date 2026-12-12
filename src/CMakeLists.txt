@@ -1,0 +1,11 @@
+# Components, bottom-up. A component may only depend on components added before it
+# (see docs/ARCHITECTURE.md §5).
+add_subdirectory(degitx/core)
+
+# degitx::common links every enabled component.
+get_property(_degitx_components GLOBAL PROPERTY DEGITX_COMPONENTS)
+add_library(degitx_common INTERFACE)
+add_library(degitx::common ALIAS degitx_common)
+foreach(_component IN LISTS _degitx_components)
+    target_link_libraries(degitx_common INTERFACE degitx::${_component})
+endforeach()

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "degitx-common",
+  "version": "0.1.0",
+  "description": "Cross-platform C++20 library of reusable primitives",
+  "homepage": "https://github.com/DEgITx/common",
+  "license": "MIT",
+  "builtin-baseline": "94a541197763a4f449a1b91478df48c0584a6256",
+  "dependencies": [
+    "benchmark",
+    "gtest"
+  ],
+  "features": {
+    "tls": {
+      "description": "TLS component (OpenSSL)",
+      "dependencies": [ "openssl" ]
+    },
+    "zlib": {
+      "description": "Compression component (zlib)",
+      "dependencies": [ "zlib" ]
+    },
+    "sqlite": {
+      "description": "SQLite component (with FTS5)",
+      "dependencies": [
+        {
+          "name": "sqlite3",
+          "features": [ "fts5" ]
+        }
+      ]
+    },
+    "bench-baselines": {
+      "description": "Reference libraries for head-to-head benchmarks",
+      "dependencies": [ "nlohmann-json", "rapidjson" ]
+    }
+  }
+}

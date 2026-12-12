@@ -1,0 +1,25 @@
+# Architecture decision records
+
+One file per decision: `NNNN-short-title.md`, numbered sequentially, never renumbered.
+A superseded ADR stays in place with its status changed to `Superseded by NNNN`.
+
+Template:
+
+```markdown
+# NNNN. Title
+
+Status: Proposed | Accepted | Superseded by NNNN
+Date: YYYY-MM-DD
+
+## Context
+What forces the decision: requirements, constraints, measurements.
+
+## Decision
+What we do.
+
+## Consequences
+What becomes easier or harder; follow-up work.
+```
+
+| # | Title | Status |
+|---|---|---|

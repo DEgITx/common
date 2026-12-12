@@ -1,0 +1,31 @@
+# Build options of degitx common.
+#
+# When common is the top-level project (its own development and CI), tests are on and warnings
+# are errors. As a subproject (add_subdirectory from a consumer) everything optional is off, so
+# a consumer gets only the libraries and none of common's test/bench dependencies.
+
+include_guard(GLOBAL)
+
+option(DEGITX_BUILD_TESTS "Build GTest unit tests and fuzz corpus replay tests" ${PROJECT_IS_TOP_LEVEL})
+option(DEGITX_BUILD_BENCH "Build Google Benchmark executables (meant for release builds)" OFF)
+option(DEGITX_BUILD_FUZZ "Build libFuzzer targets (Clang only)" OFF)
+option(DEGITX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ${PROJECT_IS_TOP_LEVEL})
+option(DEGITX_CLANG_TIDY "Run clang-tidy on library components while building" OFF)
+
+set(DEGITX_SANITIZE "" CACHE STRING
+    "Sanitizers for all degitx targets: a list of address, undefined, thread")
+set(DEGITX_FUZZ_SECONDS "30" CACHE STRING
+    "How long each fuzz target runs when executed through ctest (DEGITX_BUILD_FUZZ=ON)")
+
+# Optional external dependencies. Each one enables the component that wraps it.
+option(DEGITX_WITH_OPENSSL "Build the tls component (requires OpenSSL)" OFF)
+option(DEGITX_WITH_ZLIB "Build the compress component (requires zlib)" OFF)
+option(DEGITX_WITH_SQLITE "Build the sqlite component (requires SQLite with FTS5)" OFF)
+
+if(DEGITX_BUILD_FUZZ AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "DEGITX_BUILD_FUZZ requires Clang (libFuzzer)")
+endif()
+
+if("thread" IN_LIST DEGITX_SANITIZE AND "address" IN_LIST DEGITX_SANITIZE)
+    message(FATAL_ERROR "DEGITX_SANITIZE: 'thread' cannot be combined with 'address'")
+endif()

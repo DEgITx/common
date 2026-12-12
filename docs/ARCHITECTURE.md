@@ -1,0 +1,391 @@
+# degitx common — architecture
+
+`common` is a cross-platform C++20 library of reusable primitives (namespace `degitx`).
+It exists so that the same things — error handling, containers, JSON, an event loop,
+sockets, HTTP, logging — are written **once**, tested and benchmarked properly, and
+shared by every project instead of being re-implemented in each of them.
+
+Consumers, in order of adoption:
+1. **dxdemon** — background content-aggregation service (first consumer, drives priorities).
+2. **librats** — P2P networking library (will migrate from its own `core/`/`util/`).
+3. Other projects (`dx`, `ii`, ...) later, as needed.
+
+Status: design agreed, stage 0 (skeleton) in place (see `docs/PLAN.md`).
+Decisions that change this document are recorded as ADRs in `docs/adr/`.
+
+---
+
+## 1. Scope
+
+**Belongs in common:** anything generic that more than one project needs or plausibly will:
+foundational types, containers, codecs and parsers, OS abstraction, async runtime,
+networking and protocols, logging/metrics, storage wrappers, service hosting.
+
+**Does not belong in common:**
+- application or domain logic (content items, P2P overlay, game code);
+- protocol logic specific to a single product (Noise handshake of librats, DHT, BitTorrent)
+  — it may move here later if it becomes shared;
+- game/graphics math (`dx/math`) — out of scope for now.
+
+A primitive is added to common **when a consumer needs it**, not speculatively.
+The plan orders work by what dxdemon needs first.
+
+---
+
+## 2. Principles
+
+1. **Correct first, then fast, both proven.** Every component has unit tests including error
+   paths; every hot path has a benchmark; every parser of untrusted input has a fuzz target.
+2. **Efficient by construction.** No needless copies or allocations on hot paths;
+   `std::string_view` / `std::span` for read-only input; zero-copy parsing where the format
+   allows; batched syscalls; ~0% CPU when idle (no polling loops, no busy-waits).
+3. **Minimal dependencies.** The standard library only, by default. External packages are
+   allowed only for things not worth re-implementing (TLS, zlib, SQLite), they are
+   **optional** (CMake options) and isolated in their own component. GTest/GMock and
+   Google Benchmark are build-time only. New dependencies require an ADR.
+4. **No exceptions thrown by our code.** Recoverable failures are `Result<T>`; broken
+   invariants are assertions. The library is exception-neutral (it does not force
+   `-fno-exceptions` on consumers).
+5. **One style, one way.** One error type, one async model, one logging facility, one
+   naming convention across all components.
+6. **Explicit ownership and dependencies.** RAII everywhere, no owning raw pointers, no
+   mutable globals except where a process-wide facility is inherent (logging sinks, metrics
+   registry) and those are explicit and thread-safe.
+7. **Portable public API.** Public headers never include OS headers (`<windows.h>`,
+   `<sys/socket.h>`, ...) and contain no OS `#ifdef`s where avoidable. OS code lives in
+   `platform/` directories and is selected by CMake.
+
+---
+
+## 3. Platforms and toolchains
+
+| OS | Architectures | Toolchains (minimum) | Status |
+|---|---|---|---|
+| Windows 10+ | x64, arm64 | MSVC 19.44 (VS 2022 17.14), clang-cl 19 | primary, CI |
+| Linux | x64, arm64 | GCC 14, Clang 19 (libstdc++ or libc++) | CI |
+| macOS 13.3+ | arm64, x64 | Apple Clang 16 (Xcode 16) | CI |
+| Android (API 24+) | arm64-v8a, x86_64 | NDK r28+ (Clang 19+, libc++) | CI build; tests on device via adb |
+| iOS 16.3+ | arm64 | Apple Clang 16 | later: CI build, simulator tests |
+
+Not supported: 32-bit targets, big-endian targets (asserted at configure time).
+MinGW is not a supported target; an optional local-only preset (`windows-mingw-debug`)
+exists for quick GCC/Clang warning checks on Windows, without CI or guarantees.
+
+Notes:
+- macOS 13.3 / iOS 16.3 are the minimums where libc++ ships floating-point `std::to_chars`.
+- UTF-8 everywhere. `char` strings are UTF-8; conversion to UTF-16 happens only at the
+  Windows API boundary, with invalid input reported as an error (never silently dropped).
+  MSVC builds with `/utf-8`.
+- C++20 only. No C++23 library or language features (`std::expected`, `std::print`,
+  `std::move_only_function`, deducing `this`, ...). Where a C++23 facility would fit, our
+  type mirrors its API so a later switch is mechanical.
+- Avoid C++20 facilities that are unevenly implemented across our toolchains:
+  `<chrono>` time zones / tzdb, `std::jthread` on older Apple libc++ (check), modules.
+
+---
+
+## 4. Repository layout
+
+```
+common/
+├── CMakeLists.txt                 # project, options, add_subdirectory(src/tests/bench/fuzz)
+├── CMakePresets.json              # configure/build/test + workflow presets per platform
+├── vcpkg.json                     # gtest, benchmark; features: tls, zlib, sqlite, bench-baselines
+├── CLAUDE.md  README.md  LICENSE (MIT)  THIRD_PARTY_NOTICES.md  CHANGELOG.md
+├── .clang-format  .clang-tidy  .editorconfig  .gitignore  .gitattributes
+├── .github/workflows/ci.yml
+├── cmake/
+│   ├── DegitxOptions.cmake        # DEGITX_* options, top-level vs subproject defaults
+│   ├── DegitxCompiler.cmake       # warnings, /utf-8, sanitizers (target-scoped, never global)
+│   ├── DegitxComponent.cmake      # degitx_add_component / _test / _bench / _fuzz
+│   └── config.hpp.in              # generated <degitx/config.hpp>: DEGITX_HAS_TLS, ...
+├── src/                           # include root: #include <degitx/json/json.hpp>
+│   └── degitx/
+│       ├── core/                  # result.hpp, result.cpp, assert.hpp, ...
+│       ├── json/
+│       ├── async/
+│       │   ├── event_loop.hpp
+│       │   ├── event_loop.cpp
+│       │   ├── detail/            # private-by-convention, may be included by public headers
+│       │   └── platform/          # never included by public headers
+│       │       ├── epoll_poller.cpp       # linux, android
+│       │       ├── kqueue_poller.cpp      # macos, ios
+│       │       └── afd_poller.cpp         # windows
+│       └── ...                    # one directory per component (see §5)
+├── tests/
+│   ├── support/                   # degitx_test_support: temp dirs, test clock, fake servers
+│   └── <component>/*_test.cpp     # mirrors src/degitx/
+├── bench/<component>/*_bench.cpp  # Google Benchmark, mirrors src/degitx/
+├── fuzz/
+│   ├── <component>/*_fuzz.cpp     # libFuzzer entry points
+│   └── corpus/<target>/           # seed corpus + crash reproducers (regression inputs)
+├── examples/                      # small runnable examples (later)
+├── docs/
+│   ├── ARCHITECTURE.md  PLAN.md
+│   ├── components/                # per-component design notes for the bigger ones (json, async, http)
+│   └── adr/                       # NNNN-title.md
+└── tools/                         # dev-env.ps1, android-test.ps1, format scripts
+```
+
+### 4.1 Why headers and sources sit together (no `include/` + `src/` split)
+
+Both layouts are legitimate (LLVM and Boost split, Abseil, Folly and Chromium `base` don't).
+We co-locate because:
+- a component is one directory: header, implementation and its `platform/` code side by side;
+  navigation and code review are simpler, and moving or renaming a component is one `git mv`;
+- the main way to consume common is `add_subdirectory` from a submodule, where there is no
+  installed-headers boundary to maintain;
+- the public/private boundary is still explicit, by rule rather than by tree:
+  - `platform/` — private; never included from a public header; never installed;
+  - `detail/` — implementation details that public templates need; installed, but not API;
+  - everything else under `src/degitx/<component>/` — public API.
+- an install step (when needed) copies `*.hpp` excluding `*/platform/*` — one CMake rule.
+
+The same layout is used by dxdemon (`src/dxd/<module>/`), so both projects feel the same.
+
+`tests/`, `bench/`, `fuzz/` are separate trees (not co-located `*_test.cpp`) so that `src/`
+contains only shipped code and test-only dependencies never leak into component targets.
+
+### 4.2 Conventions
+
+- Include root is `src/`. All includes of common headers — **including inside common** —
+  use angle brackets and the full path: `#include <degitx/net/socket.hpp>`.
+  No relative includes.
+- Directory = namespace: `src/degitx/json/` ↔ `degitx::json`. Exception: `core` types live
+  directly in `degitx` (`degitx::Result`, `degitx::Error`, `degitx::SmallVector`) because
+  they are used everywhere. Details go to `degitx::<component>::detail`.
+- Each component is a static library target `degitx_<component>` with alias
+  `degitx::<component>`. `degitx::common` is an INTERFACE target linking every enabled
+  component.
+- Test executables: `degitx_test_<component>`; benchmarks: `degitx_bench_<component>`;
+  fuzz targets: `degitx_fuzz_<target>`.
+- Generated headers go to the build tree (`<build>/generated/degitx/config.hpp`), never to `src/`.
+
+---
+
+## 5. Components
+
+Dependencies form a DAG enforced by CMake target links; a component may depend only on
+components listed in its "depends on" column. `core` depends on the standard library only.
+
+| Component | Namespace | Contents | Depends on | External |
+|---|---|---|---|---|
+| core | `degitx` | platform/compiler macros, assert, `Result`/`Error`, scope_exit, bit/endian/byte I/O, fast hash + crc32/crc32c, containers (`SmallVector`, `InplaceFunction`, `FunctionRef`, `RingBuffer`, bounded MPMC/SPSC queues), aligned alloc + arenas (`std::pmr`), ASCII/UTF-8 string utils, number parsing (`from_chars`), hex/base64, time (UTC timestamps, RFC 3339/1123/822 parse & format), non-crypto PRNG | — | — |
+| sys | `degitx::sys` | OS error capture, files (read/write, atomic replace), mapped files, dynamic libraries, env, standard paths (incl. Android/iOS sandboxes), CPU info/features, thread naming/affinity, CSPRNG, process info | core | — |
+| log | `degitx::log` | leveled, categorized logging, sinks (console, rotating file, logcat, os_log, OutputDebugString), optional async delivery | core, sys | — |
+| metrics | `degitx::metrics` | counters, gauges, histograms, registry, Prometheus text exposition | core | — |
+| json | `degitx::json` | SAX parser, DOM, writer, JSONC, struct binding (`DEGITX_JSON_FIELDS`) | core | — |
+| text | `degitx::text` | charset → UTF-8 decoding, HTML entities, HTML → text, whitespace normalization | core | — |
+| xml | `degitx::xml` | pull/SAX parser (XXE-safe), namespaces, light DOM | core, text | — |
+| url | `degitx::url` | RFC 3986 parse/normalize/resolve, percent-encoding, query params | core | — |
+| crypto | `degitx::crypto` | SHA-1/256/512, HMAC, HKDF, constant-time compare, secure zero; later AEAD/X25519/BLAKE2 from librats | core | — |
+| compress | `degitx::compress` | deflate/inflate/gzip, streaming, output limits | core | zlib (optional) |
+| async | `degitx::async` | event loop + pollers (epoll / kqueue / AFD), timers, `post`, callback API, `Task<T>`, `TaskScope`, cancellation & timeouts, async sync primitives, channels, `ThreadPool` | core, sys | — |
+| net | `degitx::net` | IP addresses/endpoints, TCP/UDP sockets, async socket ops, DNS, Happy Eyeballs connect, receive/send buffers, token bucket, `Stream` abstraction | core, sys, async | — |
+| tls | `degitx::tls` | TLS client/server over `net::Stream`, system trust stores | net, crypto | OpenSSL (optional) |
+| http | `degitx::http` | incremental HTTP/1.1 parser, client (pool, redirects, gzip, conditional requests), server | net, url, [tls], [compress] | — |
+| ws | `degitx::ws` | WebSocket client/server (RFC 6455) | http, crypto | — |
+| mail | `degitx::mail` | MIME parser, IMAP client (IDLE) | net, tls, text | — |
+| cron | `degitx::cron` | cron expressions, interval jobs, scheduler on the event loop | async | — |
+| bus | `degitx::bus` | in-process typed pub/sub with backpressure policies | async | — |
+| sqlite | `degitx::sqlite` | RAII connection/statement, typed binding, transactions, migrations, async facade | core, sys, async | SQLite (optional) |
+| service | `degitx::service` | service host: Windows Service, systemd, launchd, console mode, graceful shutdown | sys, log, async | — |
+
+Optional components are built only when their dependency is enabled
+(`DEGITX_WITH_OPENSSL`, `DEGITX_WITH_ZLIB`, `DEGITX_WITH_SQLITE`). Their availability is
+exported in `<degitx/config.hpp>` (`DEGITX_HAS_TLS`, ...). Consumers of `http` without
+TLS get `Errc::unsupported` for `https` URLs, not a build failure.
+
+---
+
+## 6. Cross-cutting design
+
+### 6.1 Errors
+
+```cpp
+namespace degitx {
+enum class Errc : std::uint16_t {
+    invalid_argument, out_of_range, not_found, already_exists, permission_denied,
+    unsupported, parse_error, protocol_error, io_error, connection_refused,
+    connection_reset, closed, timed_out, cancelled, resource_exhausted, internal, ...
+};
+enum class ErrorDomain : std::uint8_t { none, os, openssl, sqlite, zlib, ... };
+
+class Error {                       // 16 bytes, cheap to move and copy
+    Errc code_;
+    ErrorDomain domain_;
+    std::int32_t native_;           // errno / GetLastError / WSA / SSL / sqlite code
+    detail::ErrorContextPtr ctx_;   // immutable, ref-counted message chain; null if no text
+public:
+    Errc code() const noexcept;
+    std::int32_t native_code() const noexcept;
+    Error&& with_context(std::string_view what) &&;   // prepends "what: "
+    std::string message() const;    // "reading config: open 'x.jsonc': No such file (os 2)"
+};
+
+template <class T> class [[nodiscard]] Result;   // API mirrors std::expected<T, Error>
+using Status = Result<void>;
+}
+```
+
+- `Result<T>` mirrors the `std::expected` API subset: `has_value`, `operator bool`, `value`,
+  `error`, `value_or`, `and_then`, `transform`, `or_else`, `transform_error`, all ref
+  qualifications. Accessing `value()` of an error is an assertion failure (never UB in
+  checked builds).
+- The context chain is allocated **only** when text is attached (cold path). Copying an
+  `Error` bumps a refcount; adding context is O(1) (new head node pointing at the old chain).
+- Propagation: `DEGITX_TRY(expr)` (discards the value), `DEGITX_TRY_ASSIGN(decl, expr)`;
+  coroutine variants `DEGITX_CO_TRY`, `DEGITX_CO_TRY_ASSIGN` (use `co_return`). Macros use
+  unique names (`__COUNTER__`) and do not leak temporaries into the enclosing scope.
+- Expected non-error outcomes are **not** errors: "would block", "end of stream",
+  "need more input" are part of the respective API's vocabulary (e.g. `IoResult`,
+  parser `State`), keeping hot paths free of `Error` construction.
+- OS errors are captured via `sys::last_os_error()` / `Error::from_errno(e)` /
+  `Error::from_win32(e)` with a mapping to `Errc`.
+
+### 6.2 Assertions
+
+- `DEGITX_ASSERT(cond)`, `DEGITX_ASSERT_MSG(cond, fmt, args...)` — debug builds only; in
+  release the expression is still compiled (type-checked) but not evaluated.
+- `DEGITX_CHECK(cond)`, `DEGITX_CHECK_MSG(...)` — always on, for cheap checks guarding
+  memory safety.
+- `DEGITX_UNREACHABLE()` — check failure in debug, `std::unreachable`-equivalent hint in release.
+- Messages are formatted only on failure. The failure handler is replaceable (e.g. to log and
+  flush before abort) but is `[[noreturn]]` by contract — no "continue" mode, so code after
+  a failed check is never executed. Tests use GTest death tests.
+
+### 6.3 Memory
+
+- Standard containers and `std::string` are the default. Our own containers exist only
+  where they demonstrably win (`SmallVector`, ring buffers, I/O buffers) — each must have a
+  benchmark against the `std` alternative.
+- Arenas are `std::pmr::memory_resource` implementations (monotonic, with marker/rewind
+  scopes), so they work with `std::pmr::vector` / `std::pmr::string` and our containers. They
+  align the **address**, not the offset, and check size arithmetic for overflow.
+- Shared immutable data travels as `std::shared_ptr<const T>`; payloads broadcast to many
+  receivers are serialized once.
+- Out of memory is fatal (terminate); we do not propagate allocation failure as `Result`,
+  except for explicitly bounded/limit-checked allocations (e.g. a parser refusing input that
+  exceeds a configured size).
+
+### 6.4 Strings, text and time
+
+- UTF-8 `std::string` / `std::string_view`; no own string class. `char8_t` is not used in APIs.
+- Number parsing and formatting via `std::from_chars` / `std::to_chars` — never locale-dependent
+  functions (`strtod`, `snprintf("%g")`, `iostream`).
+- `std::format` for formatting; our types provide `std::formatter` specializations.
+- Wall time is `std::chrono::system_clock` (UTC, microsecond precision in persisted forms);
+  durations and deadlines use `steady_clock`. No tzdb: local time is obtained from the OS
+  (`sys`) when needed (cron).
+
+### 6.5 Concurrency and async
+
+**Model: one event loop per thread, readiness-based I/O, coroutines on top of callbacks.**
+
+```
+            ┌──────────────────────── degitx::async ───────────────────────────┐
+  Task<T> / co_await ─▶ awaiters (socket ready, timer, post, channel, offload) │
+            │                       │                                          │
+            │        callback API: watch(handle, interest, cb), timers, post   │  ◀── librats-style code
+            │                       │                                          │
+            │   EventLoop ─▶ Poller: epoll (Linux/Android) │ kqueue (Apple)    │
+            │                        AFD_POLL on IOCP (Windows) │ poll (fallback)
+            └──────────────────────────────────────────────────────────────────┘
+  ThreadPool: fork-join parallel_for (CPU) + blocking-task queue (SQLite, getaddrinfo, files)
+```
+
+- **EventLoop** owns all I/O and timer state of its thread; no locks on its internal paths.
+  The only thread-safe entry points are `post(fn)` (MPSC queue + one coalesced wake-up per
+  batch: eventfd / `EVFILT_USER` / `PostQueuedCompletionStatus`) and `stop()`.
+- **Readiness model on every OS**, level-triggered semantics everywhere. On Windows it is
+  implemented with `IOCTL_AFD_POLL` on an IOCP (the wepoll/mio technique, proven in librats):
+  scalable like IOCP, but with the same semantics and buffer ownership as epoll/kqueue. A
+  completion-based (proactor) API is deliberately not offered: it would force kernel-owned
+  buffers through every API and complicate TLS layering. `io_uring` may be added later as an
+  internal Linux backend if profiling justifies it (ADR).
+- Poll results carry a **token** (registration slot + generation), not a bare fd, so a
+  closed-and-reused handle can never receive a stale event and dispatch needs no hash lookup.
+- **Timers**: indexed d-ary heap with O(log n) true cancellation (no tombstone growth);
+  the loop computes its poll timeout from the nearest deadline, rounded up (no busy-spin);
+  the clock is injectable for deterministic tests.
+- **Callback API** (`watch`, `add_timer`, `post`) is public and stable: it is the migration
+  path for librats, which can run its reactors on a degitx loop before (or without) moving
+  to coroutines.
+- **Coroutines**: `Task<T>` is lazy, move-only, single-awaiter, uses symmetric transfer.
+  A task resumes on the loop it was started on; `co_await offload(pool, fn)` runs blocking
+  work on the `ThreadPool` and resumes back on the loop. Exceptions are not used:
+  `unhandled_exception()` terminates.
+- **Structured concurrency**: tasks are spawned into a `TaskScope`, which must be joined
+  (`co_await scope.join()`); destroying a non-joined scope is an assertion failure. Cancellation
+  uses `std::stop_token` propagated through the scope; every long operation accepts
+  cancellation and a timeout (`with_timeout(task, d)`), and reports `Errc::cancelled` /
+  `Errc::timed_out`.
+- Primitives: `async::Event`, `Semaphore`, `Mutex`, bounded `Channel<T>` (cross-thread capable),
+  `when_all`, `when_any`.
+- **ThreadPool**: the fork-join design from `ii` (dynamic chunking, caller participates,
+  spin-then-sleep) for CPU work, plus a FIFO queue for blocking tasks. Pool size and naming
+  are configurable; idle workers sleep (0% CPU).
+- No blocking calls on a loop thread — DNS, file I/O and SQLite go through `offload`.
+
+### 6.6 Networking buffers
+
+From librats: `ReceiveBuffer` (prepare/commit/consume, O(1) consume, uninitialized storage,
+watermark-based shrink) and `ChainedSendBuffer` (chunk chain, small-append packing,
+`gather()` to iovecs for vectored send). They are the I/O currency of `net`, `tls`, `http`, `ws`.
+
+### 6.7 Logging and metrics
+
+- `DEGITX_LOG_INFO(category, "fmt {}", args...)`: compile-time minimum level, per-category
+  runtime level (constinit atomic), arguments formatted only if enabled. The disabled path is
+  a load and a branch.
+- Sinks are owned by the logger, added/removed safely while logging; formatting happens once
+  per record. Async delivery (bounded queue, worker thread, drop counter, flush with timeout)
+  has an explicit lifecycle — no start/stop races.
+- Platform sinks: console with colors, rotating file, Android logcat, Apple `os_log`,
+  Windows `OutputDebugString`, systemd journal via stderr.
+- Metrics: lock-free counters/gauges/histograms, a registry, Prometheus text exposition
+  (dxdemon `/metrics`) and a JSON snapshot.
+
+### 6.8 Platform code
+
+- OS-specific code lives only in `src/degitx/<component>/platform/` as `*_windows.cpp`,
+  `*_posix.cpp`, `*_linux.cpp`, `*_apple.cpp`, `*_android.cpp`, selected by CMake per target OS.
+- Public headers represent native handles as integers (`NativeHandle`, `SocketHandle`
+  = `std::uintptr_t`-sized) and never include OS headers.
+- `<degitx/core/platform.hpp>` provides `DEGITX_OS_{WINDOWS,LINUX,ANDROID,MACOS,IOS,APPLE,POSIX}`,
+  `DEGITX_ARCH_{X64,ARM64}`, `DEGITX_COMPILER_{MSVC,CLANG,GCC}` for the rare places that need them.
+
+---
+
+## 7. Build and quality
+
+- **CMake ≥ 3.25, Ninja, presets.** Flags (warnings-as-errors, `/utf-8`, sanitizers) are applied
+  per target, never via global `CMAKE_CXX_FLAGS`, so common never alters a consumer's flags.
+  As a subproject, tests/bench/fuzz are off by default.
+- **Dependencies** via vcpkg manifest mode for common's own builds/CI. As a subproject,
+  packages come from the consumer (`find_package`). The vcpkg baseline is shared with consumers.
+- **Tests:** GTest + GMock, one executable per component, registered with `gtest_discover_tests`.
+  `tests/support` provides temp directories, a test clock, loopback helpers and fake servers
+  (HTTP, IMAP, WS) that consumers' integration tests can reuse.
+- **Benchmarks:** Google Benchmark, one executable per component, release presets only.
+  Optional vcpkg feature `bench-baselines` adds reference libraries (e.g. RapidJSON, nlohmann)
+  for head-to-head comparisons. Results before/after are quoted in change descriptions.
+- **Fuzzing:** libFuzzer targets for every parser of untrusted input, built in the
+  `linux-clang-fuzz` preset; CI runs each target for a short time. The corpus (including
+  crash reproducers) is replayed as a regular test on every platform.
+- **Sanitizers:** ASan+UBSan and TSan presets (Linux/macOS clang), ASan on MSVC.
+- **Static analysis / formatting:** clang-tidy profile and `.clang-format`, checked in CI.
+
+## 8. Consumption and versioning
+
+- Primary: git submodule + `add_subdirectory(external/common)`, link `degitx::<component>` or
+  `degitx::common`. Consumers pin a commit; updating is a separate "bump common" change.
+- Install/export (`find_package(degitx)`) and a vcpkg port are added when a consumer needs them.
+- Versions are `0.x` until the API settles: no ABI guarantees, breaking changes allowed but
+  listed in `CHANGELOG.md` with migration notes.
+
+## 9. Licensing
+
+- MIT. Code ported from elsewhere keeps its license notice in the file header and in
+  `THIRD_PARTY_NOTICES.md` (e.g. noise-c-derived hashes: MIT; curve25519-donna: BSD-3).
+- Only permissive licenses (MIT, BSD, Apache-2.0, ISC, zlib, public domain). No GPL/LGPL code.
