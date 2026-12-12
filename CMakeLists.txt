@@ -42,6 +42,6 @@ endif()
 if(PROJECT_IS_TOP_LEVEL)
     message(STATUS "degitx: system=${DEGITX_SYSTEM} compiler=${CMAKE_CXX_COMPILER_ID} "
                    "${CMAKE_CXX_COMPILER_VERSION} tests=${DEGITX_BUILD_TESTS} "
-                   "bench=${DEGITX_BUILD_BENCH} fuzz=${DEGITX_BUILD_FUZZ} "
+                   "bench=${DEGITX_BUILD_BENCH} fuzz=${DEGITX_BUILD_FUZZ} tidy=${DEGITX_CLANG_TIDY} "
                    "sanitize='${DEGITX_SANITIZE}'")
 endif()
