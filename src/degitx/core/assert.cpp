@@ -8,12 +8,12 @@ namespace degitx {
 namespace {
 
 // Process-wide by nature (ARCHITECTURE §2.6): the failure handler of the whole program.
-std::atomic<AssertHandler> g_handler{
-    nullptr}; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<AssertHandler> g_handler{nullptr};
 
 // Set while this thread runs a handler: a failure inside it must not recurse into the handler.
-thread_local bool t_in_handler =
-    false; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+thread_local bool t_in_handler = false;
 
 } // namespace
 

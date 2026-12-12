@@ -3,8 +3,8 @@
 Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
 
 Status: **stage 0 done** (all CI jobs green). **Stage 1 in progress** — done: `compiler.hpp`,
-`assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`; next: bit/endian/byte I/O,
-hash + crc, containers, memory, strings, time, PRNG. Living document — update stage status as
+`assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
+(ADR 0002), `crc32`/`crc32c`; next: containers, memory, strings, time, PRNG. Living document — update stage status as
 work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -93,7 +93,8 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
 - `platform.hpp`, `compiler.hpp` (force-inline, no-unique-address incl. MSVC spelling,
   likely/unlikely helpers, debug break), `assert.hpp`, `scope_exit.hpp`.
 - `Error`, `Errc`, `Result<T>`, `Status`, `DEGITX_TRY*` macros (ARCHITECTURE §6.1).
-- `bit.hpp` / `endian.hpp` / `byte_io.hpp`: load/store LE/BE, bit tricks.
+- `endian.hpp` / `byte_io.hpp`: byteswap, unaligned load/store LE/BE, bounds-checked
+  `ByteReader`/`ByteWriter`, append helpers (bit tricks come from `<bit>`).
 - Hashing: fast 64-bit non-crypto hash (algorithm chosen by benchmark, ADR), `hash_combine`,
   hasher for heterogeneous lookup in `std::unordered_*`; `crc32` (zlib polynomial) and
   `crc32c` with hardware paths (SSE4.2 / ARMv8 CRC) and slicing-by-8 fallback, constexpr tables.
@@ -303,7 +304,7 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 
 ## 4. Open questions
 
-1. Fast hash and PRNG algorithm choice — ADR in stage 1, decided by benchmarks.
+1. PRNG algorithm choice (xoshiro256** vs PCG) — ADR in stage 1 (hash: ADR 0002).
 2. zlib vs zlib-ng; keep a zero-dependency inflate (from ii) as a fallback? — stage 6.
 3. Android minimum API level and iOS minimum version — confirm at P1/P2.
 4. DNS: is `getaddrinfo` on the thread pool enough, or do we need our own async resolver? — stage 5.
@@ -361,8 +362,8 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `assert.hpp` | `DEGITX_ASSERT[_MSG]`, `DEGITX_CHECK[_MSG]`, `DEGITX_UNREACHABLE`, `set_assert_handler` | dx, ii |
 | `error.hpp`, `result.hpp` | `Errc`, `ErrorDomain`, `Error`, `Result<T>`, `Status`, `DEGITX_TRY`, `DEGITX_TRY_ASSIGN`, `DEGITX_CO_TRY[_ASSIGN]` | ii, dx |
 | `scope_exit.hpp` | `ScopeExit` | new |
-| `bit.hpp`, `endian.hpp`, `byte_io.hpp` | `byteswap`, `load_le/be<T>`, `store_le/be<T>`, `ByteReader`, `ByteWriter` | L `bittorrent/byte_io` |
-| `hash.hpp` | `hash_bytes`, `hash_combine`, `Hash<T>`, `TransparentHash` | dx mixers + new (ADR) |
+| `endian.hpp`, `byte_io.hpp` | `byteswap`, `load_le/be<T>`, `store_le/be<T>`, `ByteReader`, `ByteWriter`, `append_le/be` (bit tricks: `<bit>`) | L `bittorrent/byte_io` |
+| `hash.hpp` | `hash_bytes` (rapidhash V3), `hash_mix`, `hash_combine`, `Hash<T>`, `TransparentHash` | rapidhash (MIT) + dx mixers, ADR 0002 |
 | `crc.hpp` | `crc32`, `crc32c` | new |
 | `small_vector.hpp` | `SmallVector<T, N>` | ii |
 | `inplace_function.hpp`, `function_ref.hpp` | `InplaceFunction<Sig, Cap>`, `FunctionRef<Sig>` | dx, ii |

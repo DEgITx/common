@@ -1,8 +1,12 @@
 degitx_add_test(core
     SOURCES
         assert_test.cpp
+        byte_io_test.cpp
         compiler_test.cpp
+        crc_test.cpp
+        endian_test.cpp
         error_test.cpp
+        hash_test.cpp
         platform_test.cpp
         result_test.cpp
         scope_exit_test.cpp

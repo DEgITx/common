@@ -2,19 +2,33 @@ degitx_add_component(core
     SOURCES
         assert.cpp
         assert.hpp
+        byte_io.hpp
         compiler.hpp
+        crc.cpp
+        crc.hpp
+        endian.hpp
         error.cpp
         error.hpp
+        hash.hpp
         platform.hpp
+        platform/cpu_features.hpp
         result.cpp
         result.hpp
         scope_exit.hpp
         version.cpp
         version.hpp
     WINDOWS_SOURCES
+        platform/cpu_features_windows.cpp
+        platform/cpuid_x64.hpp
         platform/error_platform.hpp
         platform/error_windows.cpp
     POSIX_SOURCES
         platform/error_platform.hpp
         platform/error_posix.cpp
+    LINUX_SOURCES
+        platform/cpu_features_linux.cpp
+        platform/cpuid_x64.hpp
+    APPLE_SOURCES
+        platform/cpu_features_apple.cpp
+        platform/cpuid_x64.hpp
 )

@@ -47,6 +47,25 @@ function(degitx_add_component name)
     target_link_libraries(${target} PUBLIC ${ARG_PUBLIC_DEPS} PRIVATE ${ARG_PRIVATE_DEPS})
     degitx_target_options(${target} LIBRARY)
 
+    # Header check (own builds only): every public header compiles on its own, as the only
+    # include of a translation unit. This proves headers are self-contained and puts header-only
+    # code (templates) under the library's warnings and clang-tidy.
+    if(DEGITX_BUILD_TESTS)
+        set(header_units)
+        foreach(source IN LISTS sources)
+            if(source MATCHES "\\.hpp$" AND NOT source MATCHES "(^|/)platform/")
+                set(unit "${CMAKE_CURRENT_BINARY_DIR}/header_check/${source}.cpp")
+                file(CONFIGURE OUTPUT "${unit}" CONTENT "#include <degitx/${name}/${source}>\n")
+                list(APPEND header_units "${unit}")
+            endif()
+        endforeach()
+        if(header_units)
+            add_library(${target}_header_check OBJECT ${header_units})
+            target_link_libraries(${target}_header_check PRIVATE ${target})
+            degitx_target_options(${target}_header_check LIBRARY)
+        endif()
+    endif()
+
     set_property(GLOBAL APPEND PROPERTY DEGITX_COMPONENTS ${name})
 endfunction()
 

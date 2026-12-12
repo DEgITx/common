@@ -24,3 +24,4 @@ What becomes easier or harder; follow-up work.
 | # | Title | Status |
 |---|---|---|
 | [0001](0001-error-model.md) | Error model: one Error type, Result<T> mirroring std::expected | Accepted |
+| [0002](0002-non-cryptographic-hash.md) | Non-cryptographic hash: rapidhash V3 | Accepted |
