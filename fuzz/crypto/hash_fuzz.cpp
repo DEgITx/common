@@ -1,0 +1,104 @@
+// SHA-1/256/512, HMAC and HKDF on arbitrary input fed in arbitrary pieces: the digest never
+// depends on how the input is split across update() calls, a keyed HMAC object gives the same
+// tag for every message it is reused for, and HKDF accepts exactly the lengths it should.
+
+#include <degitx/core/assert.hpp>
+#include <degitx/crypto/crypto.hpp>
+
+#include <fuzz_target.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace {
+
+using degitx::crypto::hkdf;
+using degitx::crypto::Hmac;
+using degitx::crypto::Sha1;
+using degitx::crypto::Sha256;
+using degitx::crypto::Sha512;
+
+// Piece sizes come from the input itself, so the fuzzer steers the split.
+std::size_t piece_size(std::span<const std::byte> data, std::size_t index) {
+    if (data.empty()) {
+        return 1;
+    }
+    // Mostly small pieces (around block boundaries), sometimes several blocks at once.
+    const auto selector = std::to_integer<std::size_t>(data[index % data.size()]);
+    return selector < 200 ? selector : (selector - 199) * 61;
+}
+
+template <class Hash>
+void check_hash(std::span<const std::byte> data) {
+    const auto expected = Hash::hash(data);
+    Hash hash;
+    std::size_t offset = 0;
+    for (std::size_t index = 0; offset < data.size(); ++index) {
+        const std::size_t n = std::min(piece_size(data, index), data.size() - offset);
+        hash.update(data.subspan(offset, n));
+        offset += n;
+    }
+    DEGITX_CHECK(hash.finish() == expected);
+    DEGITX_CHECK(hash.finish() == Hash::hash(std::span<const std::byte>{}));
+}
+
+template <class Hash>
+void check_hmac(std::span<const std::byte> data) {
+    // The first byte picks the key length (up to about two blocks); the rest is the message.
+    const std::size_t key_size =
+        data.empty() ? 0 : std::min(data.size(), std::to_integer<std::size_t>(data[0]));
+    const std::span<const std::byte> key = data.first(key_size);
+    const std::span<const std::byte> message = data.subspan(key_size);
+    const auto expected = Hmac<Hash>::compute(key, message);
+
+    Hmac<Hash> mac(key);
+    for (int round = 0; round < 2; ++round) {
+        std::size_t offset = 0;
+        for (std::size_t index = 0; offset < message.size(); ++index) {
+            const std::size_t n = std::min(piece_size(data, index + 1), message.size() - offset);
+            mac.update(message.subspan(offset, n));
+            offset += n;
+        }
+        DEGITX_CHECK(mac.finish() == expected);
+    }
+}
+
+void check_hkdf(std::span<const std::byte> data) {
+    if (data.size() < 2) {
+        return;
+    }
+    constexpr std::size_t kMax = 255 * Sha256::kDigestSize;
+    const std::size_t length =
+        ((std::to_integer<std::size_t>(data[0]) << 8U) | std::to_integer<std::size_t>(data[1])) %
+        (kMax + 64);
+    std::vector<std::byte> out(length);
+    const std::span<const std::byte> rest = data.subspan(2);
+    const std::span<const std::byte> salt = rest.first(rest.size() / 3);
+    const std::span<const std::byte> ikm = rest.subspan(salt.size(), rest.size() / 3);
+    const std::span<const std::byte> info = rest.subspan(salt.size() + ikm.size());
+    const degitx::Status status = hkdf<Sha256>(salt, ikm, info, out);
+    DEGITX_CHECK(status.has_value() == (length <= kMax));
+    if (status && length > 0) {
+        // A shorter output is a prefix of a longer one.
+        std::vector<std::byte> shorter(length / 2);
+        DEGITX_CHECK(hkdf<Sha256>(salt, ikm, info, shorter).has_value());
+        DEGITX_CHECK(std::equal(shorter.begin(), shorter.end(), out.begin()));
+    }
+}
+
+} // namespace
+
+extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
+    const std::span<const std::byte> input = std::as_bytes(std::span{data, size});
+    check_hash<Sha1>(input);
+    check_hash<Sha256>(input);
+    check_hash<Sha512>(input);
+    check_hmac<Sha1>(input);
+    check_hmac<Sha256>(input);
+    check_hmac<Sha512>(input);
+    check_hkdf(input);
+    return 0;
+}

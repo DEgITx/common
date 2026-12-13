@@ -40,8 +40,12 @@ tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer`
 `TcpSocket` / `TcpListener` / `UdpSocket` on the event loop (task and `try_` operations, vectored
 writes, options, dual stack), `resolve` (OS resolver on the pool, abandoned on cancellation),
 Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `TokenBucket`,
-`network_interfaces`; fuzz target `address`; ADR 0008, `docs/components/net.md`. Next: 5b
-(`crypto`), then 5c (`tls`) — or 8, 9–11, which can start now too.
+`network_interfaces`; fuzz target `address`; ADR 0008, `docs/components/net.md`.
+**Stage 5b code complete** (pending CI) — `degitx::crypto`: `Sha1`, `Sha256`, `Sha512` (portable,
+written from FIPS 180-4), `Hmac<Hash>` over the `HashFunction` concept, `hkdf_extract` /
+`hkdf_expand` / `hkdf` (RFC 5869), `secure_zero`, `constant_time_equal`; fuzz target `hash`;
+ADR 0009, `docs/components/crypto.md`. Next: 5c (`tls`) — or 8, 9–11, which can start now too.
+Hardware SHA (SHA-NI / ARMv8) is a follow-up behind the same API.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -219,8 +223,8 @@ Android: first stage whose tests must also pass on a device (`tools/android-test
 
 ### Stage 5 — Networking, crypto, TLS
 
-Split in three: **5a** = `net` (code complete, ADR 0008), **5b** = `crypto`, **5c** = `tls` (needs 5a
-and 5b).
+Split in three: **5a** = `net` (code complete, ADR 0008), **5b** = `crypto` (code complete,
+ADR 0009), **5c** = `tls` (needs 5a and 5b).
 
 - `net`: `IpAddress`, `Endpoint` (parse/format incl. `[v6]:port`, v4-mapped handling,
   `<=>`, hash); RAII `TcpSocket`, `TcpListener`, `UdpSocket`; async `connect` (timeout,
@@ -229,7 +233,7 @@ and 5b).
   Windows as an optimization); `ReceiveBuffer`, `ChainedSendBuffer`, `TokenBucket`;
   `Stream` concept shared by TCP and TLS; local network interfaces.
 - `crypto`: SHA-1, SHA-256, SHA-512, HMAC, HKDF, constant-time compare, secure zero; portable
-  implementations (librats/noise-c lineage, MIT), hardware SHA (SHA-NI / ARMv8) via runtime
+  implementations written from FIPS 180-4 (ADR 0009), hardware SHA (SHA-NI / ARMv8) via runtime
   dispatch later.
 - `tls` (optional, OpenSSL): client and server over `Stream`, TLS 1.2+, SNI, hostname
   verification, ALPN, system trust store per OS (Windows cert store, macOS Security,
@@ -456,7 +460,8 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 **net / crypto / tls**: `net::IpAddress`, `Endpoint`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
 `UdpSocket`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
 `Stream` concept, `network_interfaces` (new; ADR 0008);
-`crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<H>`, `hkdf`, `constant_time_equal`, `secure_zero` (L, SHA-1 new);
+`crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<Hash>`, `HashFunction`, `hkdf_extract`, `hkdf_expand`, `hkdf`,
+`constant_time_equal`, `secure_zero` (new, from FIPS 180-4 / RFC 2104 / RFC 5869; ADR 0009);
 `tls::Context`, `tls::Stream`, `TrustStore` (new, OpenSSL).
 
 **protocols and formats** (all new): `url::Url`, `parse`, `resolve`, `percent_encode/decode`, `QueryParams`;

@@ -1,0 +1,17 @@
+degitx_add_component(crypto
+    SOURCES
+        crypto.hpp
+        detail/block_hash.hpp
+        hkdf.hpp
+        hmac.hpp
+        memory.cpp
+        memory.hpp
+        sha1.cpp
+        sha1.hpp
+        sha256.cpp
+        sha256.hpp
+        sha512.cpp
+        sha512.hpp
+    PUBLIC_DEPS
+        degitx::core
+)

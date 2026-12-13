@@ -5,6 +5,7 @@ add_subdirectory(degitx/sys)
 add_subdirectory(degitx/log)
 add_subdirectory(degitx/json)
 add_subdirectory(degitx/metrics)
+add_subdirectory(degitx/crypto)
 add_subdirectory(degitx/async)
 add_subdirectory(degitx/net)
 
