@@ -86,8 +86,10 @@ assert_failed_fmt(AssertKind kind, std::string_view expression,
 // NOLINTEND(bugprone-exception-escape)
 
 // The condition goes through a function so that constant conditions (sizeof checks, constexpr
-// flags) do not trigger "conditional expression is constant" warnings.
-[[nodiscard]] DEGITX_FORCEINLINE constexpr bool is_false(bool condition) noexcept {
+// flags) do not trigger "conditional expression is constant" warnings. Not DEGITX_FORCEINLINE:
+// MSVC cannot inline forced-inline functions into coroutines in some builds (C4714 with
+// /fsanitize=address, an error under /WX), and a function this small is inlined anyway.
+[[nodiscard]] constexpr bool is_false(bool condition) noexcept {
     return !condition;
 }
 

@@ -74,6 +74,13 @@ Versions are `0.x` until the API settles; consumers pin commits.
   (`set_interest`, `Interest`, `IoEvents`), `Timer` (indexed 4-ary heap, `reset`, `cancel`),
   `post` with coalesced wake-ups, `defer`, `run` / `run_once` / `stop`; `Clock`, `steady_clock()`,
   `ManualClock`; `ThreadPool` (`parallel_for`, FIFO `submit`); `SocketHandle`.
+- `degitx::async` coroutines (stage 4b, ADR 0007): `Task<T>`, `sync_wait`, `current_loop`,
+  `current_stop_token`, `yield`, `resume_on`; `StopSource` / `StopToken` / `StopCallback`
+  (loop-thread cancellation); `TaskScope`; `sleep_for`, `sleep_until`, `with_timeout`,
+  `with_deadline`; `when_all`, `when_any`; `Event`, `Semaphore`, `Mutex`; `Channel<T>`
+  (cross-thread); `offload`; `Readiness` (socket waits for tasks); `EventLoop::current()`.
+- `DEGITX_ASSERT` / `DEGITX_CHECK` no longer force-inline their condition helper, so they compile
+  inside coroutines under MSVC `/fsanitize=address` (C4714). No behaviour change.
 - Internal: `Immortal` moved from `log/detail` to `core/detail/immortal.hpp`
   (`degitx::detail::Immortal`).
 - Tests: the shared `TempDir` helper moved from `tests/sys/` to `tests/support/temp_dir.hpp`.

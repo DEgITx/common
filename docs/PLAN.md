@@ -27,11 +27,14 @@ target `log`; ADR 0004, `docs/components/log.md`); `degitx::metrics` (`Counter`,
 `Histogram` with bucket helpers, `Registry` with label families and `default_registry`,
 Prometheus text and JSON snapshot; fuzz target `metrics`; ADR 0005,
 `docs/components/metrics.md`).
-**Stage 4 in progress** (split into 4a and 4b) — 4a code complete (pending CI): `degitx::async`
+**Stage 4 code complete** (pending CI; split into 4a and 4b). 4a: `degitx::async`
 `EventLoop` (epoll / kqueue / AFD on IOCP / poll backends, level-triggered, registration
 tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer` handles,
-`ManualClock`), `ThreadPool` (`parallel_for` + FIFO `submit`); ADR 0006,
-`docs/components/async.md`. Next: 4b, coroutines.
+`ManualClock`), `ThreadPool` (`parallel_for` + FIFO `submit`); ADR 0006. 4b: coroutines —
+`Task<T>`, `sync_wait`, `resume_on`, loop-thread `StopSource`/`StopToken`, `TaskScope`,
+`sleep_for`/`sleep_until`, `with_timeout`/`with_deadline`, `when_all`/`when_any`, `Event`,
+`Semaphore`, `Mutex`, cross-thread `Channel<T>`, `offload`, `Readiness`; ADR 0007,
+`docs/components/async.md`. Next: stage 5 (networking) — or 9–11, which can start now too.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -191,9 +194,11 @@ migrate to); **4b** = coroutines and the primitives built on them.
   fallback for tests; uniform level-triggered semantics; token-based events (slot + generation).
 - (4a) `EventLoop`: `run`, `run_once`, `stop`, `post` (coalesced wake-up), `defer`, timers
   (indexed d-ary heap, real cancel, injectable clock), `watch(handle, interest, cb)` RAII handles.
-- (4b) Coroutines: `Task<T>`, `spawn` into `TaskScope`, `std::stop_token` cancellation,
-  `with_timeout`, `sleep_for/until`, `when_all`, `when_any`, `Event`, `Semaphore`, `Mutex`,
-  bounded `Channel<T>` (cross-thread), `offload(pool, fn)`, switching between loops.
+- (4b) Coroutines: `Task<T>`, `spawn` into `TaskScope`, cancellation (loop-thread
+  `StopSource` / `StopToken`, ADR 0007), `with_timeout`, `sleep_for/until`, `when_all`,
+  `when_any`, `Event`, `Semaphore`, `Mutex`, bounded `Channel<T>` (cross-thread),
+  `offload(pool, fn)`, switching between loops (`resume_on`), `Readiness` (socket waits for
+  stage 5).
 - (4a) `ThreadPool`: fork-join `parallel_for` (from ii) + blocking FIFO queue; exception-free
   contract; graceful shutdown.
 
@@ -433,9 +438,9 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `Codec`, `Decoder`, `DecodeOptions`, `parse<T>`, `to_value`/`from_value` (design in `docs/components/json.md`).
 
 **async**: `EventLoop`, `Watch`, `Timer`, internal `EpollPoller`/`KqueuePoller`/`AfdPoller`/`PollPoller`
-(L `io_poller`, reactors); timer heap, `Clock`/`ManualClock`, `Task<T>`, `TaskScope`, `spawn`,
-`sleep_for`, `with_timeout`, `when_all`, `when_any`, `Event`, `Semaphore`, `Mutex`, `Channel<T>` (new);
-`ThreadPool`, `offload` (ii + new).
+(L `io_poller`, reactors); timer heap, `Clock`/`ManualClock`, `Task<T>`, `sync_wait`, `resume_on`,
+`StopSource`/`StopToken`/`StopCallback`, `TaskScope`, `sleep_for`, `with_timeout`, `when_all`, `when_any`,
+`Event`, `Semaphore`, `Mutex`, `Channel<T>`, `Readiness` (new); `ThreadPool`, `offload` (ii + new).
 
 **net / crypto / tls**: `net::IpAddress`, `Endpoint`, `TcpSocket`, `TcpListener`, `UdpSocket`, `resolve`,
 `connect`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx), `Stream` concept, `network_interfaces` (new);

@@ -12,6 +12,10 @@ namespace {
 
 constexpr std::uint32_t kMaxSlots = std::numeric_limits<std::uint32_t>::max() - 1;
 
+// The loop inside run_once() on this thread (EventLoop::current()).
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+thread_local EventLoop* t_current_loop = nullptr;
+
 [[nodiscard]] std::uint32_t slot_of(std::uint64_t token) noexcept {
     return static_cast<std::uint32_t>(token);
 }
@@ -141,6 +145,10 @@ EventLoop::~EventLoop() {
                      live_timers_);
 }
 
+EventLoop* EventLoop::current() noexcept {
+    return t_current_loop;
+}
+
 bool EventLoop::in_loop_thread() const noexcept {
     const std::thread::id owner = loop_thread_.load(std::memory_order_acquire);
     return owner == std::thread::id{} || owner == std::this_thread::get_id();
@@ -171,7 +179,9 @@ Result<std::size_t> EventLoop::run_once(std::chrono::nanoseconds max_wait) {
     DEGITX_CHECK_MSG(!iterating_, "EventLoop::run_once called from inside a callback");
     const bool claimed = claim_thread();
     iterating_ = true;
+    EventLoop* const outer = std::exchange(t_current_loop, this);
     const ScopeExit release([&] {
+        t_current_loop = outer;
         iterating_ = false;
         if (claimed) {
             loop_thread_.store(std::thread::id{}, std::memory_order_release);

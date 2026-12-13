@@ -333,7 +333,7 @@ using Status = Result<void>;
 ### 6.5 Concurrency and async
 
 **Model: one event loop per thread, readiness-based I/O, coroutines on top of callbacks**
-(ADR 0006; details in `docs/components/async.md`).
+(ADR 0006 and 0007; details in `docs/components/async.md`).
 
 ```
             ┌──────────────────────── degitx::async ───────────────────────────┐
@@ -366,17 +366,22 @@ using Status = Result<void>;
 - **Callback API** (`watch`, `add_timer`, `post`) is public and stable: it is the migration
   path for librats, which can run its reactors on a degitx loop before (or without) moving
   to coroutines.
-- **Coroutines**: `Task<T>` is lazy, move-only, single-awaiter, uses symmetric transfer.
-  A task resumes on the loop it was started on; `co_await offload(pool, fn)` runs blocking
-  work on the `ThreadPool` and resumes back on the loop. Exceptions are not used:
-  `unhandled_exception()` terminates.
+- **Coroutines** (ADR 0007): `Task<T>` is lazy, move-only, single-awaiter, uses symmetric
+  transfer. The promise carries the task's loop and stop token, inherited by awaited tasks. An
+  awaiter always resumes on its own loop, also when the task it awaited moved elsewhere with
+  `resume_on`. `co_await offload(pool, fn)` runs blocking work on the `ThreadPool` and resumes
+  back on the loop. `sync_wait(loop, task)` runs a task from non-coroutine code (main, tests).
+  Exceptions are not used: `unhandled_exception()` terminates.
 - **Structured concurrency**: tasks are spawned into a `TaskScope`, which must be joined
-  (`co_await scope.join()`); destroying a non-joined scope is an assertion failure. Cancellation
-  uses `std::stop_token` propagated through the scope; every long operation accepts
-  cancellation and a timeout (`with_timeout(task, d)`), and reports `Errc::cancelled` /
-  `Errc::timed_out`.
-- Primitives: `async::Event`, `Semaphore`, `Mutex`, bounded `Channel<T>` (cross-thread capable),
-  `when_all`, `when_any`.
+  (`co_await scope.join()`); destroying a scope with running tasks is a `DEGITX_CHECK`.
+  Cancellation is `async::StopSource` / `StopToken` (the `std::stop_token` shape, but owned by
+  the loop thread: no atomics, no allocation, no completion/cancellation races; other threads
+  post the request). It propagates through scopes, `with_timeout`, `when_all`, `when_any`.
+  Every wait accepts cancellation, and `with_timeout(task, d)` bounds any operation; they report
+  `Errc::cancelled` / `Errc::timed_out`.
+- Primitives: loop-local `async::Event`, `Semaphore`, `Mutex` (FIFO, allocation-free waits);
+  bounded `Channel<T>` (cross-thread capable); `when_all`, `when_any`; `Readiness` (socket waits
+  for tasks, the base of stage 5 sockets).
 - **ThreadPool**: the fork-join design from `ii` (dynamic chunking, caller participates,
   spin-then-sleep) for CPU work, plus a FIFO queue for blocking tasks on the same workers.
   Pool size and naming are configurable; idle workers sleep (0% CPU).

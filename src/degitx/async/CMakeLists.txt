@@ -1,16 +1,32 @@
 degitx_add_component(async
     SOURCES
         async.hpp
+        channel.hpp
         clock.cpp
         clock.hpp
         detail/poll_event.hpp
         detail/timer_heap.hpp
+        detail/wait_queue.hpp
         event_loop.cpp
         event_loop.hpp
+        offload.hpp
         platform/poller.hpp
+        readiness.cpp
+        readiness.hpp
+        sleep.cpp
+        sleep.hpp
         socket_handle.hpp
+        stop.cpp
+        stop.hpp
+        sync.cpp
+        sync.hpp
+        task.hpp
+        task_scope.cpp
+        task_scope.hpp
         thread_pool.cpp
         thread_pool.hpp
+        timeout.hpp
+        when.hpp
     WINDOWS_SOURCES
         platform/poller_windows.cpp
     POSIX_SOURCES

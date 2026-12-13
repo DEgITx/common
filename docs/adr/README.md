@@ -29,3 +29,4 @@ What becomes easier or harder; follow-up work.
 | [0004](0004-logging.md) | Logging: one process-wide logger, serialized sinks, scoped asynchronous delivery | Accepted |
 | [0005](0005-metrics.md) | Metrics: plain atomics, a registry of stable references, programming errors are fatal | Accepted |
 | [0006](0006-event-loop.md) | Event loop: readiness on every OS, registration tokens, AFD on Windows | Accepted |
+| [0007](0007-coroutines.md) | Coroutines: lazy tasks, structured concurrency, loop-affine cancellation | Accepted |

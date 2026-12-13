@@ -1,9 +1,10 @@
 # degitx::async
 
-Event loops (one per thread, readiness-based, callbacks), timers, cross-thread posting, and a
-thread pool for parallel loops and blocking work. Stage 4a; coroutines (`Task<T>`, `TaskScope`,
-cancellation, channels, `offload`) follow in stage 4b on top of this callback API.
-Design decisions: [ADR 0006](../adr/0006-event-loop.md).
+Event loops (one per thread, readiness-based, callbacks), timers, cross-thread posting, a
+thread pool for parallel loops and blocking work (stage 4a), and coroutines on top of them:
+tasks, structured concurrency, cancellation and timeouts, synchronization, channels (stage 4b).
+Design decisions: [ADR 0006](../adr/0006-event-loop.md) (loop),
+[ADR 0007](../adr/0007-coroutines.md) (coroutines).
 
 | Header | Contents |
 |---|---|
@@ -11,8 +12,17 @@ Design decisions: [ADR 0006](../adr/0006-event-loop.md).
 | `clock.hpp` | `Clock`, `steady_clock()`, `ManualClock` |
 | `thread_pool.hpp` | `ThreadPool`, `ThreadPoolOptions` |
 | `socket_handle.hpp` | `SocketHandle`, `kInvalidSocket` |
+| `task.hpp` | `Task<T>`, `sync_wait`, `current_loop`, `current_stop_token`, `yield`, `resume_on` |
+| `stop.hpp` | `StopSource`, `StopToken`, `StopCallback` |
+| `task_scope.hpp` | `TaskScope` |
+| `sleep.hpp`, `timeout.hpp` | `sleep_for`, `sleep_until`; `with_timeout`, `with_deadline` |
+| `when.hpp` | `when_all`, `when_any`, `WhenAnyResult` |
+| `sync.hpp` | `Event`, `Semaphore`, `Mutex` |
+| `channel.hpp` | `Channel<T>`, `TrySend` |
+| `offload.hpp` | `offload` |
+| `readiness.hpp` | `Readiness` (socket waits for tasks) |
 | `async.hpp` | all of the above |
-| `detail/timer_heap.hpp` | the indexed 4-ary timer heap (internal) |
+| `detail/timer_heap.hpp`, `detail/wait_queue.hpp` | the timer heap, intrusive waiter queues (internal) |
 
 ## Usage
 
@@ -140,6 +150,98 @@ DEGITX_TRY(loop->run());                        // until loop->stop(), from any 
   it.
 - Tasks and bodies must not throw (an exception terminates).
 
+## Coroutines
+
+```cpp
+async::Task<Result<Page>> fetch(Client& client, std::string url) {
+    DEGITX_CO_TRY_ASSIGN(Response response,
+                         co_await async::with_timeout(client.get(url), 10s));
+    co_return parse_page(response);
+}
+
+async::Task<void> crawl(Client& client, async::Channel<std::string>& urls) {
+    async::TaskScope workers(co_await async::current_loop(),
+                             co_await async::current_stop_token());
+    async::Semaphore slots(8);                                  // 8 fetches at a time
+    while (true) {
+        Result<std::optional<std::string>> url = co_await urls.receive();
+        if (!url || !*url) { break; }                           // cancelled, or closed
+        if (!(co_await slots.acquire())) { break; }
+        workers.spawn(fetch_one(client, std::move(**url), slots));   // releases its slot
+    }
+    co_await workers.join();
+}
+
+int main() {
+    auto loop = *async::EventLoop::create();
+    return async::sync_wait(*loop, run()).has_value() ? 0 : 1;
+}
+```
+
+- **`Task<T>`** is lazy, move-only, awaited once.
+  - It starts when awaited (`co_await std::move(task)`), spawned, or run by `sync_wait`.
+  - `T` is usually `Status` or `Result<U>`; propagate errors with `DEGITX_CO_TRY*`.
+  - An exception escaping a task terminates.
+  - An awaited task runs inline until it first suspends. If it finishes without suspending,
+    the awaiter continues like after a function call, so loops of such awaits keep a flat stack
+    on every compiler. If it suspends, it resumes its awaiter later by symmetric transfer.
+    Recursion uses stack per level.
+  - Coroutine lambdas must not capture: the lambda object is gone by the time the lazy task
+    runs. Pass what they need as parameters.
+- **Context.** A task runs on the loop of whoever started it and uses that starter's
+  cancellation: awaited tasks inherit both, spawned tasks get the scope's.
+  - `co_await current_loop()` / `current_stop_token()` read them.
+  - `co_await yield()` lets the loop run other ready work; the task continues next iteration.
+  - `co_await resume_on(other_loop)` moves the task to another loop's thread. A task that ends
+    away from home still hands its result over on the awaiter's loop. Away from home it sees no
+    stop token.
+- **`sync_wait(loop, task, stop = {})`** runs a task from plain code (main, tests, tools) by
+  driving `run_once()` until it is done. Inside a task or a callback it is a `DEGITX_CHECK`.
+- **`TaskScope`**: structured concurrency.
+  - `spawn(Task<void>)` starts a task later in the iteration. Spawned tasks handle their own
+    errors.
+  - `co_await join()` waits for all tasks, including tasks spawned while it waits.
+  - Destroying a scope with running tasks is a `DEGITX_CHECK`.
+  - A frame is freed as soon as its task finishes.
+- **Cancellation**: `StopSource` / `StopToken` / `StopCallback`, with the `std::stop_token`
+  shape.
+  - They belong to the loop thread: no atomics, no allocation, and no race between an
+    operation completing and its cancellation. To cancel from another thread, post the request.
+  - Cancellation propagates through scopes (`TaskScope(loop, parent_token)`), `with_timeout`,
+    `when_all` and `when_any`.
+  - Every wait (sleep, event, semaphore, mutex, channel, socket readiness) observes it. A wait
+    cancelled before or during it completes with `Errc::cancelled`, resuming later in the same
+    iteration (never inside `request_stop()`).
+- **Time**:
+  - `co_await sleep_for(d)` / `sleep_until(t)` return `Status`, on the loop's clock (tests use
+    `ManualClock`).
+  - `with_timeout(task, d)` / `with_deadline(task, t)` run a `Status` / `Result` task under a
+    linked stop source. On expiry the task is cancelled, and its `Errc::cancelled` becomes
+    `Errc::timed_out`. The task always finishes first, and a result that arrives despite the
+    expiry is kept.
+- **`when_all(tasks...)`** returns every result (a tuple, `void` as `std::monostate`; or a
+  vector). The first `Status` / `Result` error cancels the others.
+  **`when_any`** returns `{index, value}` of the first task to finish, after the others were
+  cancelled and finished. Both start the tasks on the caller's loop and leave nothing running.
+- **Synchronization** (one loop): `Event` (manual reset), `Semaphore` (FIFO hand-off), `Mutex`
+  (`co_await lock()` → `Result<Mutex::Guard>`, FIFO hand-off). Waiters live in the coroutine
+  frames: waiting allocates nothing. Woken tasks resume later in the iteration, in FIFO order.
+- **`Channel<T>(capacity)`**: a bounded FIFO, also across loops and threads.
+  - `co_await send(v)` → `Status`; `co_await receive()` → `Result<std::optional<T>>`, where
+    `nullopt` means closed and drained.
+  - `try_send` copies or moves only on success; `try_receive` and `close()` may be called from
+    any thread.
+  - A waiting receiver gets a value directly. A woken task resumes on its own loop: deferred
+    on the same thread, posted from others.
+- **`co_await offload(pool, fn)`** runs `fn` on the `ThreadPool` and resumes on the loop with its
+  result. Use it for blocking calls. It is not cancellable: `fn` may use the task's locals.
+- **`Readiness`**: socket waits for tasks.
+  - `co_await io.readable()` / `writable()` → `Result<IoEvents>`.
+  - One reader and one writer may wait at a time.
+  - A direction stays registered after its wait and is dropped the first time it is reported
+    with nobody waiting. A read-until-would-block loop changes no registration, and a paused
+    reader costs one wake-up.
+
 ## Verification
 
 - **Tests:** `tests/async/`. Loop tests run on every backend of the platform (native, plus poll
@@ -187,6 +289,51 @@ DEGITX_TRY(loop->run());                        // until loop->stop(), from any 
     - shutdown runs queued tasks;
     - a parallel loop while a worker is blocked;
     - a parallel loop inside a task.
+  - Cancellation: callbacks once, after-the-fact registration, callbacks destroying each
+    other, linked sources, death on a source outliving its callbacks.
+  - Tasks:
+    - laziness and frame destruction (unstarted and finished);
+    - move-only results, `DEGITX_CO_TRY` propagation;
+    - a million synchronously completing awaits (flat stack, also in GCC and MSVC debug);
+    - recursion, asynchronous completion;
+    - inherited loop and stop token, `yield` interleaving;
+    - `resume_on` across two threads (awaiter resumes at home, no stop token away);
+    - death on `sync_wait` inside a task.
+  - TaskScope:
+    - deferred start, join (including tasks spawned while joining);
+    - `request_stop`, parent tokens, spawning after a stop;
+    - frames freed on completion, reuse;
+    - death on destruction with running tasks and on two joiners.
+  - Time (ManualClock): sleeps, zero delay, cancellation (no timer left behind), already
+    cancelled; timeouts in time, expired, result despite expiry, caller cancellation, synchronous
+    tasks, `Status` tasks, deadlines, past deadlines, nested timeouts.
+  - when_all / when_any:
+    - mixed types, vectors, empty sets;
+    - concurrency (two 5 s sleeps take 5 s);
+    - fail-fast cancellation;
+    - caller cancellation;
+    - the winner and cancelled losers.
+  - Event, Semaphore, Mutex:
+    - FIFO wake-ups after the call;
+    - concurrency limits;
+    - `try_*` respecting waiters;
+    - cancelled waiters taking nothing;
+    - exclusion across suspensions;
+    - death on destruction with waiters.
+  - Channel:
+    - ordering, direct hand-off, senders waiting while full;
+    - close (waiting senders fail, receivers drain then end);
+    - cancellation of both sides;
+    - copy and move-only values;
+    - producers on three threads with their own loops, a plain thread feeding a task.
+  - offload: worker thread and resume thread, void and move-only results, 1 000 concurrent.
+  - Readiness (every backend):
+    - readable, writable, both at once;
+    - cancellation, peer close;
+    - 1 000-message ping-pong;
+    - an unwatched ready direction is dropped after one report;
+    - moved while waiting;
+    - death on two readers.
 - **Benchmarks:** `bench/async/async_bench.cpp` (below).
 - **Not verified locally:** epoll on Linux desktops and kqueue (CI, macOS); TSan (CI).
 
@@ -205,8 +352,25 @@ MSVC release, Windows x64 (20 logical CPUs, AFD backend), medians of 3 runs.
 | `parallel_for` fork-join, 20 threads, near-empty body | 7.1 µs |
 | `submit` throughput, 4 workers | 9.9 M tasks/s |
 
+Coroutines, same machine (per item):
+
+| Benchmark | Result |
+|---|---|
+| create a task and await it (it returns at once; frame allocation included) | 33 ns |
+| spawn a task into a scope and join | 39 ns |
+| `co_await yield()` (a deferred resume and one loop iteration with a zero-timeout poll) | 204 ns |
+| `with_timeout` around a task that returns at once | 89 ns |
+| `when_all` of two tasks that return at once | 99 ns |
+| uncontended `Mutex` lock + unlock | 4 ns |
+| `Channel` value, producer and consumer tasks on one loop (capacity 64) | 36 ns |
+| `Channel` value, producer and consumer on two threads with their own loops | 92 ns |
+| `offload` round trip (loop → pool → loop) | 2.6 µs |
+| one byte each way between two tasks over TCP, waiting with `Readiness` | 9.3 µs (4.6 µs per message) |
+
 - The I/O cost does not grow with the number of registered sockets, and each message costs
   exactly one report: the AFD backend keeps the property librats fixed (2.00 before).
+- A coroutine waiting with `Readiness` costs what a callback costs (4.6 vs 4.8 µs per message):
+  the registration is kept across waits, so the steady state makes no extra system call.
 - Timer operations stay flat up to 100 000 pending timers (O(log n), no tombstones).
 - A cross-thread post to a sleeping loop is dominated by the OS wake-up; a busy loop takes
   20 M posts per second because wake-ups are coalesced.

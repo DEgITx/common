@@ -246,6 +246,9 @@ public:
     // True on the thread inside run() / run_once(), and on any thread while none is.
     [[nodiscard]] bool in_loop_thread() const noexcept;
 
+    // The loop whose run() / run_once() is executing on the calling thread, or nullptr.
+    [[nodiscard]] static EventLoop* current() noexcept;
+
     // "epoll", "kqueue", "afd", "poll".
     [[nodiscard]] std::string_view backend_name() const noexcept;
 
