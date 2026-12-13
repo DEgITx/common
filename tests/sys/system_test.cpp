@@ -7,8 +7,7 @@
 #include <degitx/sys/thread.hpp>
 
 #include <gtest/gtest.h>
-
-#include "sys/temp_dir.hpp"
+#include <support/temp_dir.hpp>
 
 #if DEGITX_OS_APPLE
 #include <pthread.h>

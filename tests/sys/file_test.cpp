@@ -3,6 +3,7 @@
 #include <degitx/sys/mapped_file.hpp>
 
 #include <gtest/gtest.h>
+#include <support/temp_dir.hpp>
 
 #include <array>
 #include <cstddef>
@@ -10,8 +11,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-
-#include "sys/temp_dir.hpp"
 
 namespace degitx::sys {
 namespace {

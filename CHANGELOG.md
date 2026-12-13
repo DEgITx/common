@@ -58,5 +58,13 @@ Versions are `0.x` until the API settles; consumers pin commits.
   (Windows known folders, XDG and systemd directories on Linux, `~/Library` on Apple),
   `cpu_info()` (vendor, brand, ISA features with OS support checked, cores with hybrid
   performance / efficiency classes, caches), `set_current_thread_affinity`, `current_cpu`.
+- `degitx::log` (new component, ADR 0004): categories (`DEGITX_LOG_CATEGORY`) with atomic
+  levels set by a hierarchical specification (`set_levels("info,net=debug")`),
+  `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}` with compile-time removal (`DEGITX_LOG_MIN_LEVEL`),
+  sinks (`Sink`, `add_sink`, `remove_sink`, `clear_sinks`, `flush`), escaped one-line layout
+  (`append_line`), asynchronous delivery (`AsyncLogging`, `dropped_records`), `assert_handler`,
+  and `console_sink`, `file_sink` (size rotation), `logcat_sink`, `os_log_sink`,
+  `debug_output_sink`. Fuzz target `log`.
+- Tests: the shared `TempDir` helper moved from `tests/sys/` to `tests/support/temp_dir.hpp`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

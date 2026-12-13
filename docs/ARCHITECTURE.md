@@ -389,12 +389,16 @@ watermark-based shrink) and `ChainedSendBuffer` (chunk chain, small-append packi
 
 - `DEGITX_LOG_INFO(category, "fmt {}", args...)`: compile-time minimum level, per-category
   runtime level (constinit atomic), arguments formatted only if enabled. The disabled path is
-  a load and a branch.
-- Sinks are owned by the logger, added/removed safely while logging; formatting happens once
-  per record. Async delivery (bounded queue, worker thread, drop counter, flush with timeout)
-  has an explicit lifecycle — no start/stop races.
+  a load and a branch. Levels come from one hierarchical specification
+  (`set_levels("info,net=debug")`) that also applies to categories registered later.
+- One process-wide logger (ADR 0004). Sinks are shared with it, added/removed safely while
+  logging, and called one at a time (no locking inside sinks; records logged from a sink are
+  dropped and counted). Formatting happens once per record; the layout escapes control
+  characters and invalid UTF-8, so a record is always one line. Async delivery (bounded queue,
+  worker thread, drop counter, flush with timeout) lives while an `AsyncLogging` object does —
+  no start/stop races, per-thread order kept across mode changes.
 - Platform sinks: console with colors, rotating file, Android logcat, Apple `os_log`,
-  Windows `OutputDebugString`, systemd journal via stderr.
+  Windows `OutputDebugString`, systemd journal via stderr. Details: `docs/components/log.md`.
 - Metrics: lock-free counters/gauges/histograms, a registry, Prometheus text exposition
   (dxdemon `/metrics`) and a JSON snapshot.
 

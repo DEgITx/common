@@ -20,7 +20,10 @@ benchmarks (`docs/components/json.md`).
 `write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories`,
 `MappedFile`, `DynamicLibrary`, `app_dir`/`temp_dir`, `get_env`, `secure_random`, `cpu_info`,
 `process_id`, `executable_path`, thread name/id/affinity, `current_cpu`;
-`docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); next: `log`, then `metrics`.
+`docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); `degitx::log` (categories
+with hierarchical level specification, escaped one-line records, serialized sinks, scoped
+asynchronous delivery, console/file/logcat/os_log/debug-output sinks, assertion handler; fuzz
+target `log`; ADR 0004, `docs/components/log.md`); next: `metrics`.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -408,8 +411,9 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `secure_random`/`secure_random_u64` (new); `set_current_thread_name`, `current_thread_id`
 (ii/new). UTF-16 conversion is `core/utf16.hpp`.
 
-**log / metrics**: `log::Logger`, `Level`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
-`Sink`, `ConsoleSink`, `FileSink`, `LogcatSink`, `OsLogSink`, `DebugOutputSink` (dx design, new code);
+**log / metrics**: `log::Level`, `Category`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
+`set_levels`, `Record`, `Sink`, `append_line`, `add_sink`, `flush`, `AsyncLogging`, `assert_handler`, `console_sink`,
+`file_sink`, `logcat_sink`, `os_log_sink`, `debug_output_sink` (dx design, new code; ADR 0004);
 `metrics::Counter`, `Gauge`, `Histogram`, `Registry`, `write_prometheus` (new).
 
 **json**: `json::Value`, `Object`, `Member`, `Array`, `parse`, `ParseOptions`, `DuplicateKeys`, `parse_sax` +

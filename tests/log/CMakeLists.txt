@@ -1,0 +1,11 @@
+degitx_add_test(log
+    SOURCES
+        async_test.cpp
+        capture_sink.hpp
+        category_test.cpp
+        format_test.cpp
+        logger_test.cpp
+        min_level_test.cpp
+        sequence.hpp
+        sinks_test.cpp
+)

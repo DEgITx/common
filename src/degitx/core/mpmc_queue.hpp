@@ -43,8 +43,10 @@ namespace degitx {
 
 DEGITX_DISABLE_PADDING_WARNING_BEGIN
 
+// The positions sit on their own cache lines on purpose (no false sharing between producers and
+// consumers); the padding analysis would have them packed.
 template <class T>
-class MpmcQueue {
+class MpmcQueue { // NOLINT(clang-analyzer-optin.performance.Padding)
     static_assert(std::is_object_v<T> && !std::is_const_v<T> && !std::is_volatile_v<T>,
                   "MpmcQueue elements must be non-const, non-volatile object types");
     static_assert(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_destructible_v<T>,

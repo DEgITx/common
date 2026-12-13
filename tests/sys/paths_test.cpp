@@ -3,12 +3,11 @@
 #include <degitx/sys/paths.hpp>
 
 #include <gtest/gtest.h>
+#include <support/temp_dir.hpp>
 
 #include <filesystem>
 #include <string>
 #include <string_view>
-
-#include "sys/temp_dir.hpp"
 
 namespace degitx::sys {
 namespace {

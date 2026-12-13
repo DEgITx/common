@@ -1,0 +1,31 @@
+degitx_add_component(log
+    SOURCES
+        category.cpp
+        category.hpp
+        console_sink.cpp
+        detail/immortal.hpp
+        file_sink.cpp
+        format.cpp
+        log.hpp
+        logger.cpp
+        logger.hpp
+        platform/console_platform.hpp
+        sink.hpp
+        sinks.cpp
+        sinks.hpp
+    WINDOWS_SOURCES
+        platform/console_windows.cpp
+        platform/debug_output_windows.cpp
+    POSIX_SOURCES
+        platform/console_posix.cpp
+    ANDROID_SOURCES
+        platform/logcat_android.cpp
+    APPLE_SOURCES
+        platform/os_log_apple.cpp
+    PUBLIC_DEPS
+        degitx::core
+        degitx::sys
+)
+if(DEGITX_SYSTEM STREQUAL "android")
+    target_link_libraries(degitx_log PRIVATE log)
+endif()

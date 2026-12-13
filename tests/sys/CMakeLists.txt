@@ -5,5 +5,4 @@ degitx_add_test(sys
         file_test.cpp
         paths_test.cpp
         system_test.cpp
-        temp_dir.hpp
 )

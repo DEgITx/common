@@ -2,6 +2,7 @@
 # (see docs/ARCHITECTURE.md §5).
 add_subdirectory(degitx/core)
 add_subdirectory(degitx/sys)
+add_subdirectory(degitx/log)
 add_subdirectory(degitx/json)
 
 # degitx::common links every enabled component.
