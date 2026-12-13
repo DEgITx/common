@@ -44,8 +44,14 @@ Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `Toke
 **Stage 5b code complete** (pending CI) — `degitx::crypto`: `Sha1`, `Sha256`, `Sha512` (portable,
 written from FIPS 180-4), `Hmac<Hash>` over the `HashFunction` concept, `hkdf_extract` /
 `hkdf_expand` / `hkdf` (RFC 5869), `secure_zero`, `constant_time_equal`; fuzz target `hash`;
-ADR 0009, `docs/components/crypto.md`. Next: 5c (`tls`) — or 8, 9–11, which can start now too.
-Hardware SHA (SHA-NI / ARMv8) is a follow-up behind the same API.
+ADR 0009, `docs/components/crypto.md`. Hardware SHA (SHA-NI / ARMv8) is a follow-up behind the
+same API.
+**Stage 5c code complete** (pending CI) — `degitx::tls` (OpenSSL 3 from vcpkg, on in our presets
+and CI): `Context` (client/server, TLS 1.2+/1.3, ALPN), `TrustStore` (system roots on Windows,
+macOS, Android, Linux; PEM/DER), `Stream<Next>` over any `net::Stream` through memory BIOs
+(SNI, hostname/IP verification, full duplex, truncation reporting); Android builds use the
+overlay triplet `arm64-android-api24`; ADR 0010, `docs/components/tls.md`. Next: stage 6
+(`url`, `compress`, `http`) — or 8, 9–11.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -111,7 +117,7 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
   - `windows-msvc-{debug,release,asan}`, `windows-clangcl-{debug,release}`
   - `linux-gcc-{debug,release}`, `linux-clang-{debug,release,asan,tsan,fuzz}`
   - `macos-clang-{debug,release,asan,tsan}`
-  - `android-arm64-{debug,release}` (NDK toolchain, vcpkg triplet `arm64-android`)
+  - `android-arm64-{debug,release}` (NDK toolchain, vcpkg overlay triplet `arm64-android-api24`)
   - `ios-arm64-release` (added in the platform track, see §3)
   - `windows-mingw-debug` — optional, local only, not in CI (quick GCC/Clang warning check)
 - `vcpkg.json`: `gtest`, `benchmark`; features `tls` (openssl), `zlib`, `sqlite` (sqlite3[fts5]),
@@ -224,7 +230,7 @@ Android: first stage whose tests must also pass on a device (`tools/android-test
 ### Stage 5 — Networking, crypto, TLS
 
 Split in three: **5a** = `net` (code complete, ADR 0008), **5b** = `crypto` (code complete,
-ADR 0009), **5c** = `tls` (needs 5a and 5b).
+ADR 0009), **5c** = `tls` (code complete, ADR 0010).
 
 - `net`: `IpAddress`, `Endpoint` (parse/format incl. `[v6]:port`, v4-mapped handling,
   `<=>`, hash); RAII `TcpSocket`, `TcpListener`, `UdpSocket`; async `connect` (timeout,
@@ -462,7 +468,8 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `Stream` concept, `network_interfaces` (new; ADR 0008);
 `crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<Hash>`, `HashFunction`, `hkdf_extract`, `hkdf_expand`, `hkdf`,
 `constant_time_equal`, `secure_zero` (new, from FIPS 180-4 / RFC 2104 / RFC 5869; ADR 0009);
-`tls::Context`, `tls::Stream`, `TrustStore` (new, OpenSSL).
+`tls::Context`, `ClientOptions`, `ServerOptions`, `Version`, `tls::Stream<Next>`, `TrustStore` (new, OpenSSL;
+ADR 0010).
 
 **protocols and formats** (all new): `url::Url`, `parse`, `resolve`, `percent_encode/decode`, `QueryParams`;
 `compress::inflate`, `deflate`, `gzip_*`, `Inflater`, `Deflater`; `http::Request`, `Response`, `Headers`,

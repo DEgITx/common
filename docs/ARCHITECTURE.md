@@ -402,6 +402,12 @@ resolved by the OS resolver on the `ThreadPool` (cancellation abandons the looku
 to a name uses Happy Eyeballs (RFC 8305). Protocol layers are written against the `Stream`
 concept, which TCP and TLS share.
 
+`degitx::tls` (ADR 0010, `docs/components/tls.md`; optional, OpenSSL 3 linked from vcpkg):
+`tls::Stream<Next>` runs TLS over any `Stream` through memory BIOs, so OpenSSL never touches a
+socket; ciphertext leaves under an `async::Mutex` in production order, which lets one task read
+while another writes. Clients verify against the operating system's roots (`TrustStore`), by
+DNS name with SNI or by IP address without it.
+
 ### 6.7 Logging and metrics
 
 - `DEGITX_LOG_INFO(category, "fmt {}", args...)`: compile-time minimum level, per-category

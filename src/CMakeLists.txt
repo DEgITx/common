@@ -8,6 +8,7 @@ add_subdirectory(degitx/metrics)
 add_subdirectory(degitx/crypto)
 add_subdirectory(degitx/async)
 add_subdirectory(degitx/net)
+add_subdirectory(degitx/tls)
 
 # degitx::common links every enabled component.
 get_property(_degitx_components GLOBAL PROPERTY DEGITX_COMPONENTS)

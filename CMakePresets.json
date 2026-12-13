@@ -13,7 +13,9 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "VCPKG_MANIFEST_FEATURES": "tls",
+        "DEGITX_WITH_OPENSSL": "ON"
       }
     },
     {
@@ -88,7 +90,9 @@
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "g++",
         "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
-        "VCPKG_HOST_TRIPLET": "x64-mingw-static"
+        "VCPKG_HOST_TRIPLET": "x64-mingw-static",
+        "VCPKG_MANIFEST_FEATURES": "",
+        "DEGITX_WITH_OPENSSL": "OFF"
       }
     },
     {
@@ -140,7 +144,8 @@
       "inherits": "base",
       "cacheVariables": {
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
-        "VCPKG_TARGET_TRIPLET": "arm64-android",
+        "VCPKG_TARGET_TRIPLET": "arm64-android-api24",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/triplets",
         "ANDROID_ABI": "arm64-v8a",
         "ANDROID_PLATFORM": "android-24",
         "ANDROID_STL": "c++_static"

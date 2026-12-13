@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json', 'cmake/triplets/**') }}
           restore-keys: vcpkg-${{ matrix.preset }}-${{ env.VCPKG_COMMIT }}-
 
       - name: Set up vcpkg
