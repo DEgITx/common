@@ -40,6 +40,7 @@
 
 #include <degitx/core/assert.hpp>
 
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -199,7 +200,8 @@ public:
 
     // --- Typed access: empty for another kind or out of range -------------------------------
     // T is bool; any integer type (range-checked: an int8_t from 300 is empty; doubles are not
-    // truncated); float / double (from any number); std::string_view; std::string (a copy).
+    // truncated); float / double (from any number in range); std::string_view; std::string (a
+    // copy). Struct binding (bind.hpp) covers user types, containers and enums.
     template <class T>
     [[nodiscard]] std::optional<T> get() const;
 
@@ -319,7 +321,17 @@ std::optional<T> Value::get() const {
         return std::nullopt;
     } else if constexpr (std::floating_point<T>) {
         const std::optional<double> number = get_double();
-        return number ? std::optional<T>(static_cast<T>(*number)) : std::nullopt;
+        if (!number) {
+            return std::nullopt;
+        }
+        if constexpr (sizeof(T) < sizeof(double)) {
+            // Converting a finite double beyond the range of float is undefined behaviour.
+            constexpr auto kMax = static_cast<double>(std::numeric_limits<T>::max());
+            if (std::isfinite(*number) && (*number > kMax || *number < -kMax)) {
+                return std::nullopt;
+            }
+        }
+        return static_cast<T>(*number);
     } else if constexpr (std::same_as<T, std::string_view>) {
         return get_string();
     } else if constexpr (std::same_as<T, std::string>) {

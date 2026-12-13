@@ -1,5 +1,8 @@
 degitx_add_component(json
     SOURCES
+        bind.cpp
+        bind.hpp
+        detail/for_each.hpp
         json.hpp
         parse.cpp
         parse.hpp

@@ -10,11 +10,12 @@ Status: **stage 0 done** (all CI jobs green). **Stage 1 code complete** (pending
 `encoding`, `parse` replace the placeholder), time (`UtcTime`, RFC 3339, HTTP dates, tolerant
 RSS/mail dates; fuzz target `time`), `Stopwatch`, PRNG (`Xoshiro256PlusPlus`, `SplitMix64` and
 portable distributions; ADR 0003).
-**Stage 2 in progress** — done: `degitx::json` streaming parser (`parse_sax`, JSONC, limits),
+**Stage 2 code complete** (pending CI) — `degitx::json` streaming parser (`parse_sax`, JSONC, limits),
 DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `get`), `parse`,
 `Writer`/`write`,
-`std::format` support, JSON Pointer, Merge Patch, fuzz target `json`,
-benchmarks (`docs/components/json.md`); next: struct binding (`DEGITX_JSON_FIELDS`).
+`std::format` support, JSON Pointer, Merge Patch, struct binding (`DEGITX_JSON_FIELDS`,
+`DEGITX_JSON_ENUM`, `Codec<T>`, `parse<T>`, error paths, field policies), fuzz target `json`,
+benchmarks (`docs/components/json.md`). Next: stage 3 (`sys`, `log`, `metrics`).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -404,8 +405,8 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `metrics::Counter`, `Gauge`, `Histogram`, `Registry`, `write_prometheus` (new).
 
 **json**: `json::Value`, `Object`, `Member`, `Array`, `parse`, `ParseOptions`, `DuplicateKeys`, `parse_sax` +
-`Handler` concept, `Writer`, `write`, `WriteOptions`, `find_pointer`, `merge_patch`; planned: `DEGITX_JSON_FIELDS`,
-`to_json`/`from_json` (L `util/json` base, ii strictness; design in `docs/components/json.md`).
+`Handler` concept, `Writer`, `write`, `WriteOptions`, `find_pointer`, `merge_patch`, `DEGITX_JSON_FIELDS`, `DEGITX_JSON_ENUM`,
+`Codec`, `Decoder`, `DecodeOptions`, `parse<T>`, `to_value`/`from_value` (design in `docs/components/json.md`).
 
 **async**: `EventLoop`, `Watch`, `Timer`, internal `EpollPoller`/`KqueuePoller`/`AfdPoller`/`PollPoller`
 (L `io_poller`, reactors); timer heap, `Clock`/`ManualClock`, `Task<T>`, `TaskScope`, `spawn`,

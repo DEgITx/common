@@ -1,5 +1,7 @@
 // JSON: the streaming and DOM parsers agree, and every parsed document survives
 // write -> parse unchanged in compact, pretty and ASCII-only form, with valid UTF-8 output.
+// Struct binding reads every document without crashing; what it accepts writes back and reads
+// back equal.
 
 #include <degitx/core/assert.hpp>
 #include <degitx/core/utf8.hpp>
@@ -7,12 +9,55 @@
 
 #include <fuzz_target.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
+
+enum class Mode : std::uint8_t {
+    a,
+    b
+};
+DEGITX_JSON_ENUM(Mode, a, b);
+
+struct Node {
+    std::string s;
+    std::int32_t i = 0;
+    std::uint8_t u = 0;
+    double d = 0;
+    bool b = false;
+    std::optional<Mode> mode;
+    std::vector<std::int64_t> list;
+    std::map<std::string, std::optional<float>> map;
+    std::array<bool, 2> pair{};
+    std::vector<Node> children;
+    degitx::json::Value any;
+
+    bool operator==(const Node&) const = default;
+};
+DEGITX_JSON_FIELDS(Node, s, i, u, d, b, mode, list, map, pair, children, any);
+
+void check_binding(const degitx::json::Value& doc) {
+    namespace json = degitx::json;
+    const json::DecodeOptions options{.missing_fields = json::MissingFields::keep};
+    degitx::Result<Node> node = json::from_value<Node>(doc, options);
+    if (!node) {
+        DEGITX_CHECK(node.error().code() == degitx::Errc::parse_error);
+        return;
+    }
+    const std::string text = json::write(*node);
+    json::ParseOptions strict;
+    strict.max_depth = static_cast<std::size_t>(-1);
+    const degitx::Result<Node> back = json::parse<Node>(text, strict, options);
+    DEGITX_CHECK_MSG(back.has_value(), "{}", back ? "" : back.error().message());
+    DEGITX_CHECK(*back == *node);
+}
 
 struct Counter {
     bool on_null() { return count(); }
@@ -86,6 +131,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     check_round_trip(*doc, {});
     check_round_trip(*doc, {.indent = 2});
     check_round_trip(*doc, {.escape_unicode = true});
+    check_binding(*doc);
 
     // A copy is equal and independent of the original's allocator.
     const degitx::json::Value copy = *doc;

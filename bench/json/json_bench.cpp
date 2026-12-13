@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -258,6 +259,85 @@ void bm_write_rapidjson(benchmark::State& state) {
     name_document(state);
 }
 BENCHMARK(bm_write_rapidjson)->DenseRange(0, 2);
+#endif
+
+// --- Struct binding
+// ----------------------------------------------------------------------------------------
+
+// The api document as structs.
+struct BenchAuthor {
+    std::string name;
+    std::int64_t karma = 0;
+};
+DEGITX_JSON_FIELDS(BenchAuthor, name, karma);
+
+struct BenchItem {
+    std::int64_t id = 0;
+    std::string title;
+    std::string url;
+    double score = 0;
+    std::int64_t comments = 0;
+    std::vector<std::string> tags;
+    BenchAuthor author;
+    bool dead = false;
+};
+DEGITX_JSON_FIELDS(BenchItem, id, title, url, score, comments, tags, author, dead);
+
+struct BenchFeed {
+    std::vector<BenchItem> items;
+    std::int64_t count = 0;
+};
+DEGITX_JSON_FIELDS(BenchFeed, items, count);
+
+#ifdef DEGITX_BENCH_HAVE_NLOHMANN
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(BenchAuthor, name, karma)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(BenchItem, id, title, url, score, comments, tags, author, dead)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(BenchFeed, items, count)
+#endif
+
+void bm_bind_parse(benchmark::State& state) {
+    const std::string& text = document(0);
+    for (auto _ : state) {
+        degitx::Result<BenchFeed> feed = json::parse<BenchFeed>(text);
+        benchmark::DoNotOptimize(feed);
+    }
+    set_bytes(state, text.size());
+}
+BENCHMARK(bm_bind_parse);
+
+void bm_bind_write(benchmark::State& state) {
+    const BenchFeed feed = json::parse<BenchFeed>(document(0)).value();
+    std::string out;
+    for (auto _ : state) {
+        out.clear();
+        json::write(out, feed);
+        benchmark::DoNotOptimize(out.data());
+    }
+    set_bytes(state, out.size());
+}
+BENCHMARK(bm_bind_write);
+
+#ifdef DEGITX_BENCH_HAVE_NLOHMANN
+void bm_bind_parse_nlohmann(benchmark::State& state) {
+    const std::string& text = document(0);
+    for (auto _ : state) {
+        auto feed = nlohmann::json::parse(text).get<BenchFeed>();
+        benchmark::DoNotOptimize(feed);
+    }
+    set_bytes(state, text.size());
+}
+BENCHMARK(bm_bind_parse_nlohmann);
+
+void bm_bind_write_nlohmann(benchmark::State& state) {
+    const BenchFeed feed = json::parse<BenchFeed>(document(0)).value();
+    std::string out;
+    for (auto _ : state) {
+        out = nlohmann::json(feed).dump();
+        benchmark::DoNotOptimize(out.data());
+    }
+    set_bytes(state, out.size());
+}
+BENCHMARK(bm_bind_write_nlohmann);
 #endif
 
 // --- Lookup

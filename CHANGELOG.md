@@ -41,6 +41,11 @@ Versions are `0.x` until the API settles; consumers pin commits.
   nlohmann-style ergonomics without exceptions (literals `{{"k", v}}`, building on write,
   total reads through const `operator[]` / `get`, `get<T>()`, checked `as<T>()`,
   `value(key, fallback)`, `contains`, `erase`, `items()` / `elements()` with structured bindings),
-  `std::formatter<json::Value>`; fuzz target `json`.
+  `std::formatter<json::Value>`; struct binding (`DEGITX_JSON_FIELDS`, `DEGITX_JSON_ENUM`, the
+  `Codec<T>` customization point, `write(T)`, `parse<T>()`, `to_value` / `from_value`, errors
+  with paths such as `items[3].title: expected string, got 5`, `DecodeOptions` for missing and
+  unknown fields); fuzz target `json`.
+- `json::Value::get<float>()` is empty for numbers beyond the range of `float` (the conversion
+  was undefined behaviour).
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

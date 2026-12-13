@@ -10,12 +10,13 @@ JSON (RFC 8259) for configuration (JSONC), API payloads and storage. Headers:
 | `patch.hpp` | `merge_patch()` (RFC 7396) |
 | `writer.hpp` | `Writer` (streaming), `write()`, `append_string()`, `WriteOptions` |
 | `pointer.hpp` | `find_pointer()`, `validate_pointer()` (RFC 6901) |
+| `bind.hpp` | struct binding: `DEGITX_JSON_FIELDS`, `DEGITX_JSON_ENUM`, `Codec`, `write(T)`, `parse<T>()`, `to_value` / `from_value` |
 | `json.hpp` | all of the above |
 
 ## One parsing core
 
 `parse_sax` is the only parser. The DOM parser is a handler on top of it, and struct binding
-will be another. Grammar, limits and error messages are therefore identical everywhere.
+reads the DOM. Grammar, limits and error messages are therefore identical everywhere.
 
 - **Not recursive.** An explicit stack of one byte per level holds the open containers. A deep
   document costs memory bounded by `max_depth` (default 512), never stack frames. 1 MB of `[`
@@ -103,7 +104,7 @@ reply.erase("tags");
 - **`as<T>()`** is the same conversion for callers that know the kind. A mismatch is a checked
   failure (`DEGITX_CHECK`), where nlohmann's `get<T>()` throws.
 - **`value(key, fallback)`** treats a present value of the wrong kind like an absent one. That
-  suits optional settings. Code that must report a wrong type should use struct binding (next)
+  suits optional settings. Code that must report a wrong type should use struct binding (below)
   or `find` + `get<T>`.
 - **`operator[]` reads and writes differently:**
   - on a const value it is a total read, like `get` (serde_json's `Index`);
@@ -127,6 +128,64 @@ Not taken from nlohmann:
 - exceptions: replaced by `std::optional`, total reads and checked `as<T>()`;
 - silent replacement of non-null values by `operator[]`.
 
+## Struct binding
+
+```cpp
+enum class Color { red, green, blue };
+DEGITX_JSON_ENUM(Color, red, green, blue);          // written as "red", "green", "blue"
+
+struct Item {
+    std::string title;
+    std::optional<std::string> url;                 // may be absent or null
+    std::vector<std::string> tags;
+    Color color = Color::red;
+};
+DEGITX_JSON_FIELDS(Item, title, url, tags, color);  // namespace scope, next to Item
+
+std::string text = json::write(item);
+DEGITX_TRY_ASSIGN(Item item, json::parse<Item>(text));
+Result<Item> same = json::from_value<Item>(doc["item"]);
+json::Value node = json::to_value(item);
+
+// Configuration: JSONC, absent fields keep their defaults, unknown fields are errors.
+json::parse<AppConfig>(text, json::ParseOptions::jsonc(), json::DecodeOptions::config());
+```
+
+- **One customization point.** `Codec<T>` has `write(Writer&, const T&)` and
+  `read(const Value&, T&, Decoder&)`.
+  - The macros generate a field or enumerator table (`degitx_json_fields` /
+    `degitx_json_enum`), found by argument-dependent lookup. Writing the table by hand gives
+    other JSON names (`"Content-Type"`) or a subset of the members.
+  - Standard types are built in: integers (range-checked), floating point, strings,
+    `std::optional`, sequences, `std::array`, maps with string keys, `json::Value` and
+    `UtcTime` (RFC 3339).
+  - Anything else is a `Codec` specialization.
+- **Errors say where and what,** as `Errc::parse_error`: `items[3].title: expected string, got 5`,
+  `port: expected integer in [0, 65535], got 70000`, `color: expected one of "red", "green",
+  "blue", got "purple"`, `server.prot: unknown field`. The `Decoder` keeps the path as a stack of
+  views and formats it only when an error happens. Strings in messages are cut at 32 bytes.
+- **Policies.**
+  - A missing field is an error by default (as in serde); `std::optional` fields may always be
+    absent. `MissingFields::keep` leaves fields at their current values, so default member
+    initializers act as defaults.
+  - Unknown members are ignored by default, for forward compatibility of protocols.
+    `UnknownFields::error` catches typos in configuration.
+  - `DecodeOptions::config()` combines `keep` and `error`.
+- **Writing** goes straight to the `Writer`, with no document in between. Empty
+  `std::optional` fields are omitted. An enum value missing from its table is written as its
+  number rather than failing.
+- **Reading** builds the document in a `MonotonicArena` that starts in a 4 KiB stack buffer, then
+  decodes it. Small messages therefore allocate only what the result holds.
+  - A binder driven directly by SAX events would skip the document. That is roughly 2x on
+    reading, an option if a consumer needs it.
+- **Macros** take up to 64 fields. They are written for the traditional MSVC preprocessor too:
+  a test compiles them with `/Zc:preprocessor-`.
+
+Compared with nlohmann/json's `NLOHMANN_DEFINE_TYPE_*`:
+- reading reports the path and the expected type instead of throwing `type_error.302`;
+- enums are written by name instead of by number;
+- missing and unknown fields are policies, not separate macros.
+
 ## Writer
 
 - `Writer` appends to a `std::string`. Structure misuse is a debug assertion.
@@ -146,11 +205,15 @@ Not taken from nlohmann:
 - **Tests:** grammar, numbers, strings, UTF-8 and every error message with its position; limits
   and JSONC; handler stops; the DOM API, the object index across the threshold, equality,
   self-assignment, arena allocation, the three duplicate-key policies; writer output and
-  round trips; the RFC 6901 examples.
+  round trips; the RFC 6901 examples; struct binding (every built-in codec, error paths and
+  messages, both field policies, reading into existing objects, renamed fields, base members,
+  recursive types, a custom `Codec`, 64 fields under the traditional MSVC preprocessor).
 - **Fuzz target `json`:**
   - SAX and DOM must agree;
   - every parsed document survives write → parse unchanged in compact, pretty and ASCII form;
-  - output is valid UTF-8.
+  - output is valid UTF-8;
+  - struct binding reads every document without crashing, and what it accepts writes back and
+    reads back equal.
 - **Benchmarks** (`bench/json`) cover three generated documents:
   - an API feed of 500 items;
   - 10k coordinate pairs;
@@ -175,6 +238,15 @@ Windows x64, MSVC release, MiB/s (median of 3), same generated documents for all
 | nlohmann/json `dump` | 482 | 278 | 419 |
 | RapidJSON `Writer` | 963 | 313 | 1785 |
 
+Struct binding on the api document (the same 500 items as structs):
+
+| Benchmark | MiB/s |
+|---|---|
+| `parse<Feed>` (parse into an arena + decode) | 194 |
+| nlohmann/json `parse(...).get<Feed>()` | 94 |
+| `write(feed)` | 784 |
+| nlohmann/json `json(feed).dump()` | 157 |
+
 Object lookup (`find` of the last key): 17 ns at 4 members, 25 ns at 16 (linear scan), 15–17 ns
 from 17 to 1024 members (index).
 
@@ -192,6 +264,4 @@ from 17 to 1024 members (index).
 
 ## Not yet
 
-- Struct binding: `DEGITX_JSON_FIELDS(Type, field...)` with error paths
-  (`items[3].title: expected string`), `std::optional` fields, enum name tables and an
-  unknown-field policy. This is the next part of stage 2.
+- A SAX-driven binder that reads structs without building a document (see Struct binding).
