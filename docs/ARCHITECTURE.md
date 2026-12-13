@@ -411,6 +411,9 @@ socket; ciphertext leaves under an `async::Mutex` in production order, which let
 while another writes. Clients verify against the operating system's roots (`TrustStore`), by
 DNS name with SNI or by IP address without it.
 
+`degitx::compress` (ADR 0012; optional, zlib): raw, zlib and gzip deflate, streaming and
+one-shot, with a hard limit on decompressed output; no zlib types in its header.
+
 ### 6.7 Logging and metrics
 
 - `DEGITX_LOG_INFO(category, "fmt {}", args...)`: compile-time minimum level, per-category

@@ -14,8 +14,9 @@
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "VCPKG_MANIFEST_FEATURES": "tls",
-        "DEGITX_WITH_OPENSSL": "ON"
+        "VCPKG_MANIFEST_FEATURES": "tls;zlib",
+        "DEGITX_WITH_OPENSSL": "ON",
+        "DEGITX_WITH_ZLIB": "ON"
       }
     },
     {
@@ -91,7 +92,7 @@
         "CMAKE_CXX_COMPILER": "g++",
         "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
         "VCPKG_HOST_TRIPLET": "x64-mingw-static",
-        "VCPKG_MANIFEST_FEATURES": "",
+        "VCPKG_MANIFEST_FEATURES": "zlib",
         "DEGITX_WITH_OPENSSL": "OFF"
       }
     },

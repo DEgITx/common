@@ -55,7 +55,11 @@ overlay triplet `arm64-android-api24`; ADR 0010, `docs/components/tls.md`.
 absolute URLs and references, host kinds incl. IPv6/IPvFuture literals, `resolve` per §5.2,
 `normalized` per §6.2.2–6.2.3), `default_port`, percent-encoding with named `EncodeSet`s, form
 encoding, `sanitize` for URLs from the wild, lazy `query_params` and `append_query_param`; fuzz
-target `url`; ADR 0011. Next: 6b (`compress`), then 6c (`http`).
+target `url`; ADR 0011.
+**Stage 6b code complete** (pending CI) — `degitx::compress` (zlib, on in our presets and CI):
+raw / zlib / gzip and format detection, streaming `Inflater` / `Deflater` (sync flush, window
+bits), one-shot `compress` / `decompress`, hard output limit, concatenated gzip members; fuzz
+target `inflate`; ADR 0012. Next: 6c (`http`).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -258,7 +262,8 @@ Fuzz: address/endpoint parsing.
 
 ### Stage 6 — URL, compression, HTTP
 
-Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress`, **6c** = `http`.
+Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress` (code complete,
+ADR 0012), **6c** = `http`.
 
 - `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
   percent-encoding, query parameters; IDNA deferred.
@@ -367,7 +372,8 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 ## 4. Open questions
 
 1. ~~PRNG algorithm choice~~ — resolved: xoshiro256++ (ADR 0003).
-2. zlib vs zlib-ng; keep a zero-dependency inflate (from ii) as a fallback? — stage 6.
+2. ~~zlib vs zlib-ng; a zero-dependency inflate as a fallback?~~ — resolved: zlib, no own
+   inflate; zlib-ng-compat is a drop-in if needed (ADR 0012).
 3. Android minimum API level and iOS minimum version — confirm at P1/P2.
 4. ~~DNS: is `getaddrinfo` on the thread pool enough?~~ — resolved: yes, with cancellation that
    abandons the lookup (ADR 0008); revisit only for thousands of concurrent lookups.
@@ -478,7 +484,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 ADR 0010).
 
 **protocols and formats** (all new): `url::Url` (`parse`, `parse_reference`, `resolve`, `normalized`), `percent_encode/decode`, `form_decode`, `sanitize`, `QueryParams`, `append_query_param` (done);
-`compress::inflate`, `deflate`, `gzip_*`, `Inflater`, `Deflater`; `http::Request`, `Response`, `Headers`,
+`compress::compress`, `decompress`, `Inflater`, `Deflater`, `Format` (done); `http::Request`, `Response`, `Headers`,
 `Method`, `StatusCode`, `RequestParser`, `ResponseParser`, `Client`, `Server`; `ws::Connection`,
 `connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,

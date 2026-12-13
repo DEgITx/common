@@ -34,3 +34,4 @@ What becomes easier or harder; follow-up work.
 | [0009](0009-cryptographic-primitives.md) | Cryptographic primitives: own portable SHA family, generic HMAC/HKDF, explicit wiping | Accepted |
 | [0010](0010-tls.md) | TLS: linked OpenSSL, memory BIOs over any Stream, the operating system's roots | Accepted |
 | [0011](0011-urls.md) | URLs: strict RFC 3986, an explicit repair step, one owned string with offsets | Accepted |
+| [0012](0012-compression.md) | Compression: zlib behind a small streaming API with a hard output limit | Accepted |

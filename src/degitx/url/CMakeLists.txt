@@ -1,0 +1,11 @@
+degitx_add_component(url
+    SOURCES
+        detail/chars.hpp
+        percent.cpp
+        percent.hpp
+        query.hpp
+        url.cpp
+        url.hpp
+    PUBLIC_DEPS
+        degitx::core
+)
