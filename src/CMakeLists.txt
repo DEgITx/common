@@ -5,6 +5,7 @@ add_subdirectory(degitx/sys)
 add_subdirectory(degitx/log)
 add_subdirectory(degitx/json)
 add_subdirectory(degitx/metrics)
+add_subdirectory(degitx/async)
 
 # degitx::common links every enabled component.
 get_property(_degitx_components GLOBAL PROPERTY DEGITX_COMPONENTS)

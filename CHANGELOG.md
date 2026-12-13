@@ -69,6 +69,11 @@ Versions are `0.x` until the API settles; consumers pin commits.
   buckets, `kDefaultBuckets`, `linear_buckets`, `exponential_buckets`), `Registry` with label
   families (`Family<T>::with`) and the process-wide `default_registry()`, `write_prometheus`
   (text format 0.0.4, `kPrometheusContentType`) and `write_json`. Fuzz target `metrics`.
+- `degitx::async` (new component, stage 4a, ADR 0006): `EventLoop` with epoll, kqueue, AFD (Windows)
+  and poll backends — level-triggered everywhere, events by registration token, `Watch`
+  (`set_interest`, `Interest`, `IoEvents`), `Timer` (indexed 4-ary heap, `reset`, `cancel`),
+  `post` with coalesced wake-ups, `defer`, `run` / `run_once` / `stop`; `Clock`, `steady_clock()`,
+  `ManualClock`; `ThreadPool` (`parallel_for`, FIFO `submit`); `SocketHandle`.
 - Internal: `Immortal` moved from `log/detail` to `core/detail/immortal.hpp`
   (`degitx::detail::Immortal`).
 - Tests: the shared `TempDir` helper moved from `tests/sys/` to `tests/support/temp_dir.hpp`.

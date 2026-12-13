@@ -332,7 +332,8 @@ using Status = Result<void>;
 
 ### 6.5 Concurrency and async
 
-**Model: one event loop per thread, readiness-based I/O, coroutines on top of callbacks.**
+**Model: one event loop per thread, readiness-based I/O, coroutines on top of callbacks**
+(ADR 0006; details in `docs/components/async.md`).
 
 ```
             ┌──────────────────────── degitx::async ───────────────────────────┐
@@ -357,6 +358,8 @@ using Status = Result<void>;
   internal Linux backend if profiling justifies it (ADR).
 - Poll results carry a **token** (registration slot + generation), not a bare fd, so a
   closed-and-reused handle can never receive a stale event and dispatch needs no hash lookup.
+  Reports of one registration in a batch are merged (one callback per iteration);
+  `Interest::none` leaves the OS registration, so a paused socket cannot spin the loop.
 - **Timers**: indexed d-ary heap with O(log n) true cancellation (no tombstone growth);
   the loop computes its poll timeout from the nearest deadline, rounded up (no busy-spin);
   the clock is injectable for deterministic tests.
@@ -375,8 +378,8 @@ using Status = Result<void>;
 - Primitives: `async::Event`, `Semaphore`, `Mutex`, bounded `Channel<T>` (cross-thread capable),
   `when_all`, `when_any`.
 - **ThreadPool**: the fork-join design from `ii` (dynamic chunking, caller participates,
-  spin-then-sleep) for CPU work, plus a FIFO queue for blocking tasks. Pool size and naming
-  are configurable; idle workers sleep (0% CPU).
+  spin-then-sleep) for CPU work, plus a FIFO queue for blocking tasks on the same workers.
+  Pool size and naming are configurable; idle workers sleep (0% CPU).
 - No blocking calls on a loop thread — DNS, file I/O and SQLite go through `offload`.
 
 ### 6.6 Networking buffers

@@ -27,6 +27,11 @@ target `log`; ADR 0004, `docs/components/log.md`); `degitx::metrics` (`Counter`,
 `Histogram` with bucket helpers, `Registry` with label families and `default_registry`,
 Prometheus text and JSON snapshot; fuzz target `metrics`; ADR 0005,
 `docs/components/metrics.md`).
+**Stage 4 in progress** (split into 4a and 4b) — 4a code complete (pending CI): `degitx::async`
+`EventLoop` (epoll / kqueue / AFD on IOCP / poll backends, level-triggered, registration
+tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer` handles,
+`ManualClock`), `ThreadPool` (`parallel_for` + FIFO `submit`); ADR 0006,
+`docs/components/async.md`. Next: 4b, coroutines.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -179,14 +184,17 @@ with N producers; metric increments under contention.
 
 ### Stage 4 — Async runtime (`degitx::async`)
 
-- Pollers: epoll (Linux/Android), kqueue (macOS/iOS), AFD_POLL + IOCP (Windows), `poll`
+Split in two: **4a** = pollers, `EventLoop`, timers, `ThreadPool` (the callback API librats can
+migrate to); **4b** = coroutines and the primitives built on them.
+
+- (4a) Pollers: epoll (Linux/Android), kqueue (macOS/iOS), AFD_POLL + IOCP (Windows), `poll`
   fallback for tests; uniform level-triggered semantics; token-based events (slot + generation).
-- `EventLoop`: `run`, `run_once`, `stop`, `post` (coalesced wake-up), `defer`, timers
+- (4a) `EventLoop`: `run`, `run_once`, `stop`, `post` (coalesced wake-up), `defer`, timers
   (indexed d-ary heap, real cancel, injectable clock), `watch(handle, interest, cb)` RAII handles.
-- Coroutines: `Task<T>`, `spawn` into `TaskScope`, `std::stop_token` cancellation,
+- (4b) Coroutines: `Task<T>`, `spawn` into `TaskScope`, `std::stop_token` cancellation,
   `with_timeout`, `sleep_for/until`, `when_all`, `when_any`, `Event`, `Semaphore`, `Mutex`,
   bounded `Channel<T>` (cross-thread), `offload(pool, fn)`, switching between loops.
-- `ThreadPool`: fork-join `parallel_for` (from ii) + blocking FIFO queue; exception-free
+- (4a) `ThreadPool`: fork-join `parallel_for` (from ii) + blocking FIFO queue; exception-free
   contract; graceful shutdown.
 
 Reference: librats `core/io_poller` (AFD backend!), `bittorrent/reactor` (loop shape),
