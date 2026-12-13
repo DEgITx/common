@@ -11,6 +11,7 @@ degitx_add_component(core
         crc.cpp
         crc.hpp
         detail/callable.hpp
+        detail/immortal.hpp
         detail/int128.hpp
         detail/uninitialized.hpp
         encoding.cpp

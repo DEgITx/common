@@ -16,14 +16,17 @@ DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `g
 `std::format` support, JSON Pointer, Merge Patch, struct binding (`DEGITX_JSON_FIELDS`,
 `DEGITX_JSON_ENUM`, `Codec<T>`, `parse<T>`, error paths, field policies), fuzz target `json`,
 benchmarks (`docs/components/json.md`).
-**Stage 3 in progress** — done: `degitx::sys` (`last_os_error`, `File`, `read_file`,
+**Stage 3 code complete** (pending CI) — `degitx::sys` (`last_os_error`, `File`, `read_file`,
 `write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories`,
 `MappedFile`, `DynamicLibrary`, `app_dir`/`temp_dir`, `get_env`, `secure_random`, `cpu_info`,
 `process_id`, `executable_path`, thread name/id/affinity, `current_cpu`;
 `docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); `degitx::log` (categories
 with hierarchical level specification, escaped one-line records, serialized sinks, scoped
 asynchronous delivery, console/file/logcat/os_log/debug-output sinks, assertion handler; fuzz
-target `log`; ADR 0004, `docs/components/log.md`); next: `metrics`.
+target `log`; ADR 0004, `docs/components/log.md`); `degitx::metrics` (`Counter`, `Gauge`,
+`Histogram` with bucket helpers, `Registry` with label families and `default_registry`,
+Prometheus text and JSON snapshot; fuzz target `metrics`; ADR 0005,
+`docs/components/metrics.md`).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -414,7 +417,8 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 **log / metrics**: `log::Level`, `Category`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
 `set_levels`, `Record`, `Sink`, `append_line`, `add_sink`, `flush`, `AsyncLogging`, `assert_handler`, `console_sink`,
 `file_sink`, `logcat_sink`, `os_log_sink`, `debug_output_sink` (dx design, new code; ADR 0004);
-`metrics::Counter`, `Gauge`, `Histogram`, `Registry`, `write_prometheus` (new).
+`metrics::Counter`, `Gauge`, `Histogram`, `linear_buckets`, `exponential_buckets`, `Family`, `Registry`,
+`default_registry`, `write_prometheus`, `write_json` (new; ADR 0005).
 
 **json**: `json::Value`, `Object`, `Member`, `Array`, `parse`, `ParseOptions`, `DuplicateKeys`, `parse_sax` +
 `Handler` concept, `Writer`, `write`, `WriteOptions`, `find_pointer`, `merge_patch`, `DEGITX_JSON_FIELDS`, `DEGITX_JSON_ENUM`,

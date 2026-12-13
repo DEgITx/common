@@ -174,7 +174,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 | core | `degitx` | platform/compiler macros, assert, `Result`/`Error`, scope_exit, endian/byte I/O, fast hash (rapidhash) + crc32/crc32c (hardware-accelerated), containers (`SmallVector`, `InplaceFunction`, `FunctionRef`, `RingBuffer`, bounded MPMC/SPSC queues), aligned alloc + arenas (`std::pmr`), ASCII/UTF-8 string utils, UTF-8 ⇄ UTF-16, number parsing (`from_chars`), hex/base64, time (UTC timestamps, RFC 3339/1123/822 parse & format), non-crypto PRNG | — | — |
 | sys | `degitx::sys` | OS error capture, files (read/write, atomic replace), mapped files, dynamic libraries, env, standard paths (incl. Android/iOS sandboxes), CPU info/features, thread naming/affinity, CSPRNG, process info | core | — |
 | log | `degitx::log` | leveled, categorized logging, sinks (console, rotating file, logcat, os_log, OutputDebugString), optional async delivery | core, sys | — |
-| metrics | `degitx::metrics` | counters, gauges, histograms, registry, Prometheus text exposition | core | — |
+| metrics | `degitx::metrics` | counters, gauges, histograms, registry with labels, Prometheus text and JSON snapshot | core, json | — |
 | json | `degitx::json` | SAX parser, DOM, writer, JSONC, struct binding (`DEGITX_JSON_FIELDS`) | core | — |
 | text | `degitx::text` | charset → UTF-8 decoding, HTML entities, HTML → text, whitespace normalization | core | — |
 | xml | `degitx::xml` | pull/SAX parser (XXE-safe), namespaces, light DOM | core, text | — |
@@ -399,8 +399,12 @@ watermark-based shrink) and `ChainedSendBuffer` (chunk chain, small-append packi
   no start/stop races, per-thread order kept across mode changes.
 - Platform sinks: console with colors, rotating file, Android logcat, Apple `os_log`,
   Windows `OutputDebugString`, systemd journal via stderr. Details: `docs/components/log.md`.
-- Metrics: lock-free counters/gauges/histograms, a registry, Prometheus text exposition
-  (dxdemon `/metrics`) and a JSON snapshot.
+- Metrics (ADR 0005): lock-free counters (`uint64`), gauges (`double`) and fixed-bucket
+  histograms; families with label names in a `Registry` (an instance, or the process-wide
+  `default_registry()`), whose series are created on first use and never removed, so
+  references stay valid and hot paths keep them. Malformed names and conflicting definitions
+  are `DEGITX_CHECK`. Prometheus text (dxdemon `/metrics`) and a JSON snapshot, both escaping
+  untrusted label values. Details: `docs/components/metrics.md`.
 
 ### 6.8 Platform code
 

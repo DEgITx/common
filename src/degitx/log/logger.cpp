@@ -1,11 +1,11 @@
 #include <degitx/core/assert.hpp>
 #include <degitx/core/compiler.hpp>
 #include <degitx/core/cpu_relax.hpp>
+#include <degitx/core/detail/immortal.hpp>
 #include <degitx/core/mpmc_queue.hpp>
 #include <degitx/core/scope_exit.hpp>
 #include <degitx/core/small_vector.hpp>
 #include <degitx/core/time.hpp>
-#include <degitx/log/detail/immortal.hpp>
 #include <degitx/log/logger.hpp>
 #include <degitx/sys/thread.hpp>
 
@@ -144,7 +144,7 @@ DEGITX_DISABLE_PADDING_WARNING_BEGIN
 class Logger { // NOLINT(clang-analyzer-optin.performance.Padding)
 public:
     static Logger& instance() noexcept {
-        static detail::Immortal<Logger> logger;
+        static degitx::detail::Immortal<Logger> logger;
         return *logger;
     }
 
@@ -308,7 +308,7 @@ public:
     }
 
 private:
-    friend class detail::Immortal<Logger>;
+    friend class degitx::detail::Immortal<Logger>;
     Logger() = default;
 
     // Pushes a record or a flush token, unless asynchronous delivery is (being) stopped.

@@ -2,10 +2,11 @@
 
 #include <utility>
 
-namespace degitx::log::detail {
+namespace degitx::detail {
 
-// Holds a T that is constructed in place and never destroyed: process-wide logging state must
-// stay usable from static destructors and from threads still running at exit.
+// Holds a T that is constructed in place and never destroyed: process-wide state (log sinks,
+// the default metrics registry) must stay usable from static destructors and from threads still
+// running at exit.
 template <class T>
 class Immortal {
 public:
@@ -27,4 +28,4 @@ private:
     };
 };
 
-} // namespace degitx::log::detail
+} // namespace degitx::detail

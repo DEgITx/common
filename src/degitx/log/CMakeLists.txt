@@ -3,7 +3,6 @@ degitx_add_component(log
         category.cpp
         category.hpp
         console_sink.cpp
-        detail/immortal.hpp
         file_sink.cpp
         format.cpp
         log.hpp

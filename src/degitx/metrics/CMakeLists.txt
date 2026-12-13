@@ -1,0 +1,13 @@
+degitx_add_component(metrics
+    SOURCES
+        exposition.cpp
+        exposition.hpp
+        metric.cpp
+        metric.hpp
+        metrics.hpp
+        registry.cpp
+        registry.hpp
+    PUBLIC_DEPS
+        degitx::core
+        degitx::json
+)

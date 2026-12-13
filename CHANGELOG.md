@@ -65,6 +65,12 @@ Versions are `0.x` until the API settles; consumers pin commits.
   (`append_line`), asynchronous delivery (`AsyncLogging`, `dropped_records`), `assert_handler`,
   and `console_sink`, `file_sink` (size rotation), `logcat_sink`, `os_log_sink`,
   `debug_output_sink`. Fuzz target `log`.
+- `degitx::metrics` (new component, ADR 0005): `Counter`, `Gauge`, `Histogram` (fixed
+  buckets, `kDefaultBuckets`, `linear_buckets`, `exponential_buckets`), `Registry` with label
+  families (`Family<T>::with`) and the process-wide `default_registry()`, `write_prometheus`
+  (text format 0.0.4, `kPrometheusContentType`) and `write_json`. Fuzz target `metrics`.
+- Internal: `Immortal` moved from `log/detail` to `core/detail/immortal.hpp`
+  (`degitx::detail::Immortal`).
 - Tests: the shared `TempDir` helper moved from `tests/sys/` to `tests/support/temp_dir.hpp`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

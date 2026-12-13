@@ -1,8 +1,8 @@
 #include <degitx/core/ascii.hpp>
 #include <degitx/core/assert.hpp>
+#include <degitx/core/detail/immortal.hpp>
 #include <degitx/core/strings.hpp>
 #include <degitx/log/category.hpp>
-#include <degitx/log/detail/immortal.hpp>
 
 #include <algorithm>
 #include <array>
@@ -61,7 +61,7 @@ public:
     };
 
     static CategoryRegistry& instance() noexcept {
-        static Immortal<CategoryRegistry> registry;
+        static degitx::detail::Immortal<CategoryRegistry> registry;
         return *registry;
     }
 
@@ -106,7 +106,7 @@ public:
     }
 
 private:
-    friend class Immortal<CategoryRegistry>;
+    friend class degitx::detail::Immortal<CategoryRegistry>;
     CategoryRegistry() = default;
 
     // The longest override that is the name itself or one of its dotted ancestors.

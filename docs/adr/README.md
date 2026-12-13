@@ -27,3 +27,4 @@ What becomes easier or harder; follow-up work.
 | [0002](0002-non-cryptographic-hash.md) | Non-cryptographic hash: rapidhash V3 | Accepted |
 | [0003](0003-non-cryptographic-prng.md) | Non-cryptographic PRNG: xoshiro256++ with our own distributions | Accepted |
 | [0004](0004-logging.md) | Logging: one process-wide logger, serialized sinks, scoped asynchronous delivery | Accepted |
+| [0005](0005-metrics.md) | Metrics: plain atomics, a registry of stable references, programming errors are fatal | Accepted |
