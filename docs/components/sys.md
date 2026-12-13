@@ -1,18 +1,21 @@
 # degitx::sys
 
-The operating system, portably: errors, files, mapped files, environment, OS randomness,
-process and thread information. Everything OS-specific lives in `src/degitx/sys/platform/`;
+The operating system, portably: errors, files, mapped files, shared libraries, standard
+directories, environment, OS randomness, the CPU, process and thread information. Everything OS-specific lives in `src/degitx/sys/platform/`;
 public headers include no OS headers.
 
 | Header | Contents |
 |---|---|
 | `error.hpp` | `last_os_error()` |
-| `file.hpp` | `File`, `OpenMode`, `read_file`, `write_file`, `write_file_atomic`, `rename_file`, `remove_file` |
+| `file.hpp` | `File`, `OpenMode`, `read_file`, `write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories` |
 | `mapped_file.hpp` | `MappedFile` (read-only) |
+| `dynamic_library.hpp` | `DynamicLibrary` |
+| `paths.hpp` | `app_dir`, `AppDir`, `temp_dir` |
+| `cpu.hpp` | `cpu_info`, `CpuInfo`, `CpuFeature`, `CpuFeatureSet`, `CpuCore`, `CpuCaches` |
 | `environment.hpp` | `get_env` |
 | `random.hpp` | `secure_random`, `secure_random_u64` |
 | `process.hpp` | `process_id`, `executable_path` |
-| `thread.hpp` | `set_current_thread_name`, `current_thread_id` |
+| `thread.hpp` | `set_current_thread_name`, `current_thread_id`, `set_current_thread_affinity`, `current_cpu` |
 | `sys.hpp` | all of the above |
 
 UTF-8 ⇄ UTF-16 conversion is in core (`<degitx/core/utf16.hpp>`). It is pure code, so it is
@@ -71,6 +74,77 @@ tested on every platform, not only on Windows.
   - truncation by another process makes reads of the lost pages crash (SIGBUS /
     `EXCEPTION_IN_PAGE_ERROR`).
 
+## Shared libraries
+
+- **The name goes to the loader as is,** without a prefix or suffix and without pre-checks:
+  - a bare name uses the OS search path;
+  - a path loads that file.
+- **On Windows:**
+  - a path is made absolute and loaded with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, so its
+    dependencies are found next to it;
+  - the "missing DLL" message box is suppressed (`SetThreadErrorMode`).
+- **On POSIX:** `RTLD_NOW | RTLD_LOCAL`. `dlopen` has no error code, so the category is
+  `not_found` when the message says the file is missing and `invalid_argument` otherwise.
+- **`function<F>()`** converts the symbol to a function pointer type.
+
+## Standard directories
+
+`app_dir(AppDir::{config, data, cache, logs}, app)` follows each platform's convention:
+
+| | Windows | Linux | macOS / iOS |
+|---|---|---|---|
+| config | known folder RoamingAppData | `$XDG_CONFIG_HOME` | `~/Library/Application Support` |
+| data | known folder LocalAppData | `$XDG_DATA_HOME` | `~/Library/Application Support` |
+| cache | LocalAppData `\cache` | `$XDG_CACHE_HOME` | `~/Library/Caches` |
+| logs | LocalAppData `\logs` | `$XDG_STATE_HOME/<app>/logs` | `~/Library/Logs` |
+
+Platform details:
+- **Linux under systemd.** A unit's `ConfigurationDirectory=`, `StateDirectory=`,
+  `CacheDirectory=` and `LogsDirectory=` set environment variables that take precedence over
+  XDG. This is how a system service gets `/etc/<app>`, `/var/lib/<app>` and so on without
+  configuration.
+- **Android.** Native code cannot see an app's directories, so `app_dir` returns
+  `Errc::unsupported` with a message pointing to `Context.getFilesDir()` / `getCacheDir()`.
+- **iOS** uses the macOS layout inside the sandbox.
+
+`create_directories` makes the result exist. It goes through `std::filesystem` with the error
+code overloads; paths that would make it throw (invalid UTF-8) are rejected first.
+
+## CPU
+
+`cpu_info()` is detected once. It reports the vendor, brand, features, core counts with hybrid
+cores, the cores with their logical CPUs, and the caches of a performance core. The design comes
+from ii.
+
+- **x64 features:**
+  - `CPUID` tells what the CPU implements;
+  - `XGETBV` tells whether the OS saves the AVX / AVX-512 registers (otherwise the instructions
+    fault);
+  - macOS enables AVX-512 state lazily, so there it is read from sysctl.
+- **arm64 features:**
+  - `getauxval(AT_HWCAP/AT_HWCAP2)` on Linux and Android;
+  - `hw.optional.arm.FEAT_*` sysctls on Apple;
+  - `IsProcessorFeaturePresent` on Windows.
+- **Topology:**
+  - **Windows:** `GetLogicalProcessorInformationEx`. Its `EfficiencyClass` gives hybrid cores;
+    logical CPUs are numbered group × 64 + bit.
+  - **Linux and Android:** sysfs, limited to the CPUs the process may run on (cgroups,
+    containers). Hybrid classes come from `/sys/devices/cpu_core` (Intel) or `cpu_capacity`
+    (arm big.LITTLE).
+  - **Apple:** `hw.perflevel*` sysctls; the core-to-CPU mapping is not exposed.
+- **Fallbacks.** When the OS does not tell (restricted sandboxes), counts fall back to
+  `std::thread::hardware_concurrency()`. Caches stay 0 when unknown (many Android kernels).
+- **Thread affinity** uses the same CPU numbers:
+  - `SetThreadGroupAffinity` (one processor group) and `sched_setaffinity`;
+  - `Errc::unsupported` on Apple, where QoS classes replace affinity.
+
+  `current_cpu()` reports where the thread runs now.
+
+Verified machines:
+- Intel Core Ultra 7 265KF on Windows: 8 P + 12 E cores, L2 3 MiB, L3 30 MiB, AVX2 / AVX-VNNI,
+  no AVX-512.
+- Snapdragon 730 (SM7150) on Android: 2 P + 6 E cores, NEON, dotprod, crypto, LSE.
+
 ## Randomness, process, threads
 
 - **`secure_random`.** Sources by platform:
@@ -99,7 +173,13 @@ tested on every platform, not only on Windows.
   - `/proc` reads;
   - environment values (non-ASCII, longer than the first buffer);
   - randomness distribution;
-  - the executable path, thread ids, and name truncation at a UTF-8 boundary.
+  - the executable path, thread ids, and name truncation at a UTF-8 boundary;
+  - CPU count invariants (cores, logical CPUs, P + E), baseline features per architecture;
+  - pinning a thread and reading `current_cpu` back;
+  - loading a system library and calling a function from it, plus missing libraries and
+    symbols;
+  - every `AppDir` (absolute, named after the app), `temp_dir`, and `create_directories` with
+    nesting, non-ASCII names and a file in the way.
 - **Where.** Tests run on Windows (MSVC, clang-cl, ASan) and on an Android device; CI runs them on
   Linux and macOS.
 - **No benchmarks or fuzz targets:** these are thin wrappers over system calls, and nothing here
@@ -107,8 +187,7 @@ tested on every platform, not only on Windows.
 
 ## Not yet
 
-The rest of stage 3 for `sys`:
-- `DynamicLibrary`;
-- standard directories (config/data/cache/logs, Android/iOS sandboxes);
-- `cpu_info()` (features, topology, caches, hybrid cores);
-- thread affinity.
+- **Memory and OS version information** (as in ii's `memory_info` / `os_info`), when a consumer
+  needs them for diagnostics.
+- **System-wide directories** for services (`ProgramData`, `/var/lib` outside systemd), with the
+  service host (stage 13).

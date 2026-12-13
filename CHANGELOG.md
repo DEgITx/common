@@ -54,5 +54,9 @@ Versions are `0.x` until the API settles; consumers pin commits.
   kept), `rename_file`, `remove_file`, `MappedFile`, `get_env`, `secure_random` /
   `secure_random_u64`, `process_id`, `executable_path`, `set_current_thread_name`,
   `current_thread_id`. Paths are UTF-8 on every platform.
+- `degitx::sys`: `create_directories`, `DynamicLibrary`, `app_dir` / `AppDir` and `temp_dir`
+  (Windows known folders, XDG and systemd directories on Linux, `~/Library` on Apple),
+  `cpu_info()` (vendor, brand, ISA features with OS support checked, cores with hybrid
+  performance / efficiency classes, caches), `set_current_thread_affinity`, `current_cpu`.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

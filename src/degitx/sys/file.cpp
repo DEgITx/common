@@ -1,14 +1,19 @@
+#include <degitx/core/platform.hpp>
+#include <degitx/core/utf8.hpp>
 #include <degitx/sys/file.hpp>
 #include <degitx/sys/platform/file_platform.hpp>
 #include <degitx/sys/random.hpp>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <format>
 #include <limits>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace degitx::sys {
@@ -103,6 +108,26 @@ Status write_file_atomic(std::string_view path, std::string_view bytes) {
         return std::move(status).error().with_context("replacing '{}'", path);
     }
     return detail::sync_parent_directory(path);
+}
+
+Status create_directories(std::string_view path) {
+    // std::filesystem::path would throw on these instead of failing.
+    if (path.find('\0') != std::string_view::npos || !utf8_is_valid(path)) {
+        return Error{Errc::invalid_argument, std::format("creating directory '{}': invalid path",
+                                                         path.substr(0, path.find('\0')))};
+    }
+    std::error_code code;
+    std::filesystem::create_directories(
+        std::filesystem::path(std::u8string(path.begin(), path.end())), code);
+    if (!code) {
+        return {};
+    }
+    // system_category holds the native code: GetLastError() values on Windows, errno elsewhere.
+    Error error = Error::from_errno(code.value());
+    if (DEGITX_OS_WINDOWS && code.category() == std::system_category()) {
+        error = Error::from_win32(static_cast<std::uint32_t>(code.value()));
+    }
+    return std::move(error).with_context("creating directory '{}'", path);
 }
 
 } // namespace degitx::sys

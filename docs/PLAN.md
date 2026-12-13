@@ -16,11 +16,11 @@ DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `g
 `std::format` support, JSON Pointer, Merge Patch, struct binding (`DEGITX_JSON_FIELDS`,
 `DEGITX_JSON_ENUM`, `Codec<T>`, `parse<T>`, error paths, field policies), fuzz target `json`,
 benchmarks (`docs/components/json.md`).
-**Stage 3 in progress** — done: `degitx::sys` part 1 (`last_os_error`, `File`, `read_file`,
-`write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `MappedFile`, `get_env`,
-`secure_random`, `process_id`, `executable_path`, thread name and id;
-`docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); next: `DynamicLibrary`,
-standard directories, `cpu_info`, thread affinity, then `log` and `metrics`.
+**Stage 3 in progress** — done: `degitx::sys` (`last_os_error`, `File`, `read_file`,
+`write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories`,
+`MappedFile`, `DynamicLibrary`, `app_dir`/`temp_dir`, `get_env`, `secure_random`, `cpu_info`,
+`process_id`, `executable_path`, thread name/id/affinity, `current_cpu`;
+`docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); next: `log`, then `metrics`.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -401,12 +401,12 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `random.hpp` | `Xoshiro256PlusPlus`, `SplitMix64`, `RandomGenerator64`, `uniform_below`, `uniform_int`, `uniform_double`, `bernoulli`, `shuffle`, `fill_random` | dx (PCG32), new; ADR 0003 |
 | `stopwatch.hpp` | `Stopwatch`, `BasicStopwatch<Clock>` (testable clock) | ii |
 
-**sys** (`degitx::sys`): done — `last_os_error`, `File`/`OpenMode`, `read_file`, `write_file`,
-`write_file_atomic`, `rename_file`, `remove_file` (new); `MappedFile` (ii); `get_env`,
-`executable_path`, `process_id`, `secure_random`/`secure_random_u64` (new);
-`set_current_thread_name`, `current_thread_id` (ii/new). Planned: `DynamicLibrary`,
-`CpuInfo`/`cpu_info()` (ii); `config_dir`, `data_dir`, `cache_dir`, `temp_dir` (new);
-`set_current_thread_affinity` (ii). UTF-16 conversion is `core/utf16.hpp`.
+**sys** (`degitx::sys`): `last_os_error`, `File`/`OpenMode`, `read_file`, `write_file`,
+`write_file_atomic`, `rename_file`, `remove_file`, `create_directories` (new); `MappedFile`,
+`DynamicLibrary`, `CpuInfo`/`cpu_info()`, `set_current_thread_affinity`, `current_cpu` (ii);
+`app_dir`/`AppDir`, `temp_dir`, `get_env`, `executable_path`, `process_id`,
+`secure_random`/`secure_random_u64` (new); `set_current_thread_name`, `current_thread_id`
+(ii/new). UTF-16 conversion is `core/utf16.hpp`.
 
 **log / metrics**: `log::Logger`, `Level`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
 `Sink`, `ConsoleSink`, `FileSink`, `LogcatSink`, `OsLogSink`, `DebugOutputSink` (dx design, new code);

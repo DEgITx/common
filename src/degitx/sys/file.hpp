@@ -1,6 +1,6 @@
 #pragma once
 
-// Files: a RAII handle, whole-file reads and writes, and atomic replacement.
+// Files: a RAII handle, whole-file reads and writes, atomic replacement, directories.
 //
 //   DEGITX_TRY_ASSIGN(std::string text, sys::read_file("config.jsonc"));
 //   DEGITX_TRY(sys::write_file_atomic("state.json", json::write(state)));
@@ -116,5 +116,8 @@ read_file(std::string_view path, std::size_t max_size = std::numeric_limits<std:
 
 // Removes a file. Errc::not_found if it does not exist.
 [[nodiscard]] Status remove_file(std::string_view path);
+
+// Creates `path` and any missing parents; success if it already exists as a directory.
+[[nodiscard]] Status create_directories(std::string_view path);
 
 } // namespace degitx::sys

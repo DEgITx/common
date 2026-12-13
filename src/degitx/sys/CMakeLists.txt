@@ -1,32 +1,48 @@
 degitx_add_component(sys
     SOURCES
+        cpu.cpp
+        cpu.hpp
+        dynamic_library.hpp
         environment.hpp
         error.hpp
         file.cpp
         file.hpp
         mapped_file.hpp
+        paths.hpp
+        platform/cpu_platform.hpp
+        platform/cpu_x64.cpp
+        platform/paths_platform.hpp
         process.hpp
         random.cpp
         random.hpp
         sys.hpp
         thread.hpp
     WINDOWS_SOURCES
+        platform/cpu_windows.cpp
+        platform/dynamic_library_windows.cpp
         platform/file_platform.hpp
         platform/file_windows.cpp
+        platform/paths_windows.cpp
         platform/system_windows.cpp
         platform/windows.hpp
     POSIX_SOURCES
+        platform/dynamic_library_posix.cpp
         platform/file_platform.hpp
         platform/file_posix.cpp
+        platform/paths_posix.cpp
         platform/posix.hpp
         platform/system_posix.cpp
     LINUX_SOURCES
+        platform/cpu_linux.cpp
         platform/system_linux.cpp
     APPLE_SOURCES
+        platform/cpu_apple.cpp
         platform/system_apple.cpp
     PUBLIC_DEPS
         degitx::core
 )
 if(DEGITX_SYSTEM STREQUAL "windows")
-    target_link_libraries(degitx_sys PRIVATE bcrypt)
+    target_link_libraries(degitx_sys PRIVATE bcrypt ole32 shell32)
+else()
+    target_link_libraries(degitx_sys PRIVATE ${CMAKE_DL_LIBS})
 endif()
