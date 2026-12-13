@@ -79,7 +79,11 @@ using Length = socklen_t;
 }
 
 [[nodiscard]] bool would_block(int error) noexcept {
+#if EAGAIN == EWOULDBLOCK
+    return error == EAGAIN; // GCC -Wlogical-op rejects comparing with the same value twice
+#else
     return error == EAGAIN || error == EWOULDBLOCK;
+#endif
 }
 
 [[nodiscard]] bool in_progress(int error) noexcept {

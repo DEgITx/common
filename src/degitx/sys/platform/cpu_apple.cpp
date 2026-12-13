@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -88,7 +89,17 @@ void detail::detect_cpu_topology(CpuInfo& info) {
     info.caches.l3 = sysctl_uint("hw.l3cachesize");
 }
 
-Status set_current_thread_affinity(std::span<const int> /*cpus*/) {
+Status set_current_thread_affinity(std::span<const int> cpus) {
+    // The arguments are checked as on other platforms, so a bad call fails the same way.
+    if (cpus.empty()) {
+        return Error{Errc::invalid_argument, "thread affinity: no CPUs given"};
+    }
+    for (const int cpu : cpus) {
+        if (cpu < 0 || cpu >= cpu_info().logical_cpus) {
+            return Error{Errc::invalid_argument,
+                         std::format("thread affinity: CPU {} is out of range", cpu)};
+        }
+    }
     return Error{Errc::unsupported,
                  "thread affinity is not available on Apple platforms (QoS classes instead)"};
 }

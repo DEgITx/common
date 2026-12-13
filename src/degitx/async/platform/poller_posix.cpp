@@ -134,7 +134,7 @@ public:
     void wake() noexcept override {
         const char byte = 1;
         // EAGAIN: the pipe is full of wake-ups already.
-        static_cast<void>(::write(wake_write_, &byte, 1));
+        [[maybe_unused]] const ssize_t written = ::write(wake_write_, &byte, 1); // GCC: not (void)
     }
 
     std::string_view name() const noexcept override { return "poll"; }

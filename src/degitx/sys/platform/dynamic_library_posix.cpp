@@ -17,7 +17,9 @@ Result<DynamicLibrary> DynamicLibrary::open(std::string_view name) {
         // dlopen gives only a message (thread-local in every libc we support).
         const char* message = ::dlerror(); // NOLINT(concurrency-mt-unsafe)
         const std::string_view text = message != nullptr ? message : "unknown error";
+        // glibc and bionic: "No such file"; Apple dyld: "(no such file)".
         const bool missing = text.find("No such file") != std::string_view::npos ||
+                             text.find("no such file") != std::string_view::npos ||
                              text.find("not found") != std::string_view::npos;
         return Error{missing ? Errc::not_found : Errc::invalid_argument,
                      std::format("loading '{}': {}", name, text)};

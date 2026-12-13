@@ -92,7 +92,9 @@ public:
             const epoll_event& event = raw_[static_cast<std::size_t>(i)];
             if (event.data.u64 == kWakeToken) {
                 std::uint64_t value = 0;
-                static_cast<void>(::read(event_fd_, &value, sizeof(value)));
+                // Ignored: the eventfd is drained either way. (GCC ignores a cast to void
+                // for warn_unused_result.)
+                [[maybe_unused]] const ssize_t drained = ::read(event_fd_, &value, sizeof(value));
                 continue;
             }
             out[produced++] =
@@ -104,7 +106,7 @@ public:
     void wake() noexcept override {
         const std::uint64_t one = 1;
         // EAGAIN means the counter is already non-zero: a wake-up is pending anyway.
-        static_cast<void>(::write(event_fd_, &one, sizeof(one)));
+        [[maybe_unused]] const ssize_t written = ::write(event_fd_, &one, sizeof(one));
     }
 
     std::string_view name() const noexcept override { return "epoll"; }
