@@ -47,5 +47,12 @@ Versions are `0.x` until the API settles; consumers pin commits.
   unknown fields); fuzz target `json`.
 - `json::Value::get<float>()` is empty for numbers beyond the range of `float` (the conversion
   was undefined behaviour).
+- `degitx::core`: `utf16.hpp` (`utf8_to_utf16`, `utf16_to_utf8` — strict, with the offset of the
+  first invalid unit — and `utf16_to_utf8_lossy`).
+- `degitx::sys` (new component): `last_os_error`, `File` / `OpenMode`, `read_file` (with a size
+  limit), `write_file`, `write_file_atomic` (temp + sync + rename + directory sync, permissions
+  kept), `rename_file`, `remove_file`, `MappedFile`, `get_env`, `secure_random` /
+  `secure_random_u64`, `process_id`, `executable_path`, `set_current_thread_name`,
+  `current_thread_id`. Paths are UTF-8 on every platform.
 - Fix: `std::formatter<Error>` / `std::formatter<Errc>` now accept any format context, so
   `std::format("{}", error)` compiles with the libc++ of NDK r28.

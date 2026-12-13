@@ -1,0 +1,120 @@
+#pragma once
+
+// Files: a RAII handle, whole-file reads and writes, and atomic replacement.
+//
+//   DEGITX_TRY_ASSIGN(std::string text, sys::read_file("config.jsonc"));
+//   DEGITX_TRY(sys::write_file_atomic("state.json", json::write(state)));
+//
+//   DEGITX_TRY_ASSIGN(sys::File log, sys::File::open("app.log", sys::OpenMode::append));
+//   DEGITX_TRY(log.write("started\n"));
+//
+// Paths are UTF-8 on every platform (UTF-16 for the Windows API is internal); a path that is
+// not valid UTF-8 on Windows, or contains a NUL byte, is Errc::invalid_argument. Relative paths
+// are resolved by the OS against the current directory. Errors carry the OS code and name the
+// operation and the path: "opening 'x.json': No such file or directory (posix 2)".
+//
+// Handles are not inherited by child processes. On Windows, files are opened with all sharing
+// modes (read, write, delete), so other processes may rename or delete a file while it is open,
+// as on POSIX.
+//
+// Thread-safety: a File is used by one thread at a time; the free functions use only their
+// arguments (but concurrent writers to the same path race, as with any file API).
+
+#include <degitx/core/result.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace degitx::sys {
+
+// A file descriptor (POSIX) or HANDLE (Windows) as an integer.
+using NativeHandle = std::uintptr_t;
+
+enum class OpenMode : std::uint8_t {
+    read,       // an existing file, for reading
+    write,      // created or truncated, for writing
+    append,     // created if absent, every write goes to the end (O_APPEND / FILE_APPEND_DATA)
+    create_new, // created, for writing; Errc::already_exists if the path exists
+};
+
+class File {
+public:
+    // Opens or creates `path`; new files get the default permissions (0666 & ~umask on POSIX).
+    [[nodiscard]] static Result<File> open(std::string_view path, OpenMode mode);
+
+    File() noexcept = default;
+    File(File&& other) noexcept : handle_(std::exchange(other.handle_, kInvalidHandle)) {}
+    File& operator=(File&& other) noexcept {
+        if (this != &other) {
+            close_quietly();
+            handle_ = std::exchange(other.handle_, kInvalidHandle);
+        }
+        return *this;
+    }
+    File(const File&) = delete;
+    File& operator=(const File&) = delete;
+    ~File() { close_quietly(); }
+
+    [[nodiscard]] bool is_open() const noexcept { return handle_ != kInvalidHandle; }
+
+    // Reads up to buffer.size() bytes at the current position; 0 means the end of the file.
+    [[nodiscard]] Result<std::size_t> read(std::span<std::byte> buffer);
+    // Writes all of `data` (retrying short writes).
+    [[nodiscard]] Status write(std::span<const std::byte> data);
+    [[nodiscard]] Status write(std::string_view bytes) {
+        return write(std::as_bytes(std::span(bytes)));
+    }
+    // Makes written data and metadata durable: FlushFileBuffers / fsync (F_FULLFSYNC on Apple,
+    // where fsync does not flush the drive cache). Slow: milliseconds on most storage.
+    [[nodiscard]] Status sync();
+    // The current size in bytes.
+    [[nodiscard]] Result<std::uint64_t> size() const;
+    // Closes the file, reporting errors (writes on network file systems may fail only here).
+    // The destructor closes too, ignoring errors.
+    [[nodiscard]] Status close();
+
+    [[nodiscard]] NativeHandle native_handle() const noexcept { return handle_; }
+
+private:
+    // -1 as a file descriptor, INVALID_HANDLE_VALUE as a HANDLE.
+    static constexpr NativeHandle kInvalidHandle = std::numeric_limits<NativeHandle>::max();
+
+    explicit File(NativeHandle handle) noexcept : handle_(handle) {}
+    void close_quietly() noexcept;
+
+    NativeHandle handle_ = kInvalidHandle;
+};
+
+// The whole file. Errc::limit_exceeded if it is larger than `max_size` bytes. Works for files
+// whose reported size is wrong (/proc, pipes): it reads until the end.
+[[nodiscard]] Result<std::string>
+read_file(std::string_view path, std::size_t max_size = std::numeric_limits<std::size_t>::max());
+
+// Creates or truncates `path` and writes `bytes`. Not durable and not atomic: after a crash the
+// file may be empty or partial. Use write_file_atomic for state that must survive.
+[[nodiscard]] Status write_file(std::string_view path, std::string_view bytes);
+
+// Replaces `path` with `bytes` so that readers and a crash at any point see either the old or
+// the new content, never a mix:
+//   1. writes a temporary file "<path>.<random>.tmp" in the same directory;
+//   2. syncs it (File::sync);
+//   3. renames it over `path` (rename / MoveFileExW with MOVEFILE_REPLACE_EXISTING |
+//      MOVEFILE_WRITE_THROUGH);
+//   4. on POSIX, syncs the directory so the rename itself is durable.
+// An existing file's permission bits are kept (POSIX). On failure the temporary file is removed;
+// a crash may leave it behind. On Windows the replacement fails (Errc::permission_denied) while
+// another process has `path` open without FILE_SHARE_DELETE.
+[[nodiscard]] Status write_file_atomic(std::string_view path, std::string_view bytes);
+
+// Renames `from` to `to`, replacing an existing `to` atomically (same file system only).
+[[nodiscard]] Status rename_file(std::string_view from, std::string_view to);
+
+// Removes a file. Errc::not_found if it does not exist.
+[[nodiscard]] Status remove_file(std::string_view path);
+
+} // namespace degitx::sys

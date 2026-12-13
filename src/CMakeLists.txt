@@ -1,6 +1,7 @@
 # Components, bottom-up. A component may only depend on components added before it
 # (see docs/ARCHITECTURE.md §5).
 add_subdirectory(degitx/core)
+add_subdirectory(degitx/sys)
 add_subdirectory(degitx/json)
 
 # degitx::common links every enabled component.

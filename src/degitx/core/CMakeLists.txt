@@ -38,6 +38,8 @@ degitx_add_component(core
         strings.hpp
         time.cpp
         time.hpp
+        utf16.cpp
+        utf16.hpp
         utf8.cpp
         utf8.hpp
         version.cpp

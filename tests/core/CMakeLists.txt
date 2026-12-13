@@ -23,6 +23,7 @@ degitx_add_test(core
         stopwatch_test.cpp
         strings_test.cpp
         time_test.cpp
+        utf16_test.cpp
         utf8_test.cpp
         version_test.cpp
 )

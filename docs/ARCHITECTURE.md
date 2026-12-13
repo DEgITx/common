@@ -171,7 +171,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 
 | Component | Namespace | Contents | Depends on | External |
 |---|---|---|---|---|
-| core | `degitx` | platform/compiler macros, assert, `Result`/`Error`, scope_exit, endian/byte I/O, fast hash (rapidhash) + crc32/crc32c (hardware-accelerated), containers (`SmallVector`, `InplaceFunction`, `FunctionRef`, `RingBuffer`, bounded MPMC/SPSC queues), aligned alloc + arenas (`std::pmr`), ASCII/UTF-8 string utils, number parsing (`from_chars`), hex/base64, time (UTC timestamps, RFC 3339/1123/822 parse & format), non-crypto PRNG | — | — |
+| core | `degitx` | platform/compiler macros, assert, `Result`/`Error`, scope_exit, endian/byte I/O, fast hash (rapidhash) + crc32/crc32c (hardware-accelerated), containers (`SmallVector`, `InplaceFunction`, `FunctionRef`, `RingBuffer`, bounded MPMC/SPSC queues), aligned alloc + arenas (`std::pmr`), ASCII/UTF-8 string utils, UTF-8 ⇄ UTF-16, number parsing (`from_chars`), hex/base64, time (UTC timestamps, RFC 3339/1123/822 parse & format), non-crypto PRNG | — | — |
 | sys | `degitx::sys` | OS error capture, files (read/write, atomic replace), mapped files, dynamic libraries, env, standard paths (incl. Android/iOS sandboxes), CPU info/features, thread naming/affinity, CSPRNG, process info | core | — |
 | log | `degitx::log` | leveled, categorized logging, sinks (console, rotating file, logcat, os_log, OutputDebugString), optional async delivery | core, sys | — |
 | metrics | `degitx::metrics` | counters, gauges, histograms, registry, Prometheus text exposition | core | — |

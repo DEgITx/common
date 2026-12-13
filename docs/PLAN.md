@@ -15,7 +15,12 @@ DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `g
 `Writer`/`write`,
 `std::format` support, JSON Pointer, Merge Patch, struct binding (`DEGITX_JSON_FIELDS`,
 `DEGITX_JSON_ENUM`, `Codec<T>`, `parse<T>`, error paths, field policies), fuzz target `json`,
-benchmarks (`docs/components/json.md`). Next: stage 3 (`sys`, `log`, `metrics`).
+benchmarks (`docs/components/json.md`).
+**Stage 3 in progress** — done: `degitx::sys` part 1 (`last_os_error`, `File`, `read_file`,
+`write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `MappedFile`, `get_env`,
+`secure_random`, `process_id`, `executable_path`, thread name and id;
+`docs/components/sys.md`), UTF-8 ⇄ UTF-16 in core (`utf16.hpp`); next: `DynamicLibrary`,
+standard directories, `cpu_info`, thread affinity, then `log` and `metrics`.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -151,12 +156,12 @@ Fuzz: parse; parse→write→parse round-trip equality.
 ### Stage 3 — System, logging, metrics
 
 - `sys`: `last_os_error()` → `Error`; `read_file`, `write_file`, `write_file_atomic`
-  (temp + fsync + rename / `ReplaceFileW`); `MappedFile` (read-only, share-delete on Windows);
+  (temp + fsync + rename / `MoveFileExW`); `MappedFile` (read-only, share-delete on Windows);
   `DynamicLibrary` (load by name via the search path, no pre-checks); environment; standard
   directories (config/data/cache/temp/logs, incl. Android/iOS sandbox); `cpu_info()`
   (features, topology, caches, hybrid cores — from ii); thread name/affinity; CSPRNG
   (`BCryptGenRandom` / `getrandom` / `arc4random_buf`); process id, executable path;
-  UTF-8 ⇄ UTF-16 for Windows (errors on invalid input).
+  UTF-8 ⇄ UTF-16 for Windows (errors on invalid input; in core, `utf16.hpp`).
 - `log`: as ARCHITECTURE §6.7; rotating file sink; platform sinks.
 - `metrics`: counter/gauge/histogram (fixed buckets), registry with labels, Prometheus text,
   JSON snapshot.
@@ -389,16 +394,19 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `memory.hpp`, `arena.hpp` | `align_up`, `is_aligned`, `AlignedBuffer`, `MonotonicArena` (`std::pmr::memory_resource`, markers, ASan poisoning), `ArenaScope` | ii, dx |
 | `ascii.hpp`, `strings.hpp` | `ascii_is_*`, `ascii_to_lower/upper`, `ascii_lower/upper(_in_place)`, `iequals`, `istarts_with`, `iends_with`, `AsciiCaseInsensitiveHash/Equal`; `trim*`, `split` (lazy `SplitView`), `split_once` | new |
 | `utf8.hpp` | `utf8_is_valid`, `utf8_valid_prefix`, `utf8_decode`, `utf8_encode`, `utf8_append`, `utf8_sanitize`, `utf8_append_sanitized`, `utf8_truncate` | new |
+| `utf16.hpp` | `utf8_to_utf16`, `utf16_to_utf8` (strict), `utf16_to_utf8_lossy` | ii (strict) |
 | `parse.hpp` | `parse_int<T>`, `parse_double` (strict grammar; `strtod_l` "C" fallback on libc++) | ii |
 | `encoding.hpp` | `hex_encode`, `hex_decode(_to)`, `base64_encode/decode`, `base64url_encode/decode` | new |
 | `time.hpp` | `UtcTime`, `utc_now`, `UtcDateTime`/`to_date_time`, `make_utc_time`, `format_rfc3339`/`append_rfc3339`, `parse_rfc3339`, `format_http_date`, `parse_http_date`, `parse_rss_date` | new |
 | `random.hpp` | `Xoshiro256PlusPlus`, `SplitMix64`, `RandomGenerator64`, `uniform_below`, `uniform_int`, `uniform_double`, `bernoulli`, `shuffle`, `fill_random` | dx (PCG32), new; ADR 0003 |
 | `stopwatch.hpp` | `Stopwatch`, `BasicStopwatch<Clock>` (testable clock) | ii |
 
-**sys** (`degitx::sys`): `last_os_error`, `File`, `read_file`, `write_file`, `write_file_atomic` (new);
-`MappedFile`, `DynamicLibrary`, `CpuInfo`/`cpu_info()` (ii); `get_env`, `config_dir`, `data_dir`,
-`cache_dir`, `temp_dir`, `executable_path`, `secure_random` (new); `set_thread_name`,
-`set_thread_affinity` (ii/new); `detail::to_utf16`/`from_utf16` (ii, strict).
+**sys** (`degitx::sys`): done — `last_os_error`, `File`/`OpenMode`, `read_file`, `write_file`,
+`write_file_atomic`, `rename_file`, `remove_file` (new); `MappedFile` (ii); `get_env`,
+`executable_path`, `process_id`, `secure_random`/`secure_random_u64` (new);
+`set_current_thread_name`, `current_thread_id` (ii/new). Planned: `DynamicLibrary`,
+`CpuInfo`/`cpu_info()` (ii); `config_dir`, `data_dir`, `cache_dir`, `temp_dir` (new);
+`set_current_thread_affinity` (ii). UTF-16 conversion is `core/utf16.hpp`.
 
 **log / metrics**: `log::Logger`, `Level`, `DEGITX_LOG_CATEGORY`, `DEGITX_LOG_{TRACE,DEBUG,INFO,WARN,ERROR}`,
 `Sink`, `ConsoleSink`, `FileSink`, `LogcatSink`, `OsLogSink`, `DebugOutputSink` (dx design, new code);

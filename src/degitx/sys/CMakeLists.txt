@@ -1,0 +1,32 @@
+degitx_add_component(sys
+    SOURCES
+        environment.hpp
+        error.hpp
+        file.cpp
+        file.hpp
+        mapped_file.hpp
+        process.hpp
+        random.cpp
+        random.hpp
+        sys.hpp
+        thread.hpp
+    WINDOWS_SOURCES
+        platform/file_platform.hpp
+        platform/file_windows.cpp
+        platform/system_windows.cpp
+        platform/windows.hpp
+    POSIX_SOURCES
+        platform/file_platform.hpp
+        platform/file_posix.cpp
+        platform/posix.hpp
+        platform/system_posix.cpp
+    LINUX_SOURCES
+        platform/system_linux.cpp
+    APPLE_SOURCES
+        platform/system_apple.cpp
+    PUBLIC_DEPS
+        degitx::core
+)
+if(DEGITX_SYSTEM STREQUAL "windows")
+    target_link_libraries(degitx_sys PRIVATE bcrypt)
+endif()
