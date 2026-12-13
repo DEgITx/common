@@ -140,6 +140,9 @@ EventLoop::EventLoop(PrivateTag /*tag*/, const EventLoopOptions& options,
       events_(std::max<std::size_t>(options.max_events, 1)) {}
 
 EventLoop::~EventLoop() {
+    // Waits out a post() or stop() from another thread that is still inside the critical
+    // section (see post()).
+    const std::lock_guard lock(post_mutex_);
     DEGITX_CHECK_MSG(live_watches_ == 0 && live_timers_ == 0,
                      "EventLoop destroyed with {} watches and {} timers still alive", live_watches_,
                      live_timers_);
@@ -207,15 +210,18 @@ bool EventLoop::claim_thread() noexcept {
 }
 
 void EventLoop::stop() noexcept {
+    // Under the lock, which the destructor takes: run() may return on the flag alone and the
+    // loop be destroyed while this thread is still in wake().
+    const std::lock_guard lock(post_mutex_);
     stop_requested_.store(true, std::memory_order_release);
     poller_->wake();
 }
 
 void EventLoop::post(Task task) {
-    {
-        const std::lock_guard lock(post_mutex_);
-        posted_.push_back(std::move(task));
-    }
+    // All under the lock: the loop takes the queue under it, so the task cannot run (and, say,
+    // resume a coroutine that destroys this loop) before this thread is done with the loop.
+    const std::lock_guard lock(post_mutex_);
+    posted_.push_back(std::move(task));
     // One wake-up per batch: the loop clears the flag before it takes the queue, so a task
     // pushed after that finds the flag clear and wakes it again.
     if (!wake_pending_.exchange(true, std::memory_order_acq_rel)) {

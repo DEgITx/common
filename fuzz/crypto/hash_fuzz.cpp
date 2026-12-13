@@ -31,16 +31,29 @@ std::size_t piece_size(std::span<const std::byte> data, std::size_t index) {
     return selector < 200 ? selector : (selector - 199) * 61;
 }
 
+// Passes `message` to `update` in pieces sized by the bytes of `data` from `first_index` on.
+template <class Update>
+void feed_in_pieces(std::span<const std::byte> data, std::span<const std::byte> message,
+                    std::size_t first_index, Update update) {
+    std::size_t offset = 0;
+    for (std::size_t index = first_index; offset < message.size(); ++index) {
+        std::size_t n = std::min(piece_size(data, index), message.size() - offset);
+        if (n == 0) {
+            // An empty update must change nothing. A byte follows it, so an input of zero
+            // bytes cannot stall the loop (it once did, and the fuzzer hung).
+            update(message.subspan(offset, 0));
+            n = 1;
+        }
+        update(message.subspan(offset, n));
+        offset += n;
+    }
+}
+
 template <class Hash>
 void check_hash(std::span<const std::byte> data) {
     const auto expected = Hash::hash(data);
     Hash hash;
-    std::size_t offset = 0;
-    for (std::size_t index = 0; offset < data.size(); ++index) {
-        const std::size_t n = std::min(piece_size(data, index), data.size() - offset);
-        hash.update(data.subspan(offset, n));
-        offset += n;
-    }
+    feed_in_pieces(data, data, 0, [&](std::span<const std::byte> piece) { hash.update(piece); });
     DEGITX_CHECK(hash.finish() == expected);
     DEGITX_CHECK(hash.finish() == Hash::hash(std::span<const std::byte>{}));
 }
@@ -56,12 +69,8 @@ void check_hmac(std::span<const std::byte> data) {
 
     Hmac<Hash> mac(key);
     for (int round = 0; round < 2; ++round) {
-        std::size_t offset = 0;
-        for (std::size_t index = 0; offset < message.size(); ++index) {
-            const std::size_t n = std::min(piece_size(data, index + 1), message.size() - offset);
-            mac.update(message.subspan(offset, n));
-            offset += n;
-        }
+        feed_in_pieces(data, message, 1,
+                       [&](std::span<const std::byte> piece) { mac.update(piece); });
         DEGITX_CHECK(mac.finish() == expected);
     }
 }

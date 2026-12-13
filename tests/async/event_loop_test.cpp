@@ -129,6 +129,31 @@ TEST_P(EventLoopTest, StopEndsRun) {
     EXPECT_EQ(loop->run_once(0s), 0U);
 }
 
+TEST_P(EventLoopTest, LoopMayDieAsSoonAsAPostedTaskOrStopLetsIt) {
+    // Regression (TSan): post() set the wake flag and woke the poller after unlocking the queue,
+    // so the loop could run the task - whose effect let the owner destroy the loop - while the
+    // poster was still inside post(). The first post sets the flag, so the loop takes the queue
+    // without waiting for the second post's wake-up.
+    for (int round = 0; round < 300; ++round) {
+        auto loop = make_loop();
+        std::atomic<bool> done{false};
+        degitx::test::JoiningThread poster([&] {
+            loop->post([] {});
+            loop->post([&] { done.store(true); });
+        });
+        while (!done.load()) {
+            ASSERT_TRUE(loop->run_once(1s).has_value());
+        }
+        loop.reset();
+    }
+    for (int round = 0; round < 300; ++round) {
+        auto loop = make_loop();
+        degitx::test::JoiningThread stopper([&] { loop->stop(); });
+        ASSERT_TRUE(loop->run().has_value());
+        loop.reset();
+    }
+}
+
 TEST_P(EventLoopTest, DeferRunsBeforeTheNextWait) {
     auto loop = make_loop();
     std::vector<std::string> order;

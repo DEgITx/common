@@ -220,12 +220,14 @@ public:
     // posted tasks and deferred tasks. Returns the number of callbacks and tasks run.
     [[nodiscard]] Result<std::size_t> run_once(std::chrono::nanoseconds max_wait = kWaitForever);
 
-    // Makes run() return after the current iteration. Thread-safe.
+    // Makes run() return after the current iteration. Thread-safe; the loop may be destroyed once
+    // run() returns, even while another thread is still inside stop() (the destructor waits).
     void stop() noexcept;
 
     // Runs `task` on the loop thread at the next iteration, waking the loop if it waits. Thread-
     // safe; tasks from one thread run in the order posted. Wake-ups are coalesced: a burst of
-    // posts costs one system call.
+    // posts costs one system call. The task cannot start before post() is done with the loop,
+    // so the task may destroy it (say, by resuming a coroutine that owns it).
     void post(Task task);
 
     // Runs `task` on the loop thread after the current callback and before the next wait, without

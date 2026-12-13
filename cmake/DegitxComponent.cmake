@@ -128,9 +128,11 @@ function(degitx_add_fuzz name)
         degitx_target_options(${target} FUZZ)
         set(work "${CMAKE_CURRENT_BINARY_DIR}/corpus/${name}")
         file(MAKE_DIRECTORY "${work}")
+        # -timeout: an input that runs this long is a hang; libFuzzer reports it with the input
+        # (its default, 20 min, lets ctest kill the run first and the input is lost).
         add_test(NAME fuzz.${name}
-                 COMMAND ${target} -max_total_time=${DEGITX_FUZZ_SECONDS} -print_final_stats=1
-                         "${work}" "${corpus}"
+                 COMMAND ${target} -max_total_time=${DEGITX_FUZZ_SECONDS} -timeout=25
+                         -print_final_stats=1 "${work}" "${corpus}"
                  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
         set_tests_properties(fuzz.${name} PROPERTIES LABELS fuzz)
     elseif(DEGITX_BUILD_TESTS)
