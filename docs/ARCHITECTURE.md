@@ -381,7 +381,9 @@ using Status = Result<void>;
   the loop thread: no atomics, no allocation, no completion/cancellation races; other threads
   post the request). It propagates through scopes, `with_timeout`, `when_all`, `when_any`.
   Every wait accepts cancellation, and `with_timeout(task, d)` bounds any operation; they report
-  `Errc::cancelled` / `Errc::timed_out`.
+  `Errc::cancelled` / `Errc::timed_out`. An extra `StopToken` given to `with_timeout` /
+  `with_deadline` cuts one operation short without cancelling its task (a server's wait for the
+  next request when it stops).
 - Primitives: loop-local `async::Event`, `Semaphore`, `Mutex` (FIFO, allocation-free waits);
   bounded `Channel<T>` (cross-thread capable); `when_all`, `when_any`; `Readiness` (socket waits
   for tasks, the base of stage 5 sockets).
@@ -403,7 +405,8 @@ cancellable task operations (`read_some`, `write_all`, `accept`, ...) built on `
 close-on-exec, no `SIGPIPE`, explicit `IPV6_V6ONLY`, exclusive listeners on Windows. Names are
 resolved by the OS resolver on the `ThreadPool` (cancellation abandons the lookup); connecting
 to a name uses Happy Eyeballs (RFC 8305). Protocol layers are written against the `Stream`
-concept, which TCP and TLS share.
+concept, which TCP and TLS share; `net::AnyStream` erases it (one allocation per connection, one
+virtual call per operation) for code that keeps connections of either kind (ADR 0014).
 
 `degitx::tls` (ADR 0010, `docs/components/tls.md`; optional, OpenSSL 3 linked from vcpkg):
 `tls::Stream<Next>` runs TLS over any `Stream` through memory BIOs, so OpenSSL never touches a
@@ -418,8 +421,16 @@ one-shot, with a hard limit on decompressed output; no zlib types in its header.
 `ResponseParser` that report head, body pieces (views into the input) and completion for any
 split of the input. Framing is strict RFC 9112, so the parser cannot be made to disagree with
 another about where a message ends; the head is copied once, into the message's `Headers`.
-`Headers` and `append_head()` refuse anything that could inject a line. The client and server
-(stage 6c-2) build on them.
+`Headers` and `append_head()` refuse anything that could inject a line.
+
+`http::Server` (ADR 0014) serves any `AnyStream` (TCP, or TLS through a `StreamFactory`): one task
+per connection, requests on it in order. The handler gets an `Exchange` with the parsed head,
+reads the body as it arrives and answers with `respond`, a streamed body, or `upgrade` (101 or
+CONNECT: the handler takes the stream and the bytes after the request, the hook for `ws`). The
+server owns framing (`Content-Length`, chunked or close-delimited; HEAD, 204, 304), `Connection`
+and `Date`, answers malformed requests with the parser's status, drops small unread bodies to
+keep connections, bounds every wait (idle, head, I/O timeouts), lingers before closing, and
+drains on stop. The client (stage 6c-2b) builds on the same pieces.
 
 ### 6.7 Logging and metrics
 

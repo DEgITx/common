@@ -65,7 +65,13 @@ ignoring case, `has_token`, injection-proof `add`/`set`), `Request` / `Response`
 `append_head`, chunked writers, `reason_phrase`; incremental `RequestParser` / `ResponseParser`
 (strict RFC 9112 framing, chunked with extensions and trailers, obs-fold, HEAD/1xx/204/304,
 101 and CONNECT upgrades, keep-alive, `ParserLimits`, `finish` on close); fuzz targets
-`http_request`, `http_response`, `http_chunked`; ADR 0013. Next: 6c-2 (client and server).
+`http_request`, `http_response`, `http_chunked`; ADR 0013.
+**Stage 6c-2a code complete** (pending CI) — `http::Server` over `net::AnyStream` (new: type-erased
+`Stream`): `Exchange` with streamed request bodies, 100-continue, `respond` / streamed responses
+/ `upgrade` (101, CONNECT); server-owned framing, keep-alive, unread-body discard, idle / head /
+I/O timeouts, error statuses from `RequestParser::error_status()`, lingering close, drain on
+stop, connection limit, TLS via `StreamFactory`; `with_timeout` / `with_deadline` with an extra
+stop token; ADR 0014. Next: 6c-2b (client).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -270,7 +276,8 @@ Fuzz: address/endpoint parsing.
 
 Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress` (code complete,
 ADR 0012), **6c** = `http`, itself in two steps: **6c-1** = messages, parser and writing (code
-complete, ADR 0013), **6c-2** = client and server.
+complete, ADR 0013), **6c-2** = client and server, again in two: **6c-2a** = message I/O over a
+connection and the server (code complete, ADR 0014), **6c-2b** = the client.
 
 - `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
   percent-encoding, query parameters; IDNA deferred.
@@ -484,7 +491,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 
 **net / crypto / tls**: `net::IpAddress`, `Endpoint`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
 `UdpSocket`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
-`Stream` concept, `network_interfaces` (new; ADR 0008);
+`Stream` concept, `network_interfaces` (new; ADR 0008), `AnyStream` (new; ADR 0014);
 `crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<Hash>`, `HashFunction`, `hkdf_extract`, `hkdf_expand`, `hkdf`,
 `constant_time_equal`, `secure_zero` (new, from FIPS 180-4 / RFC 2104 / RFC 5869; ADR 0009);
 `tls::Context`, `ClientOptions`, `ServerOptions`, `Version`, `tls::Stream<Next>`, `TrustStore` (new, OpenSSL;
@@ -492,8 +499,8 @@ ADR 0010).
 
 **protocols and formats** (all new): `url::Url` (`parse`, `parse_reference`, `resolve`, `normalized`), `percent_encode/decode`, `form_decode`, `sanitize`, `QueryParams`, `append_query_param` (done);
 `compress::compress`, `decompress`, `Inflater`, `Deflater`, `Format` (done); `http::Request`, `Response`, `Headers`,
-`Version`, `reason_phrase`, `append_head`, `append_chunk`, `RequestParser`, `ResponseParser`, `ParserLimits` (done),
-`Client`, `Server`; `ws::Connection`,
+`Version`, `reason_phrase`, `append_head`, `append_chunk`, `RequestParser`, `ResponseParser`, `ParserLimits`,
+`Server`, `ServerOptions`, `Exchange`, `Upgraded` (done), `Client`; `ws::Connection`,
 `connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
 `MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;

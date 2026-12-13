@@ -36,3 +36,4 @@ What becomes easier or harder; follow-up work.
 | [0011](0011-urls.md) | URLs: strict RFC 3986, an explicit repair step, one owned string with offsets | Accepted |
 | [0012](0012-compression.md) | Compression: zlib behind a small streaming API with a hard output limit | Accepted |
 | [0013](0013-http-messages.md) | HTTP/1.1 messages: one strict incremental parser, the head copied once | Accepted |
+| [0014](0014-http-server.md) | HTTP/1.1 server: one task per connection, streamed exchanges, the server owns framing | Accepted |

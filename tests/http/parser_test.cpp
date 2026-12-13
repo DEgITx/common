@@ -323,6 +323,57 @@ TEST(RequestParserTest, ErrorsStickUntilReset) {
     EXPECT_EQ(good->status, ParseStatus::head);
 }
 
+// The status a server answers a failed request with: parses `input` (in one piece) until an
+// error, then returns parser.error_status().
+int error_status(std::string_view input, const ParserLimits& limits = {}) {
+    RequestParser parser(limits);
+    while (true) {
+        const Result<ParseResult> step = parser.parse(input);
+        if (!step) {
+            return parser.error_status();
+        }
+        if (step->status == ParseStatus::need_more) {
+            return 0;
+        }
+        input.remove_prefix(step->consumed);
+    }
+}
+
+TEST(RequestParserTest, ErrorStatusForServers) {
+    EXPECT_EQ(error_status("GET / HTTP/1.1\r\nHost: a\r\n\r\n"), 0);
+    EXPECT_EQ(error_status("GET / HTTP/1.1\nHost: a\r\n\r\n"), 400);
+    EXPECT_EQ(error_status("GET / HTTP/1.1\r\n\r\n"), 400); // no Host
+    EXPECT_EQ(error_status("GET / HTTP/2.0\r\nHost: a\r\n\r\n"), 505);
+    EXPECT_EQ(error_status("GET / HTTP/x.1\r\nHost: a\r\n\r\n"), 400);
+    EXPECT_EQ(
+        error_status("POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n"),
+        501);
+
+    const ParserLimits small{
+        .max_head_size = 64, .max_header_count = 2, .max_body_size = 8, .max_trailer_size = 16};
+    EXPECT_EQ(error_status("GET /" + std::string(80, 'a') + " HTTP/1.1\r\n", small), 414);
+    EXPECT_EQ(error_status("GET / HTTP/1.1\r\nHost: a\r\nX: " + std::string(60, 'b'), small), 431);
+    EXPECT_EQ(error_status("GET / HTTP/1.1\r\nHost: a\r\nA: 1\r\nB: 2\r\n\r\n", small), 431);
+    EXPECT_EQ(error_status("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 9\r\n\r\n", small), 413);
+    EXPECT_EQ(error_status("POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n"
+                           "9\r\n123456789\r\n",
+                           small),
+              413);
+    EXPECT_EQ(error_status("POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n"
+                           "0\r\nX: " +
+                               std::string(40, 'c') + "\r\n\r\n",
+                           small),
+              431);
+
+    // Sticky until reset().
+    RequestParser parser;
+    ASSERT_FALSE(parser.parse("GET / HTTP/3.0\r\nHost: a\r\n\r\n").has_value());
+    EXPECT_FALSE(parser.parse("x").has_value());
+    EXPECT_EQ(parser.error_status(), 505);
+    parser.reset();
+    EXPECT_EQ(parser.error_status(), 0);
+}
+
 TEST(RequestParserTest, Finish) {
     {
         RequestParser parser;

@@ -158,9 +158,32 @@ Result<ParseResult> ParserCore::parse(std::string_view input) {
     }
     Result<ParseResult> result = step(input);
     if (!result) {
+        error_status_ = status_for(result.error().code());
         state_ = State::failed;
     }
     return result;
+}
+
+int ParserCore::status_for(Errc code) const noexcept {
+    if (status_hint_ != 0) {
+        return status_hint_;
+    }
+    switch (code) {
+    case Errc::limit_exceeded:
+        switch (state_) {
+        case State::head:
+            // Before the end of the first line, the request line itself is too long.
+            return line_count_ == 0 ? 414 : 431;
+        case State::trailers:
+            return 431;
+        default:
+            return 413;
+        }
+    case Errc::unsupported:
+        return 501;
+    default:
+        return 400;
+    }
 }
 
 Result<ParseResult> ParserCore::step(std::string_view input) {
@@ -300,7 +323,14 @@ Status ParserCore::parse_request_line(std::string_view line) {
     if (!is_token(method)) {
         return parse_error("http: invalid method");
     }
-    DEGITX_TRY_ASSIGN(const Version version, parse_version(rest.substr(target_end + 1)));
+    const Result<Version> parsed_version = parse_version(rest.substr(target_end + 1));
+    if (!parsed_version) {
+        if (parsed_version.error().code() == Errc::unsupported) {
+            status_hint_ = 505;
+        }
+        return parsed_version.error();
+    }
+    const Version version = *parsed_version;
     if (target.empty() || !is_target_text(target)) {
         return parse_error("http: invalid request target");
     }
@@ -471,6 +501,7 @@ Status ParserCore::read_content_length(const Headers& headers) {
     }
     length_ = length.value_or(0);
     if (length_ > limits_.max_body_size) {
+        status_hint_ = 413;
         return Error{Errc::limit_exceeded, "http: body too large"};
     }
     framing_ = length_ > 0 ? Framing::length : Framing::none;
@@ -693,6 +724,8 @@ Result<bool> ParserCore::finish() {
 
 void ParserCore::reset() noexcept {
     start_message();
+    error_status_ = 0;
+    status_hint_ = 0;
     framing_ = Framing::none;
     keep_alive_ = false;
     head_request_ = false;

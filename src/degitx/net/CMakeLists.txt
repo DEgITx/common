@@ -1,5 +1,6 @@
 degitx_add_component(net
     SOURCES
+        any_stream.hpp
         connect.cpp
         connect.hpp
         detail/owned_socket.hpp

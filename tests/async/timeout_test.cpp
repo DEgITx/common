@@ -227,5 +227,50 @@ TEST(TimeoutTest, NestedTimeouts) {
     EXPECT_EQ(*result, Errc::timed_out);
 }
 
+TEST(TimeoutTest, ExtraTokenCancelsOnlyThatOperation) {
+    ManualLoop manual;
+    StopSource also;
+    std::optional<Result<int>> cut;
+    std::optional<Result<int>> other;
+    TaskScope scope(manual.loop());
+    scope.spawn(store(with_timeout(slow_value(10s, 7), 5s, also.token()), &cut));
+    scope.spawn(store(with_timeout(slow_value(1s, 8), 5s), &other));
+    manual.pump();
+    also.request_stop();
+    manual.pump();
+    ASSERT_TRUE(cut.has_value());
+    EXPECT_EQ(*cut, Errc::cancelled);
+    EXPECT_FALSE(other.has_value());
+    EXPECT_FALSE(scope.stop_requested());
+    manual.advance(1s);
+    ASSERT_TRUE(other.has_value());
+    EXPECT_EQ(*other, 8);
+}
+
+TEST(TimeoutTest, ExtraTokenAlreadyStopped) {
+    ManualLoop manual;
+    StopSource also;
+    also.request_stop();
+    std::optional<Result<int>> result;
+    TaskScope scope(manual.loop());
+    scope.spawn(store(
+        with_deadline(slow_value(1s, 7), manual.loop().clock().now() + 5s, also.token()), &result));
+    manual.pump();
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(*result, Errc::cancelled);
+}
+
+TEST(TimeoutTest, ExtraTokenStillTimesOut) {
+    ManualLoop manual;
+    StopSource also;
+    std::optional<Result<int>> result;
+    TaskScope scope(manual.loop());
+    scope.spawn(store(with_timeout(slow_value(10s, 7), 2s, also.token()), &result));
+    manual.pump();
+    manual.advance(2s);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(*result, Errc::timed_out);
+}
+
 } // namespace
 } // namespace degitx::async::test

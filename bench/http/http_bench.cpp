@@ -7,18 +7,30 @@
 //   parse_response_chunked the same body in 4 KiB chunks
 //   write_request_head    append_head() of that request into a reused string
 //   headers_get           looking up a field that is the last of thirteen, ignoring case
+//   server_request        Server over loopback TCP, client and server on one loop: that request,
+//                         answered with a 5-byte body, one at a time on a kept-alive connection
+//                         (compare net's tcp_ping: the same round trip without HTTP)
+//   server_pipelined      the same, 16 requests sent at once
 
+#include <degitx/async/event_loop.hpp>
+#include <degitx/async/task.hpp>
+#include <degitx/async/task_scope.hpp>
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
 #include <degitx/http/parser.hpp>
+#include <degitx/http/server.hpp>
+#include <degitx/net/receive_buffer.hpp>
+#include <degitx/net/tcp.hpp>
 
 #include <benchmark/benchmark.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace degitx::http {
 namespace {
@@ -62,7 +74,7 @@ void BM_parse_request(benchmark::State& state) {
         const Request* request = &parser.request();
         benchmark::DoNotOptimize(request);
     }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * kRequest.size()));
+    state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(kRequest.size()));
     state.SetItemsProcessed(state.iterations());
 }
 BENCHMARK(BM_parse_request);
@@ -76,7 +88,7 @@ void BM_parse_request_split(benchmark::State& state) {
         const Request* request = &parser.request();
         benchmark::DoNotOptimize(request);
     }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * kRequest.size()));
+    state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(kRequest.size()));
     state.SetItemsProcessed(state.iterations());
 }
 BENCHMARK(BM_parse_request_split);
@@ -114,7 +126,7 @@ void parse_response(benchmark::State& state, const std::string& wire) {
         }
         benchmark::DoNotOptimize(body);
     }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * wire.size()));
+    state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(wire.size()));
 }
 
 void BM_parse_response_length(benchmark::State& state) {
@@ -138,7 +150,7 @@ void BM_write_request_head(benchmark::State& state) {
         benchmark::DoNotOptimize(status);
         benchmark::DoNotOptimize(out.data());
     }
-    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * out.size()));
+    state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(out.size()));
 }
 BENCHMARK(BM_write_request_head);
 
@@ -152,6 +164,81 @@ void BM_headers_get(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_headers_get);
+
+async::Task<Status> hello(Exchange& exchange) {
+    Response response;
+    DEGITX_CO_TRY(response.headers.add("Content-Type", "text/plain"));
+    co_return co_await exchange.respond(std::move(response), "hello");
+}
+
+async::Task<void> serve(Server* server, net::TcpListener* listener) {
+    [[maybe_unused]] const Status served = co_await server->run(*listener);
+}
+
+async::Task<void> join(async::TaskScope* scope) {
+    co_await scope->join();
+}
+
+// Sends `batch` requests at once and reads their responses, `rounds` times.
+async::Task<Status> request_rounds(net::TcpSocket* socket, std::int64_t rounds, int batch) {
+    std::string requests;
+    for (int i = 0; i < batch; ++i) {
+        requests.append(kRequest);
+    }
+    ResponseParser parser;
+    net::ReceiveBuffer in;
+    for (std::int64_t round = 0; round < rounds; ++round) {
+        DEGITX_CO_TRY(co_await socket->write_all(requests));
+        int complete = 0;
+        while (complete < batch) {
+            DEGITX_CO_TRY_ASSIGN(const ParseResult step, parser.parse(in.text()));
+            in.consume(step.consumed);
+            if (step.status == ParseStatus::complete) {
+                ++complete;
+            } else if (step.status == ParseStatus::need_more) {
+                DEGITX_CO_TRY_ASSIGN(const std::size_t n, co_await socket->read_some(in));
+                if (n == 0) {
+                    co_return Error{Errc::closed};
+                }
+            }
+        }
+    }
+    co_return Status{};
+}
+
+void server_requests(benchmark::State& state, int batch) {
+    const auto loop = async::EventLoop::create().value();
+    net::TcpListener listener =
+        net::TcpListener::listen(*loop, {net::IpAddress::loopback(net::IpFamily::v4), 0}).value();
+    const net::Endpoint target = listener.local_endpoint().value();
+    Server server([](Exchange& exchange) { return hello(exchange); });
+    async::TaskScope scope(*loop);
+    scope.spawn(serve(&server, &listener));
+    net::TcpSocket client = async::sync_wait(*loop, net::TcpSocket::connect(target)).value();
+    static_cast<void>(client.set_no_delay(true));
+
+    constexpr std::int64_t kRounds = 100;
+    for (auto _ : state) {
+        if (!async::sync_wait(*loop, request_rounds(&client, kRounds, batch))) {
+            state.SkipWithError("request failed");
+            break;
+        }
+    }
+    state.SetItemsProcessed(state.iterations() * kRounds * batch);
+    client.close();
+    scope.request_stop();
+    async::sync_wait(*loop, join(&scope));
+}
+
+void BM_server_request(benchmark::State& state) {
+    server_requests(state, 1);
+}
+BENCHMARK(BM_server_request)->UseRealTime();
+
+void BM_server_pipelined(benchmark::State& state) {
+    server_requests(state, 16);
+}
+BENCHMARK(BM_server_pipelined)->UseRealTime();
 
 } // namespace
 } // namespace degitx::http

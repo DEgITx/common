@@ -7,6 +7,10 @@ degitx_add_component(http
         message.hpp
         parser.cpp
         parser.hpp
+        server.cpp
+        server.hpp
     PUBLIC_DEPS
         degitx::core
+        degitx::async
+        degitx::net
 )

@@ -3,6 +3,7 @@
 // degitx::net: IP addresses and endpoints, TCP and UDP sockets on the event loop, name
 // resolution, Happy Eyeballs connect, I/O buffers. See docs/components/net.md.
 
+#include <degitx/net/any_stream.hpp>
 #include <degitx/net/connect.hpp>
 #include <degitx/net/endpoint.hpp>
 #include <degitx/net/interfaces.hpp>

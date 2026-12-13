@@ -1,5 +1,6 @@
 degitx_add_test(net
     SOURCES
+        any_stream_test.cpp
         buffer_test.cpp
         connect_test.cpp
         endpoint_test.cpp

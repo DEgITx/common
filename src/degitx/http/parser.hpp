@@ -99,6 +99,7 @@ public:
     [[nodiscard]] bool upgraded() const noexcept { return state_ == State::upgraded; }
     [[nodiscard]] std::optional<std::uint64_t> content_length() const noexcept;
     [[nodiscard]] bool chunked() const noexcept { return framing_ == Framing::chunked; }
+    [[nodiscard]] int error_status() const noexcept { return error_status_; }
 
     Request request;
     Response response;
@@ -126,6 +127,7 @@ private:
     };
 
     [[nodiscard]] Result<ParseResult> step(std::string_view input);
+    [[nodiscard]] int status_for(Errc code) const noexcept;
     [[nodiscard]] Result<ParseResult> read_head(std::string_view input);
     [[nodiscard]] Result<ParseResult> read_chunked(std::string_view input);
     [[nodiscard]] Status parse_head();
@@ -163,6 +165,8 @@ private:
     std::uint64_t remaining_ = 0; // of a Content-Length body or of the current chunk
     std::uint64_t body_size_ = 0;
     std::uint8_t crlf_seen_ = 0; // after chunk data
+    int status_hint_ = 0;        // the status for the error being returned, if not by its code
+    int error_status_ = 0;
 };
 
 } // namespace detail
@@ -198,6 +202,12 @@ public:
     [[nodiscard]] bool chunked() const noexcept { return core_.chunked(); }
     // No byte of a next request has arrived (between requests, or none yet).
     [[nodiscard]] bool idle() const noexcept { return core_.idle(); }
+
+    // After parse() failed: the status a server answers with before closing the connection —
+    // 400 (malformed), 413 (body or chunk line too large), 414 (request line too long), 431
+    // (head or trailers too large, too many fields), 501 (transfer coding), 505 (version).
+    // 0 if parse() has not failed since the last reset().
+    [[nodiscard]] int error_status() const noexcept { return core_.error_status(); }
 
 private:
     detail::ParserCore core_;
