@@ -44,6 +44,18 @@
 #define DEGITX_ASAN_ENABLED 0
 #endif
 
+// DEGITX_TSAN_ENABLED: 1 when compiled with ThreadSanitizer (GCC, Clang).
+#if defined(__SANITIZE_THREAD__)
+#define DEGITX_TSAN_ENABLED 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define DEGITX_TSAN_ENABLED 1
+#endif
+#endif
+#ifndef DEGITX_TSAN_ENABLED
+#define DEGITX_TSAN_ENABLED 0
+#endif
+
 // DEGITX_LIFETIMEBOUND on a parameter: the returned object (or the constructed object, for a
 // constructor) refers to that argument. Clang then diagnoses binding it to a temporary that dies
 // first, e.g. `FunctionRef<void()> f = [] {};`. Other compilers ignore the annotation.

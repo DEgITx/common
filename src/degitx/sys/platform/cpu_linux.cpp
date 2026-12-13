@@ -166,8 +166,11 @@ void detail::detect_cpu_topology(CpuInfo& info) {
     cpu_set_t allowed;
     CPU_ZERO(&allowed);
     if (::sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
-        std::erase_if(online,
-                      [&](int cpu) { return cpu >= CPU_SETSIZE || !CPU_ISSET(cpu, &allowed); });
+        std::erase_if(online, [&](int cpu) {
+            // glibc's CPU_* macros take a size_t.
+            return cpu < 0 || cpu >= CPU_SETSIZE ||
+                   !CPU_ISSET(static_cast<std::size_t>(cpu), &allowed);
+        });
     }
     if (online.empty()) {
         return; // no sysfs (a restricted sandbox): cpu_info() falls back
@@ -249,7 +252,7 @@ Status set_current_thread_affinity(std::span<const int> cpus) {
             return Error{Errc::invalid_argument,
                          std::format("thread affinity: CPU {} is out of range", cpu)};
         }
-        CPU_SET(cpu, &set);
+        CPU_SET(static_cast<std::size_t>(cpu), &set);
     }
     if (::sched_setaffinity(0, sizeof(set), &set) != 0) { // 0: the calling thread
         return last_os_error().with_context("sched_setaffinity");

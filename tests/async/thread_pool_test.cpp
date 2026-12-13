@@ -1,6 +1,7 @@
 #include <degitx/async/thread_pool.hpp>
 
 #include <gtest/gtest.h>
+#include <support/joining_thread.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -94,7 +95,7 @@ TEST(ThreadPoolTest, ConcurrentParallelForCallsAreSerialized) {
     auto pool = make_pool(3);
     std::atomic<std::int64_t> total{0};
     {
-        std::vector<std::jthread> callers;
+        std::vector<test::JoiningThread> callers;
         for (int c = 0; c < 4; ++c) {
             callers.emplace_back([&] {
                 for (int round = 0; round < 50; ++round) {
@@ -130,7 +131,7 @@ TEST(ThreadPoolTest, SubmitFromManyThreadsAndFromTasks) {
     auto pool = make_pool(4);
     std::atomic<int> runs{0};
     {
-        std::vector<std::jthread> submitters;
+        std::vector<test::JoiningThread> submitters;
         for (int t = 0; t < 4; ++t) {
             submitters.emplace_back([&] {
                 for (int i = 0; i < 500; ++i) {
@@ -168,10 +169,10 @@ TEST(ThreadPoolTest, DestructorRunsQueuedTasks) {
 
 TEST(ThreadPoolTest, ParallelForWhileWorkersAreBusy) {
     // A long task occupies one worker; a parallel loop still completes with the others and
-    // the caller.
-    auto pool = make_pool(2);
+    // the caller. The flags outlive the pool: the long task may read them until it is joined.
     std::atomic<bool> release{false};
     std::atomic<bool> started{false};
+    auto pool = make_pool(2);
     pool->submit([&] {
         started = true;
         while (!release.load()) {

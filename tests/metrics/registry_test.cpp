@@ -1,6 +1,7 @@
 #include <degitx/metrics/registry.hpp>
 
 #include <gtest/gtest.h>
+#include <support/joining_thread.hpp>
 
 #include <algorithm>
 #include <array>
@@ -164,7 +165,7 @@ TEST(RegistryTest, ConcurrentRegistrationAndLookup) {
     Registry registry;
     std::vector<Counter*> seen(kThreads);
     {
-        std::vector<std::jthread> threads;
+        std::vector<test::JoiningThread> threads;
         for (int t = 0; t < kThreads; ++t) {
             threads.emplace_back([&, t] {
                 for (int i = 0; i < kRounds; ++i) {

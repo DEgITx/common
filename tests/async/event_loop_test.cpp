@@ -3,6 +3,7 @@
 #include <degitx/async/event_loop.hpp>
 
 #include <gtest/gtest.h>
+#include <support/joining_thread.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -55,13 +56,14 @@ TEST_P(EventLoopTest, IdleRunOnceWaitsForItsTimeout) {
     ASSERT_EQ(loop->run_once(0s), 0U);
     const auto start = std::chrono::steady_clock::now();
     ASSERT_EQ(loop->run_once(30ms), 0U);
-    EXPECT_GE(std::chrono::steady_clock::now() - start, 25ms); // Windows ticks may end a bit early
+    // Not earlier, also on Windows, whose waits may end up to a timer tick before their timeout.
+    EXPECT_GE(std::chrono::steady_clock::now() - start, 30ms);
 }
 
 TEST_P(EventLoopTest, PostFromAnotherThreadWakesTheLoop) {
     auto loop = make_loop();
     bool ran = false;
-    std::jthread poster([&] {
+    degitx::test::JoiningThread poster([&] {
         std::this_thread::sleep_for(20ms);
         loop->post([&] { ran = true; });
     });
@@ -81,7 +83,7 @@ TEST_P(EventLoopTest, PostsKeepPerThreadOrder) {
     std::vector<std::vector<int>> seen(kThreads);
     std::atomic<int> finished{0};
     {
-        std::vector<std::jthread> threads;
+        std::vector<degitx::test::JoiningThread> threads;
         for (int t = 0; t < kThreads; ++t) {
             threads.emplace_back([&, t] {
                 for (int i = 0; i < kPerThread; ++i) {
@@ -105,7 +107,7 @@ TEST_P(EventLoopTest, PostsKeepPerThreadOrder) {
 TEST_P(EventLoopTest, StopEndsRun) {
     auto loop = make_loop();
     // From another thread.
-    std::jthread stopper([&] {
+    degitx::test::JoiningThread stopper([&] {
         std::this_thread::sleep_for(20ms);
         loop->stop();
     });
@@ -151,7 +153,7 @@ TEST_P(EventLoopTest, InLoopThread) {
     std::atomic<bool> other{true};
     loop->post([&] {
         inside = loop->in_loop_thread();
-        std::jthread([&] { other = loop->in_loop_thread(); }).join();
+        degitx::test::JoiningThread([&] { other = loop->in_loop_thread(); }).join();
         loop->stop();
     });
     ASSERT_TRUE(loop->run().has_value());
@@ -288,8 +290,8 @@ TEST_P(EventLoopTest, RealTimerSleepsUntilItsDeadline) {
         ++iterations;
     }
     EXPECT_GE(std::chrono::steady_clock::now() - start, 30ms);
-    // Waits round up, so the loop does not spin through the last partial millisecond; a
-    // coarse OS timer may still end a wait early once.
+    // Waits round up and the Windows poller waits out a wait that ends early, so the loop does
+    // not spin through the last partial millisecond or tick.
     EXPECT_LE(iterations, 3);
 }
 

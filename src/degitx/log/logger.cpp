@@ -236,7 +236,16 @@ public:
         }
         std::unique_lock lock(delivery_, std::defer_lock);
         if (deadline) {
-            if (!lock.try_lock_until(*deadline)) {
+#if defined(__GLIBCXX__) && DEGITX_TSAN_ENABLED
+            // libstdc++ 14 under TSan declares timed_mutex::_M_clocklock on a different
+            // condition than the steady-clock try_lock_until that calls it, which then fails to
+            // compile. Wait on the system clock there; a clock jump only moves this deadline.
+            const auto until =
+                std::chrono::system_clock::now() + (*deadline - std::chrono::steady_clock::now());
+#else
+            const auto until = *deadline;
+#endif
+            if (!lock.try_lock_until(until)) {
                 return false;
             }
         } else {

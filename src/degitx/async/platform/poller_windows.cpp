@@ -367,6 +367,13 @@ public:
             }
             collect_garbage();
 
+            // Windows ends a wait on a timer tick, up to a tick (15.6 ms by default) before its
+            // timeout: wait out the rest, or run_once() would return before a timer is due.
+            if (count == 0 && !woken && dequeued == 0 && wait_ms != 0 && wait_ms != INFINITE &&
+                std::chrono::steady_clock::now() - start < timeout) {
+                continue;
+            }
+
             // A request cancelled to widen its interest has just been issued again, and its
             // answer (often immediate) is what the loop waits for: look again, a few times
             // within what is left of the timeout.

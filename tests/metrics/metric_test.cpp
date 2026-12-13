@@ -1,6 +1,7 @@
 #include <degitx/metrics/metric.hpp>
 
 #include <gtest/gtest.h>
+#include <support/joining_thread.hpp>
 
 #include <algorithm>
 #include <array>
@@ -158,7 +159,7 @@ TEST(MetricConcurrencyTest, UpdatesFromManyThreadsAreNotLost) {
     Gauge gauge;
     Histogram histogram(kBounds);
     {
-        std::vector<std::jthread> threads;
+        std::vector<test::JoiningThread> threads;
         for (int t = 0; t < kThreads; ++t) {
             threads.emplace_back([&, t] {
                 for (int i = 0; i < kPerThread; ++i) {
