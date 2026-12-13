@@ -59,7 +59,13 @@ target `url`; ADR 0011.
 **Stage 6b code complete** (pending CI) — `degitx::compress` (zlib, on in our presets and CI):
 raw / zlib / gzip and format detection, streaming `Inflater` / `Deflater` (sync flush, window
 bits), one-shot `compress` / `decompress`, hard output limit, concatenated gzip members; fuzz
-target `inflate`; ADR 0012. Next: 6c (`http`).
+target `inflate`; ADR 0012.
+**Stage 6c-1 code complete** (pending CI) — `degitx::http` messages: `Headers` (ordered, names
+ignoring case, `has_token`, injection-proof `add`/`set`), `Request` / `Response`,
+`append_head`, chunked writers, `reason_phrase`; incremental `RequestParser` / `ResponseParser`
+(strict RFC 9112 framing, chunked with extensions and trailers, obs-fold, HEAD/1xx/204/304,
+101 and CONNECT upgrades, keep-alive, `ParserLimits`, `finish` on close); fuzz targets
+`http_request`, `http_response`, `http_chunked`; ADR 0013. Next: 6c-2 (client and server).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -263,7 +269,8 @@ Fuzz: address/endpoint parsing.
 ### Stage 6 — URL, compression, HTTP
 
 Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress` (code complete,
-ADR 0012), **6c** = `http`.
+ADR 0012), **6c** = `http`, itself in two steps: **6c-1** = messages, parser and writing (code
+complete, ADR 0013), **6c-2** = client and server.
 
 - `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
   percent-encoding, query parameters; IDNA deferred.
@@ -485,7 +492,8 @@ ADR 0010).
 
 **protocols and formats** (all new): `url::Url` (`parse`, `parse_reference`, `resolve`, `normalized`), `percent_encode/decode`, `form_decode`, `sanitize`, `QueryParams`, `append_query_param` (done);
 `compress::compress`, `decompress`, `Inflater`, `Deflater`, `Format` (done); `http::Request`, `Response`, `Headers`,
-`Method`, `StatusCode`, `RequestParser`, `ResponseParser`, `Client`, `Server`; `ws::Connection`,
+`Version`, `reason_phrase`, `append_head`, `append_chunk`, `RequestParser`, `ResponseParser`, `ParserLimits` (done),
+`Client`, `Server`; `ws::Connection`,
 `connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
 `MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;

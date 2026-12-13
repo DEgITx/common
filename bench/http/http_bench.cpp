@@ -1,0 +1,157 @@
+// degitx::http costs.
+//
+//   parse_request         a 13-field browser request, head only (bytes/s and requests/s);
+//                         includes copying the head into the Request
+//   parse_request_split   the same request arriving in 64-byte pieces
+//   parse_response_length a response with a 64 KiB Content-Length body (the body is not copied)
+//   parse_response_chunked the same body in 4 KiB chunks
+//   write_request_head    append_head() of that request into a reused string
+//   headers_get           looking up a field that is the last of thirteen, ignoring case
+
+#include <degitx/http/headers.hpp>
+#include <degitx/http/message.hpp>
+#include <degitx/http/parser.hpp>
+
+#include <benchmark/benchmark.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace degitx::http {
+namespace {
+
+constexpr std::string_view kRequest =
+    "GET /news/2026/12/13/some-article-with-a-long-slug.html?utm_source=rss&utm_medium=feed "
+    "HTTP/1.1\r\n"
+    "Host: www.example.com\r\n"
+    "Connection: keep-alive\r\n"
+    "sec-ch-ua: \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"\r\n"
+    "sec-ch-ua-mobile: ?0\r\n"
+    "sec-ch-ua-platform: \"Windows\"\r\n"
+    "Upgrade-Insecure-Requests: 1\r\n"
+    "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like "
+    "Gecko) Chrome/131.0.0.0 Safari/537.36\r\n"
+    "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,"
+    "*/*;q=0.8\r\n"
+    "Sec-Fetch-Site: none\r\n"
+    "Sec-Fetch-Mode: navigate\r\n"
+    "Accept-Encoding: gzip, deflate, br, zstd\r\n"
+    "Accept-Language: en-US,en;q=0.9,ru;q=0.8\r\n"
+    "Cookie: session=0123456789abcdef0123456789abcdef; theme=dark\r\n"
+    "\r\n";
+
+void parse_all(RequestParser& parser, std::string_view input) {
+    for (;;) {
+        Result<ParseResult> step = parser.parse(input);
+        if (!step || step->status == ParseStatus::need_more) {
+            benchmark::DoNotOptimize(step);
+            return;
+        }
+        input.remove_prefix(step->consumed);
+        benchmark::DoNotOptimize(step);
+    }
+}
+
+void BM_parse_request(benchmark::State& state) {
+    RequestParser parser;
+    for (auto _ : state) {
+        parse_all(parser, kRequest);
+        const Request* request = &parser.request();
+        benchmark::DoNotOptimize(request);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * kRequest.size()));
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_parse_request);
+
+void BM_parse_request_split(benchmark::State& state) {
+    RequestParser parser;
+    for (auto _ : state) {
+        for (std::size_t offset = 0; offset < kRequest.size(); offset += 64) {
+            parse_all(parser, kRequest.substr(offset, 64));
+        }
+        const Request* request = &parser.request();
+        benchmark::DoNotOptimize(request);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * kRequest.size()));
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_parse_request_split);
+
+std::string response_with_length() {
+    std::string wire = "HTTP/1.1 200 OK\r\nContent-Type: application/rss+xml\r\n"
+                       "Content-Length: 65536\r\nCache-Control: max-age=60\r\n\r\n";
+    wire.append(65536, 'x');
+    return wire;
+}
+
+std::string response_chunked() {
+    std::string wire = "HTTP/1.1 200 OK\r\nContent-Type: application/rss+xml\r\n"
+                       "Transfer-Encoding: chunked\r\nCache-Control: max-age=60\r\n\r\n";
+    const std::string chunk(4096, 'x');
+    for (int i = 0; i < 16; ++i) {
+        append_chunk(chunk, wire);
+    }
+    append_last_chunk({}, wire);
+    return wire;
+}
+
+void parse_response(benchmark::State& state, const std::string& wire) {
+    ResponseParser parser;
+    for (auto _ : state) {
+        std::string_view input = wire;
+        std::size_t body = 0;
+        for (;;) {
+            Result<ParseResult> step = parser.parse(input);
+            if (!step || step->status == ParseStatus::complete) {
+                break;
+            }
+            input.remove_prefix(step->consumed);
+            body += step->body.size();
+        }
+        benchmark::DoNotOptimize(body);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * wire.size()));
+}
+
+void BM_parse_response_length(benchmark::State& state) {
+    parse_response(state, response_with_length());
+}
+BENCHMARK(BM_parse_response_length);
+
+void BM_parse_response_chunked(benchmark::State& state) {
+    parse_response(state, response_chunked());
+}
+BENCHMARK(BM_parse_response_chunked);
+
+void BM_write_request_head(benchmark::State& state) {
+    RequestParser parser;
+    parse_all(parser, kRequest);
+    const Request request = parser.request();
+    std::string out;
+    for (auto _ : state) {
+        out.clear();
+        Status status = append_head(request, out);
+        benchmark::DoNotOptimize(status);
+        benchmark::DoNotOptimize(out.data());
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations() * out.size()));
+}
+BENCHMARK(BM_write_request_head);
+
+void BM_headers_get(benchmark::State& state) {
+    RequestParser parser;
+    parse_all(parser, kRequest);
+    const Headers& headers = parser.request().headers;
+    for (auto _ : state) {
+        std::optional<std::string_view> value = headers.get("cookie");
+        benchmark::DoNotOptimize(value);
+    }
+}
+BENCHMARK(BM_headers_get);
+
+} // namespace
+} // namespace degitx::http

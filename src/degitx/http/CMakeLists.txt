@@ -1,0 +1,12 @@
+degitx_add_component(http
+    SOURCES
+        detail/syntax.hpp
+        headers.cpp
+        headers.hpp
+        message.cpp
+        message.hpp
+        parser.cpp
+        parser.hpp
+    PUBLIC_DEPS
+        degitx::core
+)

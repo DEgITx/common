@@ -414,6 +414,13 @@ DNS name with SNI or by IP address without it.
 `degitx::compress` (ADR 0012; optional, zlib): raw, zlib and gzip deflate, streaming and
 one-shot, with a hard limit on decompressed output; no zlib types in its header.
 
+`degitx::http` (ADR 0013): HTTP/1.1 messages and incremental `RequestParser` /
+`ResponseParser` that report head, body pieces (views into the input) and completion for any
+split of the input. Framing is strict RFC 9112, so the parser cannot be made to disagree with
+another about where a message ends; the head is copied once, into the message's `Headers`.
+`Headers` and `append_head()` refuse anything that could inject a line. The client and server
+(stage 6c-2) build on them.
+
 ### 6.7 Logging and metrics
 
 - `DEGITX_LOG_INFO(category, "fmt {}", args...)`: compile-time minimum level, per-category

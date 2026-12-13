@@ -1,6 +1,7 @@
 add_subdirectory(compress)
 add_subdirectory(core)
 add_subdirectory(crypto)
+add_subdirectory(http)
 add_subdirectory(json)
 add_subdirectory(log)
 add_subdirectory(metrics)
