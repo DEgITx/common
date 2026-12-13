@@ -190,15 +190,24 @@ Result<IpAddress> IpAddress::parse(std::string_view text) {
 }
 
 void IpAddress::append_to(std::string& out) const {
+    // The text is at most 50 characters (eight full groups and a 10-digit scope id), so the
+    // bounds check in put() never fails; without it GCC -O3 reports a false
+    // -Wstringop-overflow, as to_chars may return the end as far as GCC knows.
     std::array<char, 64> buffer{};
     char* p = buffer.data();
+    char* const limit = buffer.data() + buffer.size();
+    const auto put = [&](char c) {
+        if (p != limit) {
+            *p++ = c;
+        }
+    };
     const auto put_decimal = [&](unsigned value) {
-        p = std::to_chars(p, buffer.data() + buffer.size(), value).ptr;
+        p = std::to_chars(p, limit, value).ptr;
     };
     if (is_v4()) {
         for (std::size_t i = 0; i < 4; ++i) {
             if (i != 0) {
-                *p++ = '.';
+                put('.');
             }
             put_decimal(bytes_[i]);
         }
@@ -233,28 +242,28 @@ void IpAddress::append_to(std::string& out) const {
     const std::size_t hex_groups = mapped ? 6 : 8;
     for (std::size_t i = 0; i < hex_groups;) {
         if (i == best_start) {
-            *p++ = ':';
-            *p++ = ':';
+            put(':');
+            put(':');
             i += best_length;
             continue;
         }
         if (i != 0 && i != best_start + best_length) {
-            *p++ = ':';
+            put(':');
         }
-        p = std::to_chars(p, buffer.data() + buffer.size(), groups[i], 16).ptr;
+        p = std::to_chars(p, limit, groups[i], 16).ptr;
         ++i;
     }
     if (mapped) {
-        *p++ = ':';
+        put(':');
         for (std::size_t i = 12; i < 16; ++i) {
             if (i != 12) {
-                *p++ = '.';
+                put('.');
             }
             put_decimal(bytes_[i]);
         }
     }
     if (scope_id_ != 0) {
-        *p++ = '%';
+        put('%');
         put_decimal(scope_id_);
     }
     out.append(buffer.data(), p);

@@ -150,7 +150,7 @@ public:
 
     // Sends close_notify (the end of this side's data). Reading stays possible.
     [[nodiscard]] async::Task<Status> shutdown() {
-        State& state = *state_;
+        const State& state = *state_;
         if (state.failed) {
             co_return failed_error();
         }

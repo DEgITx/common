@@ -71,7 +71,7 @@ Result<std::unique_ptr<Engine>> Engine::client(const Context& context, std::stri
     SSL* ssl = engine->ssl_;
     SSL_set_connect_state(ssl);
 
-    const std::string name{host};
+    std::string name{host}; // not const: SNI takes a char*
     if (const Result<net::IpAddress> address = net::IpAddress::parse(host); address) {
         // RFC 6066: no SNI for addresses; the certificate must list the address itself.
         if (context.data().verify_peer &&
@@ -79,7 +79,10 @@ Result<std::unique_ptr<Engine>> Engine::client(const Context& context, std::stri
             return openssl_error(Errc::invalid_argument, "TLS connect: setting the address");
         }
     } else if (!host.empty()) {
-        if (SSL_set_tlsext_host_name(ssl, name.c_str()) != 1) {
+        // Not SSL_set_tlsext_host_name: that macro casts in C style, which GCC reports in our
+        // code (-Wold-style-cast). OpenSSL copies the name.
+        if (SSL_ctrl(ssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name, name.data()) !=
+            1) {
             return openssl_error(Errc::invalid_argument, "TLS connect: setting the host name");
         }
         if (context.data().verify_peer) {

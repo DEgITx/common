@@ -148,9 +148,11 @@ Result<std::vector<IpAddress>> resolve_blocking(std::string_view host, ResolveOp
     return detail::os_resolve(std::string(host), options.family);
 }
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): outlives the task
+// The pool outlives the task. BEGIN/END: the signature spans two lines.
+// NOLINTBEGIN(cppcoreguidelines-avoid-reference-coroutine-parameters)
 async::Task<Result<std::vector<IpAddress>>>
 resolve(async::ThreadPool& pool, std::string_view host_text, ResolveOptions options) {
+    // NOLINTEND(cppcoreguidelines-avoid-reference-coroutine-parameters)
     // Copied before the first suspension, so the caller's text may go away.
     std::string host(host_text);
     DEGITX_CO_TRY(check_host(host));

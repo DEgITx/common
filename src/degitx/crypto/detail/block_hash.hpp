@@ -20,6 +20,10 @@ template <std::size_t BlockSize, class Compress>
 inline void absorb(std::array<std::byte, BlockSize>& buffer, std::size_t& buffered,
                    std::uint64_t& length, std::span<const std::byte> data,
                    const Compress& compress) noexcept {
+    // An empty span may carry a null pointer, which memcpy must not get even for zero bytes.
+    if (data.empty()) {
+        return;
+    }
     length += data.size();
     const std::byte* input = data.data();
     std::size_t size = data.size();

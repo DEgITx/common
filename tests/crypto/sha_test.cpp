@@ -127,7 +127,7 @@ TYPED_TEST(ShaTest, EveryLengthAcrossBlockBoundaries) {
 
 TYPED_TEST(ShaTest, AnySplitGivesTheSameDigest) {
     const std::vector<std::byte> data = pattern((2 * TypeParam::kBlockSize) + 3);
-    for (std::size_t size : {std::size_t{0}, TypeParam::kBlockSize - 9, TypeParam::kBlockSize,
+    for (const std::size_t size : {std::size_t{0}, TypeParam::kBlockSize - 9, TypeParam::kBlockSize,
                              TypeParam::kBlockSize + 1, data.size()}) {
         const std::span<const std::byte> message = std::span{data}.first(size);
         const auto expected = TypeParam::hash(message);
@@ -178,6 +178,18 @@ TYPED_TEST(ShaTest, CopyForksTheComputation) {
     prefix.update(std::string_view{"c"});
     EXPECT_EQ(hex(fork.finish()), TestFixture::kExpected.abc);
     EXPECT_EQ(hex(prefix.finish()), TestFixture::kExpected.abc);
+}
+
+// Empty spans and views may carry a null pointer; with input already buffered, it used to reach
+// memcpy (UBSan: null pointer passed as argument 2), e.g. from HKDF with empty info.
+TYPED_TEST(ShaTest, EmptyUpdatesWithNullDataChangeNothing) {
+    TypeParam hash;
+    hash.update(std::span<const std::byte>{});
+    hash.update("ab");
+    hash.update(std::span<const std::byte>{});
+    hash.update(std::string_view{});
+    hash.update("c");
+    EXPECT_EQ(hex(hash.finish()), TestFixture::kExpected.abc);
 }
 
 TYPED_TEST(ShaTest, TextAndBytesAgree) {

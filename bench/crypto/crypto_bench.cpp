@@ -20,8 +20,11 @@
 #include <vector>
 
 #if defined(_WIN32)
-#include <bcrypt.h>
+// Order matters (bcrypt needs windows first): keep clang-format from sorting.
+// clang-format off
 #include <windows.h>
+#include <bcrypt.h>
+// clang-format on
 #endif
 
 namespace degitx::crypto {
