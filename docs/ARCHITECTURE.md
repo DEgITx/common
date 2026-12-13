@@ -323,6 +323,9 @@ using Status = Result<void>;
   (Hinnant's algorithms), not `std::chrono::year_month_day` formatting/parsing, which is uneven
   across standard libraries. Strict parsers (`parse_rfc3339`, `parse_http_date`) follow their
   RFCs; `parse_rss_date` is the explicit tolerant one for feeds and mail.
+- URLs (ADR 0011): `url::Url` parses RFC 3986 strictly; text from the wild goes through the
+  explicit `url::sanitize()` first, the same pattern of a strict parser plus a named tolerant
+  step.
 - Randomness (ADR 0003): `Xoshiro256PlusPlus` with our own distributions (`uniform_int`,
   `uniform_double`, `shuffle`, ...), so a seeded generator gives the same values on every
   platform; `std::` distributions are implementation-specific and are not used for anything that

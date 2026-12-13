@@ -128,7 +128,7 @@ TYPED_TEST(ShaTest, EveryLengthAcrossBlockBoundaries) {
 TYPED_TEST(ShaTest, AnySplitGivesTheSameDigest) {
     const std::vector<std::byte> data = pattern((2 * TypeParam::kBlockSize) + 3);
     for (const std::size_t size : {std::size_t{0}, TypeParam::kBlockSize - 9, TypeParam::kBlockSize,
-                             TypeParam::kBlockSize + 1, data.size()}) {
+                                   TypeParam::kBlockSize + 1, data.size()}) {
         const std::span<const std::byte> message = std::span{data}.first(size);
         const auto expected = TypeParam::hash(message);
         for (std::size_t first = 0; first <= size; ++first) {

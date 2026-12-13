@@ -50,8 +50,12 @@ same API.
 and CI): `Context` (client/server, TLS 1.2+/1.3, ALPN), `TrustStore` (system roots on Windows,
 macOS, Android, Linux; PEM/DER), `Stream<Next>` over any `net::Stream` through memory BIOs
 (SNI, hostname/IP verification, full duplex, truncation reporting); Android builds use the
-overlay triplet `arm64-android-api24`; ADR 0010, `docs/components/tls.md`. Next: stage 6
-(`url`, `compress`, `http`) — or 8, 9–11.
+overlay triplet `arm64-android-api24`; ADR 0010, `docs/components/tls.md`.
+**Stage 6a code complete** (pending CI) — `degitx::url`: `Url` (strict RFC 3986 parsing of
+absolute URLs and references, host kinds incl. IPv6/IPvFuture literals, `resolve` per §5.2,
+`normalized` per §6.2.2–6.2.3), `default_port`, percent-encoding with named `EncodeSet`s, form
+encoding, `sanitize` for URLs from the wild, lazy `query_params` and `append_query_param`; fuzz
+target `url`; ADR 0011. Next: 6b (`compress`), then 6c (`http`).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -253,6 +257,8 @@ TLS handshake rate and bulk throughput.
 Fuzz: address/endpoint parsing.
 
 ### Stage 6 — URL, compression, HTTP
+
+Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress`, **6c** = `http`.
 
 - `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
   percent-encoding, query parameters; IDNA deferred.
@@ -471,7 +477,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `tls::Context`, `ClientOptions`, `ServerOptions`, `Version`, `tls::Stream<Next>`, `TrustStore` (new, OpenSSL;
 ADR 0010).
 
-**protocols and formats** (all new): `url::Url`, `parse`, `resolve`, `percent_encode/decode`, `QueryParams`;
+**protocols and formats** (all new): `url::Url` (`parse`, `parse_reference`, `resolve`, `normalized`), `percent_encode/decode`, `form_decode`, `sanitize`, `QueryParams`, `append_query_param` (done);
 `compress::inflate`, `deflate`, `gzip_*`, `Inflater`, `Deflater`; `http::Request`, `Response`, `Headers`,
 `Method`, `StatusCode`, `RequestParser`, `ResponseParser`, `Client`, `Server`; `ws::Connection`,
 `connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
