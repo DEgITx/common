@@ -30,3 +30,4 @@ What becomes easier or harder; follow-up work.
 | [0005](0005-metrics.md) | Metrics: plain atomics, a registry of stable references, programming errors are fatal | Accepted |
 | [0006](0006-event-loop.md) | Event loop: readiness on every OS, registration tokens, AFD on Windows | Accepted |
 | [0007](0007-coroutines.md) | Coroutines: lazy tasks, structured concurrency, loop-affine cancellation | Accepted |
+| [0008](0008-networking.md) | Networking: loop-bound sockets on Readiness, OS resolver on the pool, Happy Eyeballs | Accepted |

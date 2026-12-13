@@ -387,11 +387,20 @@ using Status = Result<void>;
   Pool size and naming are configurable; idle workers sleep (0% CPU).
 - No blocking calls on a loop thread — DNS, file I/O and SQLite go through `offload`.
 
-### 6.6 Networking buffers
+### 6.6 Networking
 
 From librats: `ReceiveBuffer` (prepare/commit/consume, O(1) consume, uninitialized storage,
-watermark-based shrink) and `ChainedSendBuffer` (chunk chain, small-append packing,
-`gather()` to iovecs for vectored send). They are the I/O currency of `net`, `tls`, `http`, `ws`.
+watermark-based shrink) and `SendBuffer` (librats' `ChainedSendBuffer`: chunk chain, small-append
+packing, large strings taken over, `gather()` for vectored writes; `TcpSocket::write_all` drains
+it). They are the I/O currency of `net`, `tls`, `http`, `ws`.
+
+`degitx::net` (ADR 0008, `docs/components/net.md`): sockets belong to one event loop and offer
+cancellable task operations (`read_some`, `write_all`, `accept`, ...) built on `Readiness`, plus
+`try_` operations that never wait. The OS behaves the same everywhere: non-blocking,
+close-on-exec, no `SIGPIPE`, explicit `IPV6_V6ONLY`, exclusive listeners on Windows. Names are
+resolved by the OS resolver on the `ThreadPool` (cancellation abandons the lookup); connecting
+to a name uses Happy Eyeballs (RFC 8305). Protocol layers are written against the `Stream`
+concept, which TCP and TLS share.
 
 ### 6.7 Logging and metrics
 

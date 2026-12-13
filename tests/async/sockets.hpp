@@ -32,6 +32,8 @@ public:
 
     [[nodiscard]] SocketHandle get() const noexcept { return handle_; }
     [[nodiscard]] bool valid() const noexcept { return handle_ != kInvalidSocket; }
+    // Gives up ownership (the caller closes the socket).
+    [[nodiscard]] SocketHandle release() noexcept { return std::exchange(handle_, kInvalidSocket); }
     void close() noexcept;
 
 private:

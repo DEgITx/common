@@ -1,0 +1,43 @@
+degitx_add_component(net
+    SOURCES
+        connect.cpp
+        connect.hpp
+        detail/owned_socket.hpp
+        detail/parse.hpp
+        endpoint.cpp
+        endpoint.hpp
+        interfaces.hpp
+        io.hpp
+        ip_address.cpp
+        ip_address.hpp
+        net.hpp
+        platform/native.hpp
+        platform/socket_api.hpp
+        receive_buffer.cpp
+        receive_buffer.hpp
+        resolve.cpp
+        resolve.hpp
+        send_buffer.cpp
+        send_buffer.hpp
+        stream.hpp
+        tcp.cpp
+        tcp.hpp
+        token_bucket.hpp
+        udp.cpp
+        udp.hpp
+    WINDOWS_SOURCES
+        platform/interfaces_windows.cpp
+        platform/resolve_windows.cpp
+        platform/socket_windows.cpp
+    POSIX_SOURCES
+        platform/interfaces_posix.cpp
+        platform/resolve_posix.cpp
+        platform/socket_posix.cpp
+    PUBLIC_DEPS
+        degitx::core
+        degitx::sys
+        degitx::async
+)
+if(DEGITX_SYSTEM STREQUAL "windows")
+    target_link_libraries(degitx_net PRIVATE ws2_32 iphlpapi)
+endif()

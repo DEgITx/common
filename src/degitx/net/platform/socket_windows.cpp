@@ -1,0 +1,345 @@
+// Winsock.
+
+#include <degitx/core/assert.hpp>
+#include <degitx/net/platform/native.hpp>
+#include <degitx/net/platform/socket_api.hpp>
+
+#include <mstcpip.h>
+
+// Not declared by every SDK configuration; the value is fixed by the Winsock ABI.
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+
+#include <algorithm>
+#include <array>
+#include <climits>
+
+namespace degitx::net::detail {
+namespace {
+
+[[nodiscard]] NativeSocket native(SocketHandle socket) noexcept {
+    return static_cast<NativeSocket>(socket);
+}
+
+[[nodiscard]] Error os_error(const char* what) {
+    return Error::from_win32(static_cast<std::uint32_t>(::WSAGetLastError())).with_context(what);
+}
+
+// Winsock takes int and ULONG lengths: a larger buffer is passed in part (the call reports how
+// much it took).
+[[nodiscard]] int clamp_length(std::size_t size) noexcept {
+    return static_cast<int>(std::min<std::size_t>(size, INT_MAX));
+}
+
+struct OptionName {
+    int level;
+    int name;
+};
+
+[[nodiscard]] OptionName option_name(SocketOption option) noexcept {
+    switch (option) {
+    case SocketOption::no_delay:
+        return {.level = IPPROTO_TCP, .name = TCP_NODELAY};
+    case SocketOption::keep_alive:
+        return {.level = SOL_SOCKET, .name = SO_KEEPALIVE};
+    case SocketOption::reuse_address:
+        // SO_REUSEADDR on Windows lets another socket steal the port: never used.
+        return {.level = -1, .name = -1};
+    case SocketOption::exclusive_address:
+        return {.level = SOL_SOCKET, .name = SO_EXCLUSIVEADDRUSE};
+    case SocketOption::v6_only:
+        return {.level = IPPROTO_IPV6, .name = IPV6_V6ONLY};
+    case SocketOption::broadcast:
+        return {.level = SOL_SOCKET, .name = SO_BROADCAST};
+    case SocketOption::receive_buffer:
+        return {.level = SOL_SOCKET, .name = SO_RCVBUF};
+    case SocketOption::send_buffer:
+        return {.level = SOL_SOCKET, .name = SO_SNDBUF};
+    case SocketOption::linger_reset:
+        return {.level = SOL_SOCKET, .name = SO_LINGER};
+    }
+    DEGITX_UNREACHABLE();
+}
+
+} // namespace
+
+Status init_sockets() {
+    // Process-wide and never undone: sockets may live until exit, and WSACleanup with sockets
+    // open would break them.
+    static const int kStartup = [] {
+        WSADATA data{};
+        return ::WSAStartup(MAKEWORD(2, 2), &data);
+    }();
+    if (kStartup != 0) {
+        return Error::from_win32(static_cast<std::uint32_t>(kStartup)).with_context("WSAStartup");
+    }
+    return {};
+}
+
+Result<SocketHandle> open_socket(IpFamily family, SocketKind kind) {
+    DEGITX_TRY(init_sockets());
+    const int type = kind == SocketKind::tcp ? SOCK_STREAM : SOCK_DGRAM;
+    const int protocol = kind == SocketKind::tcp ? IPPROTO_TCP : IPPROTO_UDP;
+    const NativeSocket socket = ::WSASocketW(native_family(family), type, protocol, nullptr, 0,
+                                             WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+    if (socket == INVALID_SOCKET) {
+        return os_error("WSASocket");
+    }
+    u_long on = 1;
+    if (::ioctlsocket(socket, static_cast<long>(FIONBIO), &on) != 0) {
+        Error error = os_error("ioctlsocket(FIONBIO)");
+        ::closesocket(socket);
+        return error;
+    }
+    if (kind == SocketKind::udp) {
+        // An ICMP "port unreachable" for an earlier datagram would otherwise fail the next
+        // receive with WSAECONNRESET, which a datagram socket has no use for.
+        BOOL report = FALSE;
+        DWORD returned = 0;
+        ::WSAIoctl(socket, SIO_UDP_CONNRESET, &report, sizeof(report), nullptr, 0, &returned,
+                   nullptr, nullptr);
+    }
+    return static_cast<SocketHandle>(socket);
+}
+
+void close_socket(SocketHandle socket) noexcept {
+    if (socket != kInvalidSocket) {
+        ::closesocket(native(socket));
+    }
+}
+
+Status set_option(SocketHandle socket, SocketOption option, int value) {
+    const OptionName name = option_name(option);
+    if (name.level < 0) {
+        return {};
+    }
+    int result = 0;
+    if (option == SocketOption::linger_reset) {
+        linger setting{};
+        setting.l_onoff = value != 0 ? 1 : 0;
+        setting.l_linger = 0;
+        result = ::setsockopt(native(socket), name.level, name.name,
+                              reinterpret_cast<const char*>(&setting), sizeof(setting));
+    } else {
+        // BOOL and DWORD options are both int-sized.
+        result = ::setsockopt(native(socket), name.level, name.name,
+                              reinterpret_cast<const char*>(&value), sizeof(value));
+    }
+    if (result != 0) {
+        return os_error("setsockopt");
+    }
+    return {};
+}
+
+Result<int> get_option(SocketHandle socket, SocketOption option) {
+    const OptionName name = option_name(option);
+    if (name.level < 0) {
+        return 0;
+    }
+    if (option == SocketOption::linger_reset) {
+        linger setting{};
+        int length = sizeof(setting);
+        if (::getsockopt(native(socket), name.level, name.name, reinterpret_cast<char*>(&setting),
+                         &length) != 0) {
+            return os_error("getsockopt");
+        }
+        return setting.l_onoff != 0 && setting.l_linger == 0 ? 1 : 0;
+    }
+    int value = 0;
+    int length = sizeof(value);
+    if (::getsockopt(native(socket), name.level, name.name, reinterpret_cast<char*>(&value),
+                     &length) != 0) {
+        return os_error("getsockopt");
+    }
+    // Boolean options may be reported as one byte.
+    return length == 1 ? (value & 0xFF) : value;
+}
+
+Status bind_socket(SocketHandle socket, const Endpoint& endpoint) {
+    const SockAddr address = to_sockaddr(endpoint);
+    if (::bind(native(socket), address.get(), address.length) != 0) {
+        return os_error("bind");
+    }
+    return {};
+}
+
+Status listen_socket(SocketHandle socket, int backlog) {
+    if (::listen(native(socket), backlog) != 0) {
+        return os_error("listen");
+    }
+    return {};
+}
+
+Result<bool> connect_socket(SocketHandle socket, const Endpoint& endpoint) {
+    const SockAddr address = to_sockaddr(endpoint);
+    if (::connect(native(socket), address.get(), address.length) == 0) {
+        return true;
+    }
+    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return false;
+    }
+    return os_error("connect");
+}
+
+Status connect_error(SocketHandle socket) {
+    int error = 0;
+    int length = sizeof(error);
+    if (::getsockopt(native(socket), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error),
+                     &length) != 0) {
+        return os_error("getsockopt(SO_ERROR)");
+    }
+    if (error != 0) {
+        return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("connect");
+    }
+    return {};
+}
+
+Result<SocketHandle> accept_socket(SocketHandle listener) {
+    while (true) {
+        const NativeSocket socket = ::accept(native(listener), nullptr, nullptr);
+        if (socket != INVALID_SOCKET) {
+            // Accepted sockets inherit the listener's non-blocking mode; set it anyway rather
+            // than depend on that. Handle inheritance is off for WSASocket's flag only, so turn
+            // it off here too.
+            u_long on = 1;
+            if (::ioctlsocket(socket, static_cast<long>(FIONBIO), &on) != 0) {
+                Error error = os_error("ioctlsocket(FIONBIO)");
+                ::closesocket(socket);
+                return error;
+            }
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
+            ::SetHandleInformation(reinterpret_cast<HANDLE>(socket), HANDLE_FLAG_INHERIT, 0);
+            return static_cast<SocketHandle>(socket);
+        }
+        const int error = ::WSAGetLastError();
+        if (error == WSAEWOULDBLOCK) {
+            return kInvalidSocket;
+        }
+        if (error == WSAECONNRESET || error == WSAEINTR) {
+            continue; // reset before it was accepted: not the listener's failure
+        }
+        return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("accept");
+    }
+}
+
+Result<IoResult> receive(SocketHandle socket, MutableBuffer buffer) {
+    const int received = ::recv(native(socket), reinterpret_cast<char*>(buffer.data()),
+                                clamp_length(buffer.size()), 0);
+    if (received >= 0) {
+        return IoResult::done(static_cast<std::size_t>(received));
+    }
+    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return IoResult::blocked();
+    }
+    return os_error("recv");
+}
+
+Result<IoResult> send(SocketHandle socket, ConstBuffer data) {
+    const int sent = ::send(native(socket), reinterpret_cast<const char*>(data.data()),
+                            clamp_length(data.size()), 0);
+    if (sent >= 0) {
+        return IoResult::done(static_cast<std::size_t>(sent));
+    }
+    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return IoResult::blocked();
+    }
+    return os_error("send");
+}
+
+Result<IoResult> send_vectored(SocketHandle socket, std::span<const ConstBuffer> buffers) {
+    const std::size_t count = std::min(buffers.size(), kMaxIoBuffers);
+    std::array<WSABUF, kMaxIoBuffers> vectors{};
+    for (std::size_t i = 0; i < count; ++i) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+        vectors[i].buf = reinterpret_cast<CHAR*>(const_cast<std::byte*>(buffers[i].data()));
+        vectors[i].len = static_cast<ULONG>(std::min<std::size_t>(buffers[i].size(), ULONG_MAX));
+        if (vectors[i].len != buffers[i].size()) {
+            // A buffer of 4 GiB or more: send the part that fits, and nothing after it.
+            return send(socket, buffers[i].first(vectors[i].len));
+        }
+    }
+    DWORD sent = 0;
+    if (::WSASend(native(socket), vectors.data(), static_cast<DWORD>(count), &sent, 0, nullptr,
+                  nullptr) == 0) {
+        return IoResult::done(sent);
+    }
+    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return IoResult::blocked();
+    }
+    return os_error("WSASend");
+}
+
+Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Endpoint& to) {
+    const SockAddr address = to_sockaddr(to);
+    const int sent = ::sendto(native(socket), reinterpret_cast<const char*>(data.data()),
+                              clamp_length(data.size()), 0, address.get(), address.length);
+    if (sent >= 0) {
+        return IoResult::done(static_cast<std::size_t>(sent));
+    }
+    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return IoResult::blocked();
+    }
+    return os_error("sendto");
+}
+
+Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Endpoint& from,
+                              bool& truncated) {
+    SockAddr address;
+    address.length = sizeof(address.storage);
+    const int received = ::recvfrom(native(socket), reinterpret_cast<char*>(buffer.data()),
+                                    clamp_length(buffer.size()), 0, address.get(), &address.length);
+    truncated = false;
+    if (received >= 0) {
+        from = from_sockaddr(address.get(), static_cast<std::size_t>(address.length))
+                   .value_or(Endpoint{});
+        return IoResult::done(static_cast<std::size_t>(received));
+    }
+    const int error = ::WSAGetLastError();
+    if (error == WSAEWOULDBLOCK) {
+        return IoResult::blocked();
+    }
+    if (error == WSAEMSGSIZE) {
+        // The buffer is full of the datagram's head; the tail is lost.
+        truncated = true;
+        from = from_sockaddr(address.get(), static_cast<std::size_t>(address.length))
+                   .value_or(Endpoint{});
+        return IoResult::done(static_cast<std::size_t>(clamp_length(buffer.size())));
+    }
+    return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("recvfrom");
+}
+
+Status shutdown_send(SocketHandle socket) {
+    if (::shutdown(native(socket), SD_SEND) != 0) {
+        return os_error("shutdown");
+    }
+    return {};
+}
+
+Result<Endpoint> local_endpoint(SocketHandle socket) {
+    SockAddr address;
+    address.length = sizeof(address.storage);
+    if (::getsockname(native(socket), address.get(), &address.length) != 0) {
+        return os_error("getsockname");
+    }
+    if (const auto endpoint =
+            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
+        return *endpoint;
+    }
+    return Error(Errc::unsupported, "getsockname: not an IP socket");
+}
+
+Result<Endpoint> peer_endpoint(SocketHandle socket) {
+    SockAddr address;
+    address.length = sizeof(address.storage);
+    if (::getpeername(native(socket), address.get(), &address.length) != 0) {
+        return os_error("getpeername");
+    }
+    if (const auto endpoint =
+            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
+        return *endpoint;
+    }
+    return Error(Errc::unsupported, "getpeername: not an IP socket");
+}
+
+} // namespace degitx::net::detail

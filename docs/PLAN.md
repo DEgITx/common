@@ -2,7 +2,7 @@
 
 Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
 
-Status: **stage 0 done** (all CI jobs green). **Stage 1 code complete** (pending CI) — `compiler.hpp`,
+Status: **stages 0–4 done** (all CI jobs green). **Stage 1** — `compiler.hpp`,
 `assert`, `scope_exit`, `Error`/`Result`/`Status` + `DEGITX_TRY*`, `endian`/`byte_io`, `hash`
 (ADR 0002), `crc32`/`crc32c`, containers (`SmallVector`, `FunctionRef`, `InplaceFunction`,
 `RingBuffer`, `MpmcQueue`, `SpscQueue`, `cpu_relax`), memory (`AlignedBuffer`, `MonotonicArena`,
@@ -10,13 +10,13 @@ Status: **stage 0 done** (all CI jobs green). **Stage 1 code complete** (pending
 `encoding`, `parse` replace the placeholder), time (`UtcTime`, RFC 3339, HTTP dates, tolerant
 RSS/mail dates; fuzz target `time`), `Stopwatch`, PRNG (`Xoshiro256PlusPlus`, `SplitMix64` and
 portable distributions; ADR 0003).
-**Stage 2 code complete** (pending CI) — `degitx::json` streaming parser (`parse_sax`, JSONC, limits),
+**Stage 2** — `degitx::json` streaming parser (`parse_sax`, JSONC, limits),
 DOM (`Value`/`Object`, pmr-aware, `get<T>`, `value(key, fallback)`, chainable `get`), `parse`,
 `Writer`/`write`,
 `std::format` support, JSON Pointer, Merge Patch, struct binding (`DEGITX_JSON_FIELDS`,
 `DEGITX_JSON_ENUM`, `Codec<T>`, `parse<T>`, error paths, field policies), fuzz target `json`,
 benchmarks (`docs/components/json.md`).
-**Stage 3 code complete** (pending CI) — `degitx::sys` (`last_os_error`, `File`, `read_file`,
+**Stage 3** — `degitx::sys` (`last_os_error`, `File`, `read_file`,
 `write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories`,
 `MappedFile`, `DynamicLibrary`, `app_dir`/`temp_dir`, `get_env`, `secure_random`, `cpu_info`,
 `process_id`, `executable_path`, thread name/id/affinity, `current_cpu`;
@@ -27,14 +27,21 @@ target `log`; ADR 0004, `docs/components/log.md`); `degitx::metrics` (`Counter`,
 `Histogram` with bucket helpers, `Registry` with label families and `default_registry`,
 Prometheus text and JSON snapshot; fuzz target `metrics`; ADR 0005,
 `docs/components/metrics.md`).
-**Stage 4 code complete** (pending CI; split into 4a and 4b). 4a: `degitx::async`
+**Stage 4** (split into 4a and 4b). 4a: `degitx::async`
 `EventLoop` (epoll / kqueue / AFD on IOCP / poll backends, level-triggered, registration
 tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer` handles,
 `ManualClock`), `ThreadPool` (`parallel_for` + FIFO `submit`); ADR 0006. 4b: coroutines —
 `Task<T>`, `sync_wait`, `resume_on`, loop-thread `StopSource`/`StopToken`, `TaskScope`,
 `sleep_for`/`sleep_until`, `with_timeout`/`with_deadline`, `when_all`/`when_any`, `Event`,
 `Semaphore`, `Mutex`, cross-thread `Channel<T>`, `offload`, `Readiness`; ADR 0007,
-`docs/components/async.md`. Next: stage 5 (networking) — or 9–11, which can start now too.
+`docs/components/async.md`.
+**Stage 5a code complete** (pending CI; stage 5 is split into 5a `net`, 5b `crypto`, 5c `tls`) —
+`degitx::net`: `IpAddress` (strict RFC 4291 parser, RFC 5952 text), `Endpoint`, `split_host_port`,
+`TcpSocket` / `TcpListener` / `UdpSocket` on the event loop (task and `try_` operations, vectored
+writes, options, dual stack), `resolve` (OS resolver on the pool, abandoned on cancellation),
+Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `TokenBucket`,
+`network_interfaces`; fuzz target `address`; ADR 0008, `docs/components/net.md`. Next: 5b
+(`crypto`), then 5c (`tls`) — or 8, 9–11, which can start now too.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -212,6 +219,9 @@ Android: first stage whose tests must also pass on a device (`tools/android-test
 
 ### Stage 5 — Networking, crypto, TLS
 
+Split in three: **5a** = `net` (code complete, ADR 0008), **5b** = `crypto`, **5c** = `tls` (needs 5a
+and 5b).
+
 - `net`: `IpAddress`, `Endpoint` (parse/format incl. `[v6]:port`, v4-mapped handling,
   `<=>`, hash); RAII `TcpSocket`, `TcpListener`, `UdpSocket`; async `connect` (timeout,
   Happy Eyeballs RFC 8305), `read_some`, `write_all`, vectored writes, `accept`, `send_to`,
@@ -343,7 +353,8 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 1. ~~PRNG algorithm choice~~ — resolved: xoshiro256++ (ADR 0003).
 2. zlib vs zlib-ng; keep a zero-dependency inflate (from ii) as a fallback? — stage 6.
 3. Android minimum API level and iOS minimum version — confirm at P1/P2.
-4. DNS: is `getaddrinfo` on the thread pool enough, or do we need our own async resolver? — stage 5.
+4. ~~DNS: is `getaddrinfo` on the thread pool enough?~~ — resolved: yes, with cancellation that
+   abandons the lookup (ADR 0008); revisit only for thousands of concurrent lookups.
 5. Charset coverage in `text` (binary size vs. coverage) — stage 8.
 6. Local time for cron without tzdb: OS APIs per platform — stage 9.
 7. `io_uring` backend on Linux — only if benchmarks show a real benefit.
@@ -442,8 +453,9 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `StopSource`/`StopToken`/`StopCallback`, `TaskScope`, `sleep_for`, `with_timeout`, `when_all`, `when_any`,
 `Event`, `Semaphore`, `Mutex`, `Channel<T>`, `Readiness` (new); `ThreadPool`, `offload` (ii + new).
 
-**net / crypto / tls**: `net::IpAddress`, `Endpoint`, `TcpSocket`, `TcpListener`, `UdpSocket`, `resolve`,
-`connect`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx), `Stream` concept, `network_interfaces` (new);
+**net / crypto / tls**: `net::IpAddress`, `Endpoint`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
+`UdpSocket`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
+`Stream` concept, `network_interfaces` (new; ADR 0008);
 `crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<H>`, `hkdf`, `constant_time_equal`, `secure_zero` (L, SHA-1 new);
 `tls::Context`, `tls::Stream`, `TrustStore` (new, OpenSSL).
 

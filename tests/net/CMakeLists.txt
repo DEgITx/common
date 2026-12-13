@@ -1,0 +1,13 @@
+degitx_add_test(net
+    SOURCES
+        buffer_test.cpp
+        connect_test.cpp
+        endpoint_test.cpp
+        ip_address_test.cpp
+        tcp_test.cpp
+        udp_test.cpp
+        ../async/sockets.cpp
+)
+if(DEGITX_SYSTEM STREQUAL "windows")
+    target_link_libraries(degitx_test_net PRIVATE ws2_32)
+endif()

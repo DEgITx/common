@@ -1,0 +1,83 @@
+#pragma once
+
+// UdpSocket: datagrams.
+//
+//   DEGITX_CO_TRY_ASSIGN(net::UdpSocket socket,
+//                        net::UdpSocket::bind(loop, {net::IpAddress::any(net::IpFamily::v4), 0}));
+//   DEGITX_CO_TRY(co_await socket.send_to(query, server));
+//   std::array<std::byte, 1500> buffer;
+//   DEGITX_CO_TRY_ASSIGN(net::Datagram datagram, co_await socket.receive_from(buffer));
+//   // datagram.size bytes from datagram.from; datagram.truncated if it did not fit
+//
+// Like the TCP sockets: non-blocking, one loop, used from its thread; task operations are
+// cancellable, try_ operations never wait. One task may receive while another sends.
+//
+// On Windows an ICMP "port unreachable" for an earlier datagram does not fail later receives
+// (SIO_UDP_CONNRESET is off), so every OS behaves the same.
+
+#include <degitx/async/event_loop.hpp>
+#include <degitx/async/socket_handle.hpp>
+#include <degitx/async/task.hpp>
+#include <degitx/core/result.hpp>
+#include <degitx/net/detail/owned_socket.hpp>
+#include <degitx/net/endpoint.hpp>
+#include <degitx/net/io.hpp>
+
+#include <cstddef>
+#include <optional>
+
+namespace degitx::net {
+
+// A received datagram: `size` bytes at the front of the buffer, sent from `from`.
+struct Datagram {
+    std::size_t size = 0;
+    Endpoint from;
+    // The datagram was larger than the buffer; its tail is lost.
+    bool truncated = false;
+};
+
+struct UdpOptions {
+    // For an IPv6 address: also send and receive IPv4 (peers appear IPv4-mapped).
+    bool dual_stack = false;
+    // SO_BROADCAST: allow sending to broadcast addresses.
+    bool broadcast = false;
+    // SO_REUSEADDR (POSIX): let several sockets bind the same address (multicast receivers).
+    // Ignored on Windows, where it would let any process take the port.
+    bool reuse_address = false;
+};
+
+class UdpSocket {
+public:
+    // Not open.
+    UdpSocket() noexcept = default;
+
+    // Binds `endpoint` (port 0: any free port, see local_endpoint()); waits run on `loop`.
+    [[nodiscard]] static Result<UdpSocket> bind(async::EventLoop& loop, const Endpoint& endpoint,
+                                                const UdpOptions& options = {});
+
+    // Sends one datagram, waiting if the send buffer is full. A datagram is sent whole or not
+    // at all; a too large one is an OS error.
+    [[nodiscard]] async::Task<Status> send_to(ConstBuffer data, Endpoint to);
+    [[nodiscard]] Result<IoResult> try_send_to(ConstBuffer data, const Endpoint& to);
+
+    // Receives one datagram, waiting for it.
+    [[nodiscard]] async::Task<Result<Datagram>> receive_from(MutableBuffer buffer);
+    // A pending datagram, nullopt if there is none.
+    [[nodiscard]] Result<std::optional<Datagram>> try_receive_from(MutableBuffer buffer);
+
+    [[nodiscard]] Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] Status set_receive_buffer_size(int bytes);
+    [[nodiscard]] Status set_send_buffer_size(int bytes);
+
+    [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
+    [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }
+    [[nodiscard]] async::EventLoop* loop() const noexcept { return socket_.loop(); }
+    void close() noexcept { socket_.close(); }
+
+private:
+    explicit UdpSocket(detail::OwnedSocket socket) noexcept : socket_(std::move(socket)) {}
+
+    detail::OwnedSocket socket_;
+};
+
+} // namespace degitx::net
