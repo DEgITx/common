@@ -35,43 +35,51 @@ tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer`
 `sleep_for`/`sleep_until`, `with_timeout`/`with_deadline`, `when_all`/`when_any`, `Event`,
 `Semaphore`, `Mutex`, cross-thread `Channel<T>`, `offload`, `Readiness`; ADR 0007,
 `docs/components/async.md`.
-**Stage 5a code complete** (pending CI; stage 5 is split into 5a `net`, 5b `crypto`, 5c `tls`) —
+**Stage 5a done** (stage 5 is split into 5a `net`, 5b `crypto`, 5c `tls`) —
 `degitx::net`: `IpAddress` (strict RFC 4291 parser, RFC 5952 text), `Endpoint`, `split_host_port`,
 `TcpSocket` / `TcpListener` / `UdpSocket` on the event loop (task and `try_` operations, vectored
 writes, options, dual stack), `resolve` (OS resolver on the pool, abandoned on cancellation),
 Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `TokenBucket`,
 `network_interfaces`; fuzz target `address`; ADR 0008, `docs/components/net.md`.
-**Stage 5b code complete** (pending CI) — `degitx::crypto`: `Sha1`, `Sha256`, `Sha512` (portable,
+**Stage 5b done** — `degitx::crypto`: `Sha1`, `Sha256`, `Sha512` (portable,
 written from FIPS 180-4), `Hmac<Hash>` over the `HashFunction` concept, `hkdf_extract` /
 `hkdf_expand` / `hkdf` (RFC 5869), `secure_zero`, `constant_time_equal`; fuzz target `hash`;
 ADR 0009, `docs/components/crypto.md`. Hardware SHA (SHA-NI / ARMv8) is a follow-up behind the
 same API.
-**Stage 5c code complete** (pending CI) — `degitx::tls` (OpenSSL 3 from vcpkg, on in our presets
+**Stage 5c done** — `degitx::tls` (OpenSSL 3 from vcpkg, on in our presets
 and CI): `Context` (client/server, TLS 1.2+/1.3, ALPN), `TrustStore` (system roots on Windows,
 macOS, Android, Linux; PEM/DER), `Stream<Next>` over any `net::Stream` through memory BIOs
 (SNI, hostname/IP verification, full duplex, truncation reporting); Android builds use the
 overlay triplet `arm64-android-api24`; ADR 0010, `docs/components/tls.md`.
-**Stage 6a code complete** (pending CI) — `degitx::url`: `Url` (strict RFC 3986 parsing of
+**Stage 6a done** — `degitx::url`: `Url` (strict RFC 3986 parsing of
 absolute URLs and references, host kinds incl. IPv6/IPvFuture literals, `resolve` per §5.2,
 `normalized` per §6.2.2–6.2.3), `default_port`, percent-encoding with named `EncodeSet`s, form
 encoding, `sanitize` for URLs from the wild, lazy `query_params` and `append_query_param`; fuzz
 target `url`; ADR 0011.
-**Stage 6b code complete** (pending CI) — `degitx::compress` (zlib, on in our presets and CI):
+**Stage 6b done** — `degitx::compress` (zlib, on in our presets and CI):
 raw / zlib / gzip and format detection, streaming `Inflater` / `Deflater` (sync flush, window
 bits), one-shot `compress` / `decompress`, hard output limit, concatenated gzip members; fuzz
 target `inflate`; ADR 0012.
-**Stage 6c-1 code complete** (pending CI) — `degitx::http` messages: `Headers` (ordered, names
+**Stage 6c-1 done** — `degitx::http` messages: `Headers` (ordered, names
 ignoring case, `has_token`, injection-proof `add`/`set`), `Request` / `Response`,
 `append_head`, chunked writers, `reason_phrase`; incremental `RequestParser` / `ResponseParser`
 (strict RFC 9112 framing, chunked with extensions and trailers, obs-fold, HEAD/1xx/204/304,
 101 and CONNECT upgrades, keep-alive, `ParserLimits`, `finish` on close); fuzz targets
 `http_request`, `http_response`, `http_chunked`; ADR 0013.
-**Stage 6c-2a code complete** (pending CI) — `http::Server` over `net::AnyStream` (new: type-erased
+**Stage 6c-2a done** — `http::Server` over `net::AnyStream` (new: type-erased
 `Stream`): `Exchange` with streamed request bodies, 100-continue, `respond` / streamed responses
 / `upgrade` (101, CONNECT); server-owned framing, keep-alive, unread-body discard, idle / head /
 I/O timeouts, error statuses from `RequestParser::error_status()`, lingering close, drain on
 stop, connection limit, TLS via `StreamFactory`; `with_timeout` / `with_deadline` with an extra
-stop token; ADR 0014. Next: 6c-2b (client).
+stop token; ADR 0014.
+**Stage 6c-2b code complete** (pending CI) — `http::Client`: connection pool per origin
+(`max_connections_per_origin`, idle expiry with the server's `Keep-Alive: timeout`,
+`close_idle`), one retry of idempotent requests on stale connections, `open()` with a
+`ResponseStream` read as it arrives, `fetch()` / `get()`, redirects (method rules, credentials
+dropped across origins, limit), gzip / deflate decompression under the body limit,
+connect / I/O timeouts, https through `tls` (system roots loaded on the pool, or
+`ClientOptions::tls`), upgrades (`ResponseStream::upgrade`, `Upgraded` now in `upgraded.hpp`),
+`Validators` for conditional requests; ADR 0015. CI for 5a–6c-2a is green (2026-12-14).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -274,10 +282,10 @@ Fuzz: address/endpoint parsing.
 
 ### Stage 6 — URL, compression, HTTP
 
-Split in three: **6a** = `url` (code complete, ADR 0011), **6b** = `compress` (code complete,
-ADR 0012), **6c** = `http`, itself in two steps: **6c-1** = messages, parser and writing (code
-complete, ADR 0013), **6c-2** = client and server, again in two: **6c-2a** = message I/O over a
-connection and the server (code complete, ADR 0014), **6c-2b** = the client.
+Split in three: **6a** = `url` (done, ADR 0011), **6b** = `compress` (done, ADR 0012), **6c** =
+`http`, itself in two steps: **6c-1** = messages, parser and writing (done, ADR 0013), **6c-2** =
+client and server, again in two: **6c-2a** = message I/O over a connection and the server (done,
+ADR 0014), **6c-2b** = the client (code complete, ADR 0015).
 
 - `url`: RFC 3986 parsing, normalization, reference resolution (relative → absolute),
   percent-encoding, query parameters; IDNA deferred.
@@ -500,7 +508,8 @@ ADR 0010).
 **protocols and formats** (all new): `url::Url` (`parse`, `parse_reference`, `resolve`, `normalized`), `percent_encode/decode`, `form_decode`, `sanitize`, `QueryParams`, `append_query_param` (done);
 `compress::compress`, `decompress`, `Inflater`, `Deflater`, `Format` (done); `http::Request`, `Response`, `Headers`,
 `Version`, `reason_phrase`, `append_head`, `append_chunk`, `RequestParser`, `ResponseParser`, `ParserLimits`,
-`Server`, `ServerOptions`, `Exchange`, `Upgraded` (done), `Client`; `ws::Connection`,
+`Server`, `ServerOptions`, `Exchange`, `Upgraded`, `Client`, `ClientOptions`, `ClientRequest`,
+`ClientResponse`, `ResponseStream`, `Validators` (done); `ws::Connection`,
 `connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
 `MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;

@@ -67,6 +67,7 @@
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
 #include <degitx/http/parser.hpp>
+#include <degitx/http/upgraded.hpp>
 #include <degitx/net/any_stream.hpp>
 #include <degitx/net/endpoint.hpp>
 #include <degitx/net/tcp.hpp>
@@ -110,13 +111,6 @@ struct ServerOptions {
     bool date = true;
     // Applied to each accepted connection (TLS, for instance); none: serve the TCP connection.
     StreamFactory accept_stream = {}; // NOLINT(readability-redundant-member-init)
-};
-
-// The connection after upgrade(): the handler speaks the new protocol on it.
-struct Upgraded {
-    net::AnyStream stream;
-    // What the client sent after the request, which belongs to the new protocol.
-    std::string buffered = {}; // NOLINT(readability-redundant-member-init)
 };
 
 namespace detail {

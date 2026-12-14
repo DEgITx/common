@@ -430,7 +430,20 @@ CONNECT: the handler takes the stream and the bytes after the request, the hook 
 server owns framing (`Content-Length`, chunked or close-delimited; HEAD, 204, 304), `Connection`
 and `Date`, answers malformed requests with the parser's status, drops small unread bodies to
 keep connections, bounds every wait (idle, head, I/O timeouts), lingers before closing, and
-drains on stop. The client (stage 6c-2b) builds on the same pieces.
+drains on stop.
+
+`http::Client` (ADR 0015) pools connections per origin (scheme, host, port) under a
+per-origin limit: a request takes a permit, then the most recently used idle connection or a
+new one (Happy Eyeballs, TLS through `tls` when built). A connection returns to the pool when
+its response body ends; idle ones expire (`idle_timeout`, or the server's `Keep-Alive`) and
+are closed lazily, so an idle client runs nothing. Idempotent requests that hit a connection
+the server closed meanwhile are sent once more on a new one. `open()` returns the head and a
+`ResponseStream` that reads the body as it arrives, `fetch()` the whole body. The client
+writes `Host`, `Content-Length`, `User-Agent` and `Accept-Encoding`, follows redirects with
+browser method rules (dropping credentials across origins), inflates gzip / deflate it asked
+for under the body limit, and bounds connecting and each I/O wait. `ResponseStream::upgrade()`
+hands over 101 connections, the hook for the WebSocket client. `http` links `tls` (public:
+`ClientOptions` holds a `tls::Context`) and `compress` (private) when they are built.
 
 ### 6.7 Logging and metrics
 

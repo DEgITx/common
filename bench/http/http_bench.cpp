@@ -11,10 +11,14 @@
 //                         answered with a 5-byte body, one at a time on a kept-alive connection
 //                         (compare net's tcp_ping: the same round trip without HTTP)
 //   server_pipelined      the same, 16 requests sent at once
+//   client_request        Client::fetch() of that server's response, one at a time on a pooled
+//                         connection (the client's own request head: Host, Accept-Encoding)
 
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/task.hpp>
 #include <degitx/async/task_scope.hpp>
+#include <degitx/async/thread_pool.hpp>
+#include <degitx/http/client.hpp>
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
 #include <degitx/http/parser.hpp>
@@ -26,6 +30,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -239,6 +244,43 @@ void BM_server_pipelined(benchmark::State& state) {
     server_requests(state, 16);
 }
 BENCHMARK(BM_server_pipelined)->UseRealTime();
+
+async::Task<Status> fetch_rounds(Client* client, const url::Url* url, std::int64_t rounds) {
+    for (std::int64_t round = 0; round < rounds; ++round) {
+        DEGITX_CO_TRY_ASSIGN(const ClientResponse response, co_await client->fetch({.url = *url}));
+        if (response.body.size() != 5) {
+            co_return Error{Errc::protocol_error};
+        }
+    }
+    co_return Status{};
+}
+
+void BM_client_request(benchmark::State& state) {
+    const auto loop = async::EventLoop::create().value();
+    const auto pool = async::ThreadPool::create({.workers = 1}).value();
+    net::TcpListener listener =
+        net::TcpListener::listen(*loop, {net::IpAddress::loopback(net::IpFamily::v4), 0}).value();
+    const url::Url url =
+        url::Url::parse(std::format("http://{}/", listener.local_endpoint().value().to_string()))
+            .value();
+    Server server([](Exchange& exchange) { return hello(exchange); });
+    async::TaskScope scope(*loop);
+    scope.spawn(serve(&server, &listener));
+    Client client(*pool);
+
+    constexpr std::int64_t kRounds = 100;
+    for (auto _ : state) {
+        if (!async::sync_wait(*loop, fetch_rounds(&client, &url, kRounds))) {
+            state.SkipWithError("request failed");
+            break;
+        }
+    }
+    state.SetItemsProcessed(state.iterations() * kRounds);
+    client.close_idle();
+    scope.request_stop();
+    async::sync_wait(*loop, join(&scope));
+}
+BENCHMARK(BM_client_request)->UseRealTime();
 
 } // namespace
 } // namespace degitx::http
