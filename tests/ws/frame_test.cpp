@@ -90,6 +90,10 @@ TEST(FrameTest, CloseFrames) {
     ASSERT_TRUE(append_close(out, kCloseNormal, "bye"));
     EXPECT_EQ(out, bytes({0x88, 0x05, 0x03, 0xE8, 'b', 'y', 'e'}));
     out.clear();
+    // A default (null) reason: regression for memcpy from a null pointer (UBSan).
+    ASSERT_TRUE(append_close(out, kCloseNormal));
+    EXPECT_EQ(out, bytes({0x88, 0x02, 0x03, 0xE8}));
+    out.clear();
     ASSERT_TRUE(append_close(out, 4000, "", kKey));
     EXPECT_EQ(out.size(), 2U + 4U + 2U);
 

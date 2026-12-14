@@ -89,8 +89,10 @@ Result<ParseResult> Parser::step(std::span<char> input) {
         }
 
         if (is_control(opcode_)) {
-            std::memcpy(control_.data() + control_size_, piece.data(), n);
-            control_size_ += n;
+            if (n > 0) { // an empty input may hold a null pointer, which memcpy may not get
+                std::memcpy(control_.data() + control_size_, piece.data(), n);
+                control_size_ += n;
+            }
             if (!frame_end) {
                 return ParseResult{.consumed = used};
             }

@@ -85,7 +85,9 @@ Status append_close(std::string& out, std::uint16_t code, std::string_view reaso
     std::array<char, kMaxControlPayload> payload{};
     payload[0] = static_cast<char>(code >> 8U);
     payload[1] = static_cast<char>(code & 0xFFU);
-    std::memcpy(payload.data() + 2, reason.data(), reason.size());
+    if (!reason.empty()) { // an empty view may hold a null pointer, which memcpy may not get
+        std::memcpy(payload.data() + 2, reason.data(), reason.size());
+    }
     append_frame(out, Opcode::close, std::string_view(payload.data(), 2 + reason.size()),
                  {.mask = mask});
     return {};

@@ -239,5 +239,23 @@ TEST(ParserTest, ErrorsStickUntilReset) {
     EXPECT_FALSE(parser.in_message());
 }
 
+TEST(ParserTest, EmptyInputsAnywhere) {
+    // An empty input (a null pointer, as from an unallocated buffer) between the header and the
+    // payload of a control frame: regression for memcpy from a null pointer (UBSan).
+    Parser parser(Role::client);
+    std::string ping = frame(Role::client, Opcode::ping, "hi");
+    Result<ParseResult> step = parser.parse(std::span(ping).first(2));
+    ASSERT_TRUE(step);
+    EXPECT_EQ(step->event, Event::need_more);
+    step = parser.parse(std::span<char>{});
+    ASSERT_TRUE(step);
+    EXPECT_EQ(step->event, Event::need_more);
+    EXPECT_EQ(step->consumed, 0U);
+    step = parser.parse(std::span(ping).subspan(2));
+    ASSERT_TRUE(step);
+    EXPECT_EQ(step->event, Event::ping);
+    EXPECT_EQ(step->payload, "hi");
+}
+
 } // namespace
 } // namespace degitx::ws
