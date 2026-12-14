@@ -1,5 +1,6 @@
 #include <degitx/core/utf8.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -70,6 +71,49 @@ std::size_t utf8_valid_prefix(std::string_view text) noexcept {
         p += continuation + 1;
     }
     return static_cast<std::size_t>(p - begin);
+}
+
+bool Utf8Validator::keep_incomplete(std::string_view rest) noexcept {
+    // A cut code point: a lead byte (C2..F4) and continuation bytes that fit it, fewer than it
+    // needs. utf8_decode reports such a sequence as invalid with its whole length (it ran out),
+    // and any other invalid start with a shorter maximal subpart.
+    const auto lead = static_cast<unsigned char>(rest[0]);
+    if (lead < 0xC2 || lead > 0xF4 || rest.size() >= kUtf8MaxSequenceSize ||
+        utf8_decode(rest).size != rest.size()) {
+        valid_ = false;
+        return false;
+    }
+    std::ranges::copy(rest, pending_.begin());
+    pending_size_ = static_cast<std::uint8_t>(rest.size());
+    return true;
+}
+
+bool Utf8Validator::feed(std::string_view piece) noexcept {
+    if (!valid_) {
+        return false;
+    }
+    if (pending_size_ > 0) {
+        // Complete the code point cut by the previous split with the start of this piece.
+        std::array<char, 2 * kUtf8MaxSequenceSize> joined{};
+        const std::size_t taken =
+            std::min<std::size_t>(kUtf8MaxSequenceSize - pending_size_, piece.size());
+        std::copy_n(pending_.begin(), pending_size_, joined.begin());
+        std::copy_n(piece.begin(), taken, joined.begin() + pending_size_);
+        const std::string_view view(joined.data(), pending_size_ + taken);
+        const Utf8Decoded decoded = utf8_decode(view);
+        if (!decoded.valid) {
+            // Still cut (the piece was too short), or invalid.
+            pending_size_ = 0;
+            return keep_incomplete(view);
+        }
+        piece.remove_prefix(decoded.size - pending_size_);
+        pending_size_ = 0;
+    }
+    const std::size_t valid = utf8_valid_prefix(piece);
+    if (valid == piece.size()) {
+        return true;
+    }
+    return keep_incomplete(piece.substr(valid));
 }
 
 void utf8_append_sanitized(std::string& out, std::string_view text) {

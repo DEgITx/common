@@ -151,6 +151,36 @@ inline bool utf8_append(std::string& out, char32_t code_point) {
     return utf8_valid_prefix(text) == text.size();
 }
 
+// Validates text that arrives in pieces split anywhere, even inside a code point (WebSocket
+// text messages, streamed bodies), and fails as soon as a piece makes it invalid, without
+// buffering more than the 1..3 bytes of a code point cut by the split.
+//
+//   Utf8Validator check;
+//   for each piece:  if (!check.feed(piece)) -> invalid
+//   at the end:      if (!check.complete()) -> ends inside a code point
+class Utf8Validator {
+public:
+    // false once the text fed so far cannot begin valid UTF-8; then false until reset().
+    [[nodiscard]] bool feed(std::string_view piece) noexcept;
+    // The text fed so far is valid and ends at a code point boundary.
+    [[nodiscard]] bool complete() const noexcept { return valid_ && pending_size_ == 0; }
+    // No invalid byte so far (the end may still be inside a code point).
+    [[nodiscard]] bool valid() const noexcept { return valid_; }
+    void reset() noexcept {
+        pending_size_ = 0;
+        valid_ = true;
+    }
+
+private:
+    // Keeps `rest` (what follows the valid prefix of a piece) if it is the start of a code point
+    // that the next piece may complete; false if it is invalid already.
+    [[nodiscard]] bool keep_incomplete(std::string_view rest) noexcept;
+
+    std::array<char, kUtf8MaxSequenceSize> pending_{};
+    std::uint8_t pending_size_ = 0;
+    bool valid_ = true;
+};
+
 // Appends `text` with every maximal invalid subpart replaced by U+FFFD (EF BF BD). Valid text
 // is appended unchanged.
 void utf8_append_sanitized(std::string& out, std::string_view text);

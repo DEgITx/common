@@ -185,7 +185,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 | net | `degitx::net` | IP addresses/endpoints, TCP/UDP sockets, async socket ops, DNS, Happy Eyeballs connect, receive/send buffers, token bucket, `Stream` abstraction | core, sys, async | — |
 | tls | `degitx::tls` | TLS client/server over `net::Stream`, system trust stores | net, crypto | OpenSSL (optional) |
 | http | `degitx::http` | incremental HTTP/1.1 parser, client (pool, redirects, gzip, conditional requests), server | net, url, [tls], [compress] | — |
-| ws | `degitx::ws` | WebSocket client/server (RFC 6455) | http, crypto | — |
+| ws | `degitx::ws` | WebSocket client/server (RFC 6455) | http, crypto, sys | — |
 | mail | `degitx::mail` | MIME parser, IMAP client (IDLE) | net, tls, text | — |
 | cron | `degitx::cron` | cron expressions, interval jobs, scheduler on the event loop | async | — |
 | bus | `degitx::bus` | in-process typed pub/sub with backpressure policies | async | — |
@@ -444,6 +444,17 @@ browser method rules (dropping credentials across origins), inflates gzip / defl
 for under the body limit, and bounds connecting and each I/O wait. `ResponseStream::upgrade()`
 hands over 101 connections, the hook for the WebSocket client. `http` links `tls` (public:
 `ClientOptions` holds a `tls::Context`) and `compress` (private) when they are built.
+
+`degitx::ws` (ADR 0016; stage 7a): frames are written by free functions (`append_frame`,
+`append_close`, word-at-a-time `apply_mask`); server frames are unmasked, so one encoding serves
+every recipient of a broadcast. `ws::Parser` reads one direction incrementally, like the HTTP
+parsers: it unmasks payloads in place and reports data pieces as views into the input, keeps
+control frames (at most 125 bytes) until whole, checks every rule of RFC 6455 §5, bounds
+messages from their frame headers, and validates text as it arrives (`Utf8Validator` in core),
+naming the close code for each failure (1002, 1007, 1009). The opening handshake is checking and
+building `http` fields (`check_request`, `accept_response`, `add_request_fields`,
+`check_response`); the HTTP exchange is `http::Server` / `http::Client`'s upgrade. The
+connection over a stream is stage 7b.
 
 ### 6.7 Logging and metrics
 

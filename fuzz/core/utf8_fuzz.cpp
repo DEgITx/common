@@ -1,4 +1,5 @@
-// UTF-8: validation, decoding and sanitizing agree with each other and with re-encoding.
+// UTF-8: validation, decoding and sanitizing agree with each other and with re-encoding, and
+// Utf8Validator fed in pieces fails exactly where the text stops being a prefix of valid UTF-8.
 
 #include <degitx/core/assert.hpp>
 #include <degitx/core/utf8.hpp>
@@ -36,6 +37,27 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
     DEGITX_CHECK(degitx::utf8_valid_prefix(text) == first_error);
     DEGITX_CHECK(degitx::utf8_is_valid(text) == (first_error == text.size()));
+
+    // The validator, fed in pieces of 1..8 bytes: valid as long as the bytes so far can still be
+    // completed into valid text, that is up to the first error plus the maximal subpart there
+    // when it is the cut start of a code point (lead C2..F4).
+    std::size_t valid_until = text.size();
+    if (first_error < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[first_error]);
+        const bool cut_start = lead >= 0xC2 && lead <= 0xF4;
+        valid_until =
+            first_error + (cut_start ? degitx::utf8_decode(text.substr(first_error)).size : 0);
+    }
+    const std::size_t piece = size == 0 ? 1 : (data[0] % 8) + 1;
+    degitx::Utf8Validator validator;
+    for (std::size_t fed = 0; fed < text.size();) {
+        const std::string_view next = text.substr(fed, piece);
+        fed += next.size();
+        const bool still_valid = validator.feed(next);
+        DEGITX_CHECK(still_valid == validator.valid());
+        DEGITX_CHECK(still_valid == (fed <= valid_until));
+    }
+    DEGITX_CHECK(validator.complete() == degitx::utf8_is_valid(text));
 
     const std::string sanitized = degitx::utf8_sanitize(text);
     DEGITX_CHECK(degitx::utf8_is_valid(sanitized));

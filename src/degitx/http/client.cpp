@@ -174,10 +174,11 @@ Status build_head(const ClientRequest& request, const Target& target, const Clie
 // The decompression a body coded with its Content-Encoding needs; nullopt for no coding, several
 // codings, or one the client does not know (the body is then passed on as it came).
 std::optional<compress::Format> coding_format(const Headers& headers) {
-    if (headers.count("Content-Encoding") != 1) {
+    const std::optional<std::string_view> value = headers.get("Content-Encoding");
+    if (!value || headers.count("Content-Encoding") != 1) {
         return std::nullopt;
     }
-    const std::string_view coding = detail::trim_ows(*headers.get("Content-Encoding"));
+    const std::string_view coding = detail::trim_ows(*value);
     if (iequals(coding, "gzip") || iequals(coding, "x-gzip")) {
         return compress::Format::gzip;
     }

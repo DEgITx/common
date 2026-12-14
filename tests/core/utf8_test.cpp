@@ -211,5 +211,55 @@ TEST(Utf8Test, TruncateNeverSplitsACodePoint) {
     EXPECT_EQ(utf8_truncate("\x80\x80\x80\x80\x80\x80", 5).size(), 2U);
 }
 
+// Feeds `text` split at every position into two pieces, and byte by byte; the verdict must be
+// that of utf8_is_valid.
+void expect_streamed(std::string_view text) {
+    const bool expected = utf8_is_valid(text);
+    for (std::size_t split = 0; split <= text.size(); ++split) {
+        Utf8Validator validator;
+        const bool first = validator.feed(text.substr(0, split));
+        const bool second = first && validator.feed(text.substr(split));
+        EXPECT_EQ(second && validator.complete(), expected) << "split at " << split;
+    }
+    Utf8Validator bytes;
+    bool ok = true;
+    for (const char c : text) {
+        ok = ok && bytes.feed(std::string_view(&c, 1));
+    }
+    EXPECT_EQ(ok && bytes.complete(), expected);
+}
+
+TEST(Utf8ValidatorTest, AnySplitGivesTheWholeTextsVerdict) {
+    for (const std::string_view text :
+         {"", "ascii only", "\xC3\xA9t\xC3\xA9", "\xE2\x82\xAC 5", "\xF0\x9F\x98\x80!",
+          "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", "a\xF4\x8F\xBF\xBFz",
+          // invalid: stray continuation, overlong, surrogate, above U+10FFFF, cut, bad lead
+          "a\x80"
+          "b",
+          "\xC0\xAF", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xE2\x82", "\xF0\x9F\x98", "\xFF",
+          "\xE2\x82"
+          "A",
+          "\xF0\x9F\x98\x80\xC3"}) {
+        expect_streamed(text);
+    }
+}
+
+TEST(Utf8ValidatorTest, FailsAsSoonAsThePrefixCannotBeValid) {
+    Utf8Validator validator;
+    EXPECT_TRUE(validator.feed("ok \xE2")); // a cut euro sign may still complete
+    EXPECT_TRUE(validator.valid());
+    EXPECT_FALSE(validator.complete());
+    EXPECT_TRUE(validator.feed("\x82"));
+    EXPECT_FALSE(validator.feed("X")); // not its third byte
+    EXPECT_FALSE(validator.valid());
+    EXPECT_FALSE(validator.feed("fine")); // stays failed
+    validator.reset();
+    EXPECT_TRUE(validator.feed("fine"));
+    EXPECT_TRUE(validator.complete());
+
+    Utf8Validator early;
+    EXPECT_FALSE(early.feed("\xE0\x80")); // overlong: fails at its second byte, not at the end
+}
+
 } // namespace
 } // namespace degitx

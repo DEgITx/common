@@ -38,3 +38,4 @@ What becomes easier or harder; follow-up work.
 | [0013](0013-http-messages.md) | HTTP/1.1 messages: one strict incremental parser, the head copied once | Accepted |
 | [0014](0014-http-server.md) | HTTP/1.1 server: one task per connection, streamed exchanges, the server owns framing | Accepted |
 | [0015](0015-http-client.md) | HTTP/1.1 client: a per-origin pool, streamed responses, redirects and decompression built in | Accepted |
+| [0016](0016-websocket-frames.md) | WebSocket frames: an incremental parser that unmasks in place and checks text as it arrives | Accepted |

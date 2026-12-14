@@ -12,6 +12,7 @@ add_subdirectory(degitx/tls)
 add_subdirectory(degitx/url)
 add_subdirectory(degitx/compress)
 add_subdirectory(degitx/http)
+add_subdirectory(degitx/ws)
 
 # degitx::common links every enabled component.
 get_property(_degitx_components GLOBAL PROPERTY DEGITX_COMPONENTS)

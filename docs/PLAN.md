@@ -80,6 +80,14 @@ dropped across origins, limit), gzip / deflate decompression under the body limi
 connect / I/O timeouts, https through `tls` (system roots loaded on the pool, or
 `ClientOptions::tls`), upgrades (`ResponseStream::upgrade`, `Upgraded` now in `upgraded.hpp`),
 `Validators` for conditional requests; ADR 0015. CI for 5a–6c-2a is green (2026-12-14).
+**Stage 7a code complete** (pending CI; stage 7 is split into 7a frames and handshake, 7b the
+connection) — `degitx::ws`: `Opcode`, close codes, `write_header` / `append_frame` /
+`append_close`, word-at-a-time `apply_mask`; incremental `Parser` (roles, unmasking in place,
+all RFC 6455 §5 rules with their close codes 1002 / 1007 / 1009, message size limit from the
+headers, control frames between fragments, UTF-8 checked as it arrives); handshake helpers
+(`accept_key`, `make_key`, `check_request`, `accept_response`, `add_request_fields`,
+`check_response`, subprotocols); new in core: `Utf8Validator`; fuzz target `ws_frame` (and the
+`utf8` target extended); ADR 0016. Next: 7b (`ws::Connection`).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -304,6 +312,10 @@ Fuzz: request parser, response parser, chunked decoder, URL parser.
 
 ### Stage 7 — WebSocket (`degitx::ws`)
 
+Split in two: **7a** = frames, the frame parser and the opening handshake, without I/O (code
+complete, ADR 0016); **7b** = `ws::Connection` over a stream: messages, backpressure,
+keep-alive, closing, broadcast.
+
 - RFC 6455 client and server on top of `http` upgrade: framing, masking, fragmentation,
   control frames, ping/pong keep-alive, close handshake, size limits, UTF-8 validation of text,
   backpressure; sending one pre-serialized frame to many connections without re-encoding.
@@ -467,7 +479,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `cpu_relax.hpp` | `cpu_relax()`, `kCacheLineSize`, `kDestructiveInterferenceSize` | ii |
 | `memory.hpp`, `arena.hpp` | `align_up`, `is_aligned`, `AlignedBuffer`, `MonotonicArena` (`std::pmr::memory_resource`, markers, ASan poisoning), `ArenaScope` | ii, dx |
 | `ascii.hpp`, `strings.hpp` | `ascii_is_*`, `ascii_to_lower/upper`, `ascii_lower/upper(_in_place)`, `iequals`, `istarts_with`, `iends_with`, `AsciiCaseInsensitiveHash/Equal`; `trim*`, `split` (lazy `SplitView`), `split_once` | new |
-| `utf8.hpp` | `utf8_is_valid`, `utf8_valid_prefix`, `utf8_decode`, `utf8_encode`, `utf8_append`, `utf8_sanitize`, `utf8_append_sanitized`, `utf8_truncate` | new |
+| `utf8.hpp` | `utf8_is_valid`, `utf8_valid_prefix`, `utf8_decode`, `utf8_encode`, `utf8_append`, `utf8_sanitize`, `utf8_append_sanitized`, `utf8_truncate`, `Utf8Validator` (stage 7a) | new |
 | `utf16.hpp` | `utf8_to_utf16`, `utf16_to_utf8` (strict), `utf16_to_utf8_lossy` | ii (strict) |
 | `parse.hpp` | `parse_int<T>`, `parse_double` (strict grammar; `strtod_l` "C" fallback on libc++) | ii |
 | `encoding.hpp` | `hex_encode`, `hex_decode(_to)`, `base64_encode/decode`, `base64url_encode/decode` | new |
@@ -509,8 +521,9 @@ ADR 0010).
 `compress::compress`, `decompress`, `Inflater`, `Deflater`, `Format` (done); `http::Request`, `Response`, `Headers`,
 `Version`, `reason_phrase`, `append_head`, `append_chunk`, `RequestParser`, `ResponseParser`, `ParserLimits`,
 `Server`, `ServerOptions`, `Exchange`, `Upgraded`, `Client`, `ClientOptions`, `ClientRequest`,
-`ClientResponse`, `ResponseStream`, `Validators` (done); `ws::Connection`,
-`connect`, `accept`, `FrameParser`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
+`ClientResponse`, `ResponseStream`, `Validators` (done); `ws::Opcode`, `append_frame`,
+`append_close`, `apply_mask`, `Parser`, `accept_key`, `check_request`, `accept_response`,
+`add_request_fields`, `check_response` (done), `ws::Connection`, `connect`, `accept`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
 `MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;
 `bus::Bus`, `Topic<T>`, `Subscription`, `OverflowPolicy`; `sqlite::Database`, `Statement`,

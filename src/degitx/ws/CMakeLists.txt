@@ -1,0 +1,16 @@
+degitx_add_component(ws
+    SOURCES
+        frame.cpp
+        frame.hpp
+        handshake.cpp
+        handshake.hpp
+        parser.cpp
+        parser.hpp
+        ws.hpp
+    PUBLIC_DEPS
+        degitx::core
+        degitx::http
+    PRIVATE_DEPS
+        degitx::crypto
+        degitx::sys
+)
