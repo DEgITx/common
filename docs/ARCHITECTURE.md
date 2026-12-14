@@ -453,8 +453,18 @@ control frames (at most 125 bytes) until whole, checks every rule of RFC 6455 §
 messages from their frame headers, and validates text as it arrives (`Utf8Validator` in core),
 naming the close code for each failure (1002, 1007, 1009). The opening handshake is checking and
 building `http` fields (`check_request`, `accept_response`, `add_request_fields`,
-`check_response`); the HTTP exchange is `http::Server` / `http::Client`'s upgrade. The
-connection over a stream is stage 7b.
+`check_response`); the HTTP exchange is `http::Server` / `http::Client`'s upgrade.
+
+`ws::Connection` (ADR 0017; stage 7b) runs over the upgraded stream. `receive()` is the one
+reader: it returns whole messages (a view into the receive buffer when the message arrived in
+one piece), answers pings, runs the keep-alive (a ping after `ping_interval` of silence, failure
+after `ping_timeout`) and completes the closing handshake. Sends from any number of tasks write
+whole frames under a fair async mutex and complete when written, so a slow peer is
+backpressure on the sender (bounded by `write_timeout`); a pong due during a send is written
+right after it instead of making the reader wait. `PreparedMessage` encodes a server frame once
+for a broadcast. A failure is recorded once and cancels the other operations through the
+connection's stop source. `ws::accept` (over `http::Exchange`: 400 / 426, subprotocol choice)
+and `ws::connect` (ws / wss URLs through `http::Client`) open connections.
 
 ### 6.7 Logging and metrics
 

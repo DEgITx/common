@@ -87,7 +87,15 @@ all RFC 6455 §5 rules with their close codes 1002 / 1007 / 1009, message size l
 headers, control frames between fragments, UTF-8 checked as it arrives); handshake helpers
 (`accept_key`, `make_key`, `check_request`, `accept_response`, `add_request_fields`,
 `check_response`, subprotocols); new in core: `Utf8Validator`; fuzz target `ws_frame` (and the
-`utf8` target extended); ADR 0016. Next: 7b (`ws::Connection`).
+`utf8` target extended); ADR 0016.
+**Stage 7b code complete** (pending CI) — `ws::Connection` over an upgraded stream: whole
+messages from `receive()` (no copy for one-piece messages; cancellation keeps partial ones),
+pings answered, keep-alive (`ping_interval` / `ping_timeout`), closing handshake from either
+side with `close_timeout`, sends serialized whole under a fair mutex and completed when
+written (backpressure, `write_timeout`), pongs deferred past a send in progress, client masking
+in 16 KiB pieces with batched random keys, `PreparedMessage` for broadcast, failures final and
+cancelling the other operations; `ws::accept` (400 / 426, subprotocols) and `ws::connect`
+(ws / wss through `http::Client`); ADR 0017. Next: stage 8 (XML and text).
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -313,8 +321,9 @@ Fuzz: request parser, response parser, chunked decoder, URL parser.
 ### Stage 7 — WebSocket (`degitx::ws`)
 
 Split in two: **7a** = frames, the frame parser and the opening handshake, without I/O (code
-complete, ADR 0016); **7b** = `ws::Connection` over a stream: messages, backpressure,
-keep-alive, closing, broadcast.
+complete, ADR 0016); **7b** = `ws::Connection` over a stream: messages, backpressure, keep-alive,
+closing, broadcast (code complete, ADR 0017). Deferred until a consumer needs them: streaming a
+message in pieces, user pings.
 
 - RFC 6455 client and server on top of `http` upgrade: framing, masking, fragmentation,
   control frames, ping/pong keep-alive, close handshake, size limits, UTF-8 validation of text,
@@ -523,7 +532,7 @@ ADR 0010).
 `Server`, `ServerOptions`, `Exchange`, `Upgraded`, `Client`, `ClientOptions`, `ClientRequest`,
 `ClientResponse`, `ResponseStream`, `Validators` (done); `ws::Opcode`, `append_frame`,
 `append_close`, `apply_mask`, `Parser`, `accept_key`, `check_request`, `accept_response`,
-`add_request_fields`, `check_response` (done), `ws::Connection`, `connect`, `accept`; `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
+`add_request_fields`, `check_response`, `ws::Connection`, `PreparedMessage`, `connect`, `accept` (done); `text::decode_to_utf8`, `Charset`, `decode_html_entities`,
 `html_to_text`, `normalize_whitespace`; `xml::Reader`, `Event`, `Document`; `mail::MimeMessage`,
 `MimePart`, `parse_mime`, `ImapClient`; `cron::Expression`, `Scheduler`, `OverlapPolicy`;
 `bus::Bus`, `Topic<T>`, `Subscription`, `OverflowPolicy`; `sqlite::Database`, `Statement`,

@@ -1,5 +1,7 @@
 degitx_add_component(ws
     SOURCES
+        connection.cpp
+        connection.hpp
         frame.cpp
         frame.hpp
         handshake.cpp
