@@ -58,7 +58,8 @@ struct ParserLimits {
     // The start line, the header fields and the empty line after them, with leading empty lines.
     std::size_t max_head_size = std::size_t{64} * 1024;
     std::size_t max_header_count = 128;
-    // The body after chunked decoding; Content-Length above it is refused at the head.
+    // The body after chunked decoding; Content-Length above it is refused at the head. A body
+    // read until the connection closes is reported up to the limit, then the next byte fails.
     std::uint64_t max_body_size = std::uint64_t{64} * 1024 * 1024;
     // The trailer fields after a chunked body, with their line ends.
     std::size_t max_trailer_size = std::size_t{16} * 1024;

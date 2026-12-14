@@ -133,8 +133,16 @@ TEST_P(IoTest, PeerCloseIsReadableEndOfStream) {
     pair.a.close();
     run_until(*loop, [&] { return seen.has_value(); });
     EXPECT_TRUE(seen->readable());
-    EXPECT_EQ(drain(pair.b), 10U); // the data before the end is still there
+    std::size_t received = drain(pair.b); // the data before the end is still there
+    // The data can be reported before the FIN arrives (poll on macOS in CI): then the read
+    // would block, and the end of stream comes with a later report.
     std::array<char, 8> buffer{};
+    for (int reports = 0; receive_some(pair.b, buffer) != 0 && reports < 10; ++reports) {
+        seen.reset();
+        run_until(*loop, [&] { return seen.has_value(); });
+        received += drain(pair.b);
+    }
+    EXPECT_EQ(received, 10U);
     EXPECT_EQ(receive_some(pair.b, buffer), 0); // then the end of stream
 }
 

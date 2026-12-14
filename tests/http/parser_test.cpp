@@ -462,6 +462,18 @@ TEST(ResponseParserTest, BodyUntilClose) {
     const Result<ParseResult> over = limited.parse("5");
     ASSERT_FALSE(over.has_value());
     EXPECT_EQ(over.error().code(), Errc::limit_exceeded);
+
+    // At once, the bytes up to the limit are still body before the error, as in pieces above
+    // (found by the response fuzzer).
+    ResponseParser at_once(ParserLimits{.max_body_size = 4});
+    ASSERT_TRUE(at_once.parse("HTTP/1.1 200 OK\r\n\r\n"));
+    const Result<ParseResult> first = at_once.parse("12345");
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->status, ParseStatus::body);
+    EXPECT_EQ(first->body, "1234");
+    const Result<ParseResult> rest = at_once.parse("5");
+    ASSERT_FALSE(rest.has_value());
+    EXPECT_EQ(rest.error().code(), Errc::limit_exceeded);
 }
 
 TEST(ResponseParserTest, ResponsesWithoutBodies) {

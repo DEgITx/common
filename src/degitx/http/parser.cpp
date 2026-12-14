@@ -203,15 +203,21 @@ Result<ParseResult> ParserCore::step(std::string_view input) {
         return ParseResult{
             .status = ParseStatus::body, .consumed = size, .body = input.substr(0, size)};
     }
-    case State::close_body:
+    case State::close_body: {
         if (input.empty()) {
             return ParseResult{};
         }
-        if (input.size() > limits_.max_body_size - body_size_) {
+        // Up to the limit the bytes are body, whatever the split: the error comes only when a
+        // byte past it arrives, so a body read whole and in pieces reports the same.
+        const auto size = static_cast<std::size_t>(
+            std::min<std::uint64_t>(limits_.max_body_size - body_size_, input.size()));
+        if (size == 0) {
             return Error{Errc::limit_exceeded, "http: body too large"};
         }
-        body_size_ += input.size();
-        return ParseResult{.status = ParseStatus::body, .consumed = input.size(), .body = input};
+        body_size_ += size;
+        return ParseResult{
+            .status = ParseStatus::body, .consumed = size, .body = input.substr(0, size)};
+    }
     case State::chunk_line:
     case State::chunk_data:
     case State::chunk_data_end:
