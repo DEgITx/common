@@ -106,7 +106,9 @@ jobs:
 
       - name: Install 32-bit Linux libraries
         if: runner.os == 'Linux' && contains(matrix.preset, '-x86-')
-        run: sudo apt-get install -y g++-14-multilib
+        # g++-14 builds our code; vcpkg's x86-linux triplet builds the dependencies with the
+        # default compiler (c++ = g++-13 on Ubuntu 24.04) and -m32, so both need 32-bit libraries.
+        run: sudo apt-get install -y g++-multilib g++-14-multilib
 
       - name: Install Android toolchain
         if: startsWith(matrix.preset, 'android-')
@@ -139,4 +141,5 @@ jobs:
             build/${{ matrix.preset }}/Testing/Temporary/LastTest*.log
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
             build/${{ matrix.preset }}/CMakeFiles/CMakeConfigureLog.yaml
+            ${{ runner.temp }}/vcpkg/buildtrees/*/*.log
           if-no-files-found: ignore

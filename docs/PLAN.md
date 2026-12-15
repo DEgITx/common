@@ -390,8 +390,8 @@ Fuzz: MIME parser, IMAP response parser. Tests against a fake IMAP server in `te
 
 ### Stage 13 — librats migration
 
-Scoped 2026-12-15. librats moves onto common entirely (C++20, 64-bit only, common as a public
-dependency); its own plan is `COMMON_MIGRATION.md` in the librats repository. This stage is what
+Scoped 2026-12-15. librats moves onto common entirely (C++20, common as a public dependency;
+32-bit Android ABIs stay, through ADR 0018); its own plan is `COMMON_MIGRATION.md` in the librats repository. This stage is what
 common adds for it. Split into steps that can land independently:
 
 - **13a install/export** — `install()` + `export()`, a `degitx-config.cmake` for
