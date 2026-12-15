@@ -15,7 +15,7 @@
 
 #include <cstddef>
 
-#if DEGITX_COMPILER_MSVC && DEGITX_ARCH_X64
+#if DEGITX_COMPILER_MSVC && DEGITX_ARCH_X86_FAMILY
 #include <emmintrin.h>
 #elif DEGITX_COMPILER_MSVC && DEGITX_ARCH_ARM64
 #include <intrin.h>
@@ -23,7 +23,7 @@
 
 namespace degitx {
 
-// Apple Silicon has 128-byte lines; other supported x64 and arm64 cores have 64-byte lines.
+// Apple Silicon has 128-byte lines; other supported x86 and arm cores have 64-byte lines.
 #if DEGITX_OS_APPLE && DEGITX_ARCH_ARM64
 inline constexpr std::size_t kCacheLineSize = 128;
 #else
@@ -37,16 +37,19 @@ inline constexpr std::size_t kDestructiveInterferenceSize = 128;
 // Tells the CPU that the thread is spin-waiting: frees pipeline resources for the sibling
 // hyper-thread, saves power and avoids the memory-order mis-speculation penalty when the
 // awaited value changes. On arm64 `isb` is used instead of `yield`, which is a no-op on most
-// cores; `isb` stalls for a short time similar to x64 `pause`.
+// cores; `isb` stalls for a short time similar to x64 `pause`. 32-bit arm uses `yield`, the hint
+// ARMv7 cores (and the Linux kernel) use for spinning.
 inline void cpu_relax() noexcept {
-#if DEGITX_COMPILER_MSVC && DEGITX_ARCH_X64
+#if DEGITX_COMPILER_MSVC && DEGITX_ARCH_X86_FAMILY
     _mm_pause();
 #elif DEGITX_COMPILER_MSVC && DEGITX_ARCH_ARM64
     __isb(_ARM64_BARRIER_SY);
-#elif DEGITX_ARCH_X64
+#elif DEGITX_ARCH_X86_FAMILY
     __builtin_ia32_pause();
-#else
+#elif DEGITX_ARCH_ARM64
     __asm__ __volatile__("isb sy" ::: "memory");
+#else
+    __asm__ __volatile__("yield" ::: "memory");
 #endif
 }
 

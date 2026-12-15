@@ -82,8 +82,8 @@ struct Cache {
 } // namespace
 
 void detail::detect_cpu_features(CpuInfo& info) {
-#if DEGITX_ARCH_X64
-    detect_x64_features(info);
+#if DEGITX_ARCH_X86_FAMILY
+    detect_x86_features(info);
 #else
     info.arch = CpuArch::arm64;
     info.brand = processor_name();

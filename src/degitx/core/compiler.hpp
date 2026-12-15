@@ -81,10 +81,12 @@
 #define DEGITX_DEBUG_BREAK() __debugbreak()
 #elif DEGITX_COMPILER_CLANG
 #define DEGITX_DEBUG_BREAK() __builtin_debugtrap()
-#elif DEGITX_ARCH_X64
+#elif DEGITX_ARCH_X86_FAMILY
 #define DEGITX_DEBUG_BREAK() __asm__ volatile("int3")
-#else
+#elif DEGITX_ARCH_ARM64
 #define DEGITX_DEBUG_BREAK() __asm__ volatile("brk #0xf000")
+#else
+#define DEGITX_DEBUG_BREAK() __builtin_trap()
 #endif
 
 // Optimizer hint that control never reaches this point (C++23 std::unreachable). Undefined

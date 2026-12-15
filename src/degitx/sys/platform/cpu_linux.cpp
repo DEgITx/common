@@ -1,4 +1,4 @@
-// Linux and Android: sysfs for the topology, getauxval for arm64 features.
+// Linux and Android: sysfs for the topology, getauxval for arm features.
 
 #include <degitx/core/parse.hpp>
 #include <degitx/core/platform.hpp>
@@ -10,7 +10,7 @@
 #include <degitx/sys/thread.hpp>
 
 #include <sched.h>
-#if DEGITX_ARCH_ARM64
+#if DEGITX_ARCH_ARM_FAMILY
 #include <sys/auxv.h>
 #endif
 
@@ -78,7 +78,7 @@ std::string cpu_dir(int cpu) {
     return std::format("/sys/devices/system/cpu/cpu{}", cpu);
 }
 
-#if DEGITX_ARCH_ARM64
+#if DEGITX_ARCH_ARM_FAMILY
 std::string_view implementer_name(unsigned long code) {
     switch (code) {
     case 0x41:
@@ -129,8 +129,29 @@ void read_cpuinfo(CpuInfo& info) {
 } // namespace
 
 void detail::detect_cpu_features(CpuInfo& info) {
-#if DEGITX_ARCH_X64
-    detect_x64_features(info);
+#if DEGITX_ARCH_X86_FAMILY
+    detect_x86_features(info);
+#elif DEGITX_ARCH_ARM32
+    info.arch = CpuArch::arm;
+    read_cpuinfo(info);
+    // Bits of AT_HWCAP / AT_HWCAP2 from the arm (32-bit) <asm/hwcap.h>; the crypto and CRC
+    // instructions are reported when an ARMv8 core runs AArch32 code.
+    const unsigned long hwcap = ::getauxval(AT_HWCAP);
+    const unsigned long hwcap2 = ::getauxval(AT_HWCAP2);
+    const auto has = [](unsigned long caps, unsigned index) {
+        return ((caps >> index) & 1U) != 0;
+    };
+    CpuFeatureSet& f = info.features;
+    f.set(CpuFeature::neon, has(hwcap, 12));
+    f.set(CpuFeature::fp16, has(hwcap, 23)); // ASIMDHP
+    f.set(CpuFeature::dotprod, has(hwcap, 24));
+    f.set(CpuFeature::bf16, has(hwcap, 26));
+    f.set(CpuFeature::i8mm, has(hwcap, 27));
+    f.set(CpuFeature::aes, has(hwcap2, 0));
+    f.set(CpuFeature::pmull, has(hwcap2, 1));
+    f.set(CpuFeature::sha1, has(hwcap2, 2));
+    f.set(CpuFeature::sha2, has(hwcap2, 3));
+    f.set(CpuFeature::crc32, has(hwcap2, 4));
 #else
     info.arch = CpuArch::arm64;
     read_cpuinfo(info);

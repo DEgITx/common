@@ -6,9 +6,9 @@
 namespace degitx::detail {
 
 struct CpuFeatures {
-    bool sse42 = false;     // x64: CRC32 (Castagnoli) instruction, SSE4.2 string ops
-    bool pclmul = false;    // x64: carry-less multiply
-    bool arm_crc32 = false; // arm64: CRC32 / CRC32C instructions
+    bool sse42 = false;     // x86/x64: CRC32 (Castagnoli) instruction, SSE4.2 string ops
+    bool pclmul = false;    // x86/x64: carry-less multiply
+    bool arm_crc32 = false; // arm64, ARMv8 in AArch32: CRC32 / CRC32C instructions
 };
 
 // Detected once, on first use; thread-safe.

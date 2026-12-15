@@ -80,6 +80,14 @@
       }
     },
     {
+      "name": "x86-windows",
+      "hidden": true,
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x86-windows-static-md",
+        "DEGITX_EXPECTED_POINTER_SIZE": "4"
+      }
+    },
+    {
       "name": "mingw",
       "hidden": true,
       "inherits": "base",
@@ -123,6 +131,16 @@
       }
     },
     {
+      "name": "linux-gcc-x86",
+      "hidden": true,
+      "inherits": "linux-gcc",
+      "cacheVariables": {
+        "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/linux-x86.cmake",
+        "VCPKG_TARGET_TRIPLET": "x86-linux",
+        "DEGITX_EXPECTED_POINTER_SIZE": "4"
+      }
+    },
+    {
       "name": "macos",
       "hidden": true,
       "inherits": "base",
@@ -150,6 +168,20 @@
         "ANDROID_ABI": "arm64-v8a",
         "ANDROID_PLATFORM": "android-24",
         "ANDROID_STL": "c++_static"
+      }
+    },
+    {
+      "name": "android-arm",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+        "VCPKG_TARGET_TRIPLET": "arm-android-api24",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/triplets",
+        "ANDROID_ABI": "armeabi-v7a",
+        "ANDROID_PLATFORM": "android-24",
+        "ANDROID_STL": "c++_static",
+        "DEGITX_EXPECTED_POINTER_SIZE": "4"
       }
     },
     {
@@ -192,6 +224,24 @@
       "displayName": "Windows clang-cl Release (+bench)",
       "inherits": [
         "clangcl",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "windows-msvc-x86-debug",
+      "displayName": "Windows MSVC x86 Debug (. tools/dev-env.ps1 -Arch x86)",
+      "inherits": [
+        "x86-windows",
+        "msvc",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "windows-msvc-x86-release",
+      "displayName": "Windows MSVC x86 Release (+bench)",
+      "inherits": [
+        "x86-windows",
+        "msvc",
         "cfg-release"
       ]
     },
@@ -266,6 +316,22 @@
       }
     },
     {
+      "name": "linux-gcc-x86-debug",
+      "displayName": "Linux GCC x86 (32-bit) Debug",
+      "inherits": [
+        "linux-gcc-x86",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "linux-gcc-x86-asan",
+      "displayName": "Linux GCC x86 (32-bit) ASan+UBSan",
+      "inherits": [
+        "linux-gcc-x86",
+        "cfg-asan"
+      ]
+    },
+    {
       "name": "macos-clang-debug",
       "displayName": "macOS Apple Clang Debug",
       "inherits": [
@@ -312,6 +378,22 @@
         "android-arm64",
         "cfg-release"
       ]
+    },
+    {
+      "name": "android-arm-debug",
+      "displayName": "Android armeabi-v7a Debug (run tests with tools/android-test.ps1)",
+      "inherits": [
+        "android-arm",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "android-arm-release",
+      "displayName": "Android armeabi-v7a Release (+bench)",
+      "inherits": [
+        "android-arm",
+        "cfg-release"
+      ]
     }
   ],
   "buildPresets": [
@@ -334,6 +416,14 @@
     {
       "name": "windows-clangcl-release",
       "configurePreset": "windows-clangcl-release"
+    },
+    {
+      "name": "windows-msvc-x86-debug",
+      "configurePreset": "windows-msvc-x86-debug"
+    },
+    {
+      "name": "windows-msvc-x86-release",
+      "configurePreset": "windows-msvc-x86-release"
     },
     {
       "name": "windows-mingw-debug",
@@ -368,6 +458,14 @@
       "configurePreset": "linux-clang-fuzz"
     },
     {
+      "name": "linux-gcc-x86-debug",
+      "configurePreset": "linux-gcc-x86-debug"
+    },
+    {
+      "name": "linux-gcc-x86-asan",
+      "configurePreset": "linux-gcc-x86-asan"
+    },
+    {
       "name": "macos-clang-debug",
       "configurePreset": "macos-clang-debug"
     },
@@ -390,6 +488,14 @@
     {
       "name": "android-arm64-release",
       "configurePreset": "android-arm64-release"
+    },
+    {
+      "name": "android-arm-debug",
+      "configurePreset": "android-arm-debug"
+    },
+    {
+      "name": "android-arm-release",
+      "configurePreset": "android-arm-release"
     }
   ],
   "testPresets": [
@@ -430,6 +536,16 @@
       "inherits": "test-base"
     },
     {
+      "name": "windows-msvc-x86-debug",
+      "configurePreset": "windows-msvc-x86-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-msvc-x86-release",
+      "configurePreset": "windows-msvc-x86-release",
+      "inherits": "test-base"
+    },
+    {
       "name": "windows-mingw-debug",
       "configurePreset": "windows-mingw-debug",
       "inherits": "test-base"
@@ -467,6 +583,16 @@
     {
       "name": "linux-clang-fuzz",
       "configurePreset": "linux-clang-fuzz",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-gcc-x86-debug",
+      "configurePreset": "linux-gcc-x86-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-gcc-x86-asan",
+      "configurePreset": "linux-gcc-x86-asan",
       "inherits": "test-base"
     },
     {
@@ -580,6 +706,40 @@
       ]
     },
     {
+      "name": "windows-msvc-x86-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-x86-debug"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-x86-debug"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-x86-debug"
+        }
+      ]
+    },
+    {
+      "name": "windows-msvc-x86-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-x86-release"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-x86-release"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-x86-release"
+        }
+      ]
+    },
+    {
       "name": "windows-mingw-debug",
       "steps": [
         {
@@ -716,6 +876,40 @@
       ]
     },
     {
+      "name": "linux-gcc-x86-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-x86-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-x86-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-x86-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-x86-asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-x86-asan"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-x86-asan"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-x86-asan"
+        }
+      ]
+    },
+    {
       "name": "macos-clang-debug",
       "steps": [
         {
@@ -806,6 +1000,32 @@
         {
           "type": "build",
           "name": "android-arm64-release"
+        }
+      ]
+    },
+    {
+      "name": "android-arm-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm-debug"
+        },
+        {
+          "type": "build",
+          "name": "android-arm-debug"
+        }
+      ]
+    },
+    {
+      "name": "android-arm-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm-release"
+        },
+        {
+          "type": "build",
+          "name": "android-arm-release"
         }
       ]
     }

@@ -51,15 +51,64 @@
 #define DEGITX_OS_POSIX (!DEGITX_OS_WINDOWS)
 
 // --- Architecture ----------------------------------------------------------------------------
+//
+// Exactly one of X64, X86_32, ARM64, ARM32 is 1. X86_32 is i686 with SSE2 (x87-only builds get
+// different floating-point results); ARM32 is ARMv7-A or newer in AArch32 mode. The FAMILY macros
+// group an instruction set's 32- and 64-bit forms (CPUID, cache geometry); 64BIT is 1 on 64-bit
+// targets, where pointers and std::size_t have 64 bits.
 
 #if defined(_M_X64) || defined(__x86_64__)
 #define DEGITX_ARCH_X64 1
-#define DEGITX_ARCH_ARM64 0
+#elif defined(_M_IX86) || defined(__i386__)
+#define DEGITX_ARCH_X86_32 1
 #elif defined(_M_ARM64) || defined(__aarch64__)
-#define DEGITX_ARCH_X64 0
 #define DEGITX_ARCH_ARM64 1
+#elif defined(__arm__)
+#define DEGITX_ARCH_ARM32 1
 #else
-#error "degitx: unsupported architecture (x64 and arm64 only)"
+#error "degitx: unsupported architecture (x64, x86, arm64 and armv7 only)"
+#endif
+
+#ifndef DEGITX_ARCH_X64
+#define DEGITX_ARCH_X64 0
+#endif
+#ifndef DEGITX_ARCH_X86_32
+#define DEGITX_ARCH_X86_32 0
+#endif
+#ifndef DEGITX_ARCH_ARM64
+#define DEGITX_ARCH_ARM64 0
+#endif
+#ifndef DEGITX_ARCH_ARM32
+#define DEGITX_ARCH_ARM32 0
+#endif
+
+#define DEGITX_ARCH_X86_FAMILY (DEGITX_ARCH_X64 || DEGITX_ARCH_X86_32)
+#define DEGITX_ARCH_ARM_FAMILY (DEGITX_ARCH_ARM64 || DEGITX_ARCH_ARM32)
+#define DEGITX_ARCH_64BIT (DEGITX_ARCH_X64 || DEGITX_ARCH_ARM64)
+
+// Nested checks: each macro is only evaluated where it is guaranteed to exist (-Wundef).
+#if DEGITX_ARCH_X86_32
+#if defined(_MSC_VER) && defined(__clang__)
+// Clang (19) cannot compile coroutines for the 32-bit MSVC ABI: an argument of a non-trivially
+// copyable type passed by value (`inalloca`) inside a coroutine is miscompiled, and symmetric
+// transfer fails in the backend ("failed to perform tail call elimination on a call site marked
+// musttail"). cl.exe is fine; Clang on 32-bit Linux and Android is not affected.
+#error "degitx: clang-cl is not supported for 32-bit x86 Windows (coroutine codegen); use MSVC"
+#elif defined(_MSC_VER)
+#if _M_IX86_FP < 2
+#error "degitx: 32-bit x86 requires SSE2 (/arch:SSE2, the MSVC default)"
+#endif
+#elif !defined(__SSE2__) || !defined(__SSE2_MATH__)
+#error "degitx: 32-bit x86 requires SSE2 floating point (-msse2 -mfpmath=sse)"
+#endif
+#endif
+
+#if DEGITX_ARCH_ARM32
+#if defined(_M_ARM)
+#error "degitx: 32-bit arm Windows is not supported"
+#elif __ARM_ARCH < 7
+#error "degitx: 32-bit arm requires ARMv7-A or newer"
+#endif
 #endif
 
 // --- Compiler --------------------------------------------------------------------------------
@@ -122,6 +171,7 @@
 #endif
 #endif
 
-static_assert(sizeof(void*) == 8, "degitx: only 64-bit targets are supported");
+static_assert(sizeof(void*) == (DEGITX_ARCH_64BIT ? 8 : 4),
+              "degitx: pointer size does not match the detected architecture");
 static_assert(std::endian::native == std::endian::little,
               "degitx: only little-endian targets are supported");

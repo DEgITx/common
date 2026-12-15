@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+
 namespace {
 
 TEST(Platform, ExactlyOneOperatingSystem) {
@@ -16,7 +18,15 @@ TEST(Platform, DerivedOperatingSystemGroups) {
 }
 
 TEST(Platform, ExactlyOneArchitecture) {
-    EXPECT_EQ(DEGITX_ARCH_X64 + DEGITX_ARCH_ARM64, 1);
+    EXPECT_EQ(DEGITX_ARCH_X64 + DEGITX_ARCH_X86_32 + DEGITX_ARCH_ARM64 + DEGITX_ARCH_ARM32, 1);
+}
+
+TEST(Platform, DerivedArchitectureGroups) {
+    EXPECT_EQ(DEGITX_ARCH_X86_FAMILY, DEGITX_ARCH_X64 || DEGITX_ARCH_X86_32);
+    EXPECT_EQ(DEGITX_ARCH_ARM_FAMILY, DEGITX_ARCH_ARM64 || DEGITX_ARCH_ARM32);
+    EXPECT_EQ(DEGITX_ARCH_64BIT, DEGITX_ARCH_X64 || DEGITX_ARCH_ARM64);
+    EXPECT_EQ(sizeof(void*), DEGITX_ARCH_64BIT ? 8U : 4U);
+    EXPECT_EQ(sizeof(std::size_t), sizeof(void*));
 }
 
 TEST(Platform, ExactlyOneCompilerFamily) {

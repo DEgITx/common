@@ -141,7 +141,7 @@ algorithms are reused, code is rewritten to common's style, API and error model.
 | 10 | SQLite | `sqlite` | dxdemon storage | 4 |
 | 11 | Service host | `service` | dxdemon daemon | 3, 4 |
 | 12 | Mail | `mail` | dxdemon IMAP source | 5, 8 |
-| 13 | librats migration | to be scoped | librats | 4, 5 |
+| 13 | librats migration | install, iOS, `async`/`net` for callbacks, UDP, interface monitor, `crypto` AEAD/X25519/BLAKE2, `bencode` | librats | 4, 5 |
 
 Stages 2, 3 and 8 depend only on core and can proceed in parallel with each other;
 stages 9–11 can proceed in parallel after 4.
@@ -156,7 +156,8 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
 - Root `CMakeLists.txt`; `cmake/` helpers: `degitx_add_component(name SOURCES ... DEPS ...
   PLATFORM_SOURCES windows=... linux=... apple=... android=...)`, `degitx_add_test`,
   `degitx_add_bench`, `degitx_add_fuzz`; options; target-scoped warnings and sanitizers;
-  generated `<degitx/config.hpp>`; configure-time checks (64-bit, little-endian, compiler minimums).
+  generated `<degitx/config.hpp>`; configure-time checks (pointer size, little-endian, compiler
+  minimums).
 - `CMakePresets.json` with configure/build/test/workflow presets:
   - `windows-msvc-{debug,release,asan}`, `windows-clangcl-{debug,release}`
   - `linux-gcc-{debug,release}`, `linux-clang-{debug,release,asan,tsan,fuzz}`
@@ -389,10 +390,42 @@ Fuzz: MIME parser, IMAP response parser. Tests against a fake IMAP server in `te
 
 ### Stage 13 — librats migration
 
-Scoped when librats starts moving. Expected content: UDP batching (`sendmmsg`/`recvmmsg`,
-GSO), bencode codec, AEAD and key agreement (ChaCha20-Poly1305, X25519, BLAKE2) moving
-from librats into `crypto`, network interface change monitoring, librats reactors running on
-`async::EventLoop` through the callback API.
+Scoped 2026-12-15. librats moves onto common entirely (C++20, 64-bit only, common as a public
+dependency); its own plan is `COMMON_MIGRATION.md` in the librats repository. This stage is what
+common adds for it. Split into steps that can land independently:
+
+- **13a install/export** — `install()` + `export()`, a `degitx-config.cmake` for
+  `find_package(degitx)` with components, versioned; resolves open question 8. librats installs
+  headers that include `<degitx/...>`, so its consumers need common installed. Consumers that
+  embed both (dxdemon + librats) must share one common: document `if(NOT TARGET degitx::core)`.
+- **13b iOS** — preset and CI (platform milestone P2); librats ships an xcframework and a
+  React Native module.
+- **13c async for a reactor** — what librats' transport reactor needs from `EventLoop` through the
+  callback API: a loop group (N loops on named threads, start / stop / join; generic, also for
+  dxdemon) if it stays small; a per-turn hook only if `defer` measures worse for librats'
+  dirty-flush batching. Benchmarks: librats' poller and transport suites against their baseline.
+- **13d net from callbacks** — callback use of `net` sockets without coroutines: non-blocking TCP
+  connect, and a callback watch that shares the socket's poller registration with its internal
+  `Readiness` (today a second `watch` on `native_handle()` would collide). ADR.
+- **13e UDP** — batched I/O on `UdpSocket` from librats `core/udp_io` (`sendmmsg` / `recvmmsg`,
+  `UDP_SEGMENT` / `UDP_GRO`, Windows USO / URO, per-socket fallback when the kernel refuses);
+  multicast join / leave per interface (v4 and v6), multicast TTL and loop, `SO_REUSEPORT`,
+  `IP_PKTINFO` / `IPV6_RECVPKTINFO`. Benchmarks: datagrams/s and bytes/s on loopback, batch vs
+  single.
+- **13f interface monitor** — `net::InterfaceMonitor` on an `EventLoop`: netlink (Linux,
+  Android), `PF_ROUTE` (macOS, iOS, BSD), `NotifyIpInterfaceChange` (Windows); debounced change
+  callback plus the `network_interfaces()` snapshot.
+- **13g crypto** — X25519, ChaCha20, Poly1305, ChaCha20-Poly1305 (in place too), BLAKE2s and
+  BLAKE2b (keyed). Test vectors RFC 7748 / 8439 / 7693 plus Wycheproof, constant-time code,
+  benchmarks against librats' current implementations (ported curve25519-donna, poly1305-donna,
+  noise-c) — not slower. Noise itself stays in librats (one consumer). ADR.
+- **13h bencode** — `degitx::bencode`: zero-copy decode over a `span` with depth / size / count
+  limits, `Result` errors, encoder producing canonical output, raw-span access to a sub-value
+  (BitTorrent hashes the verbatim info dict); fuzz target. Consumers: librats DHT (KRPC) and
+  BitTorrent.
+
+Not in common: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
+UPnP needs `xml` (stage 8) for robust SOAP / device-description parsing.
 
 ---
 
@@ -406,6 +439,7 @@ Platform bring-up runs alongside the stages:
 | P1 | stage 4 | Android tests run on a device via adb for every stage from here on; consider an emulator job in CI |
 | P2 | after stage 6 | iOS arm64 build in CI; tests on the iOS simulator if practical |
 | P3 | stage 11 | service integration tested on Windows, Linux (systemd), macOS (launchd) |
+| P4 | done 2026-12-15 | 32-bit targets (ADR 0018): Windows x86 (MSVC) and Linux i686 (GCC, ASan) with tests in CI, Android armeabi-v7a build in CI and tests on a device |
 
 Locally available on the development machine: Windows (MSVC Build Tools, clang-cl) and an
 Android device via adb. Linux and macOS are verified by CI (and by the user on separate machines).
@@ -423,7 +457,8 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 5. Charset coverage in `text` (binary size vs. coverage) — stage 8.
 6. Local time for cron without tzdb: OS APIs per platform — stage 9.
 7. `io_uring` backend on Linux — only if benchmarks show a real benefit.
-8. Install/export and a vcpkg port — when a consumer that is not a submodule appears.
+8. Install/export and a vcpkg port — install/export is stage 13a (librats installs headers that
+   include common); a vcpkg port still waits for a consumer that needs it.
 9. `MpmcQueue` under N:N contention: with 2 producers + 2 consumers it is slower than a
    mutex + `std::deque` on the hybrid x64 dev machine (~150 vs ~95 ns per item; 1P1C: 8 vs
    49 ns). Padding cells and CAS backoff did not help — the shared positions are the limit.
@@ -538,7 +573,10 @@ ADR 0010).
 `bus::Bus`, `Topic<T>`, `Subscription`, `OverflowPolicy`; `sqlite::Database`, `Statement`,
 `Transaction`, `Migrator`, `AsyncDatabase`; `service::Host`, `run`, `install`/`uninstall`.
 
-**Stage 13 (from librats):** `Bencode`, batched UDP I/O, ChaCha20-Poly1305, X25519, BLAKE2.
+**Stage 13 (for librats):** `bencode` (13h); `UdpSocket` batches, multicast, `IP_PKTINFO` (13e, L
+`core/udp_io`); `InterfaceMonitor` (13f, L `util/network_monitor`); `crypto::X25519`, `ChaCha20`,
+`Poly1305`, `ChaCha20Poly1305`, `Blake2s`, `Blake2b` (13g, L `crypto/*`); loop group (13c);
+callback connect and watch for `net` sockets (13d); install/export (13a); iOS (13b).
 
 **Not taken:** dx `String`/`StringView`/`Span`/`Array`/`Optional` (std instead), dx `HashMap` (unless
 benchmarks demand), dx math and game-specific utilities, crest JSON, librats `logger`/`fs`/`notifier`/

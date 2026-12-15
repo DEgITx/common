@@ -14,10 +14,12 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace degitx::sys {
 namespace {
@@ -191,6 +193,11 @@ Result<MappedFile> MappedFile::open(std::string_view path) {
     if (info.st_size == 0) {
         ::close(fd);
         return MappedFile{}; // mmap rejects a zero length
+    }
+    if (!std::in_range<std::size_t>(info.st_size)) {
+        ::close(fd); // 32-bit targets: the file does not fit into the address space
+        return Error{Errc::limit_exceeded,
+                     std::format("mapping '{}': the file is larger than the address space", path)};
     }
     const auto size = static_cast<std::size_t>(info.st_size);
     const void* view = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);

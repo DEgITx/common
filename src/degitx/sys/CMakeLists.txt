@@ -10,7 +10,7 @@ degitx_add_component(sys
         mapped_file.hpp
         paths.hpp
         platform/cpu_platform.hpp
-        platform/cpu_x64.cpp
+        platform/cpu_x86.cpp
         platform/paths_platform.hpp
         process.hpp
         random.cpp

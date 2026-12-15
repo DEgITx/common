@@ -47,7 +47,7 @@ degitx_add_component(core
         version.hpp
     WINDOWS_SOURCES
         platform/cpu_features_windows.cpp
-        platform/cpuid_x64.hpp
+        platform/cpuid_x86.hpp
         platform/error_platform.hpp
         platform/error_windows.cpp
     POSIX_SOURCES
@@ -57,8 +57,8 @@ degitx_add_component(core
         platform/strtod_posix.cpp
     LINUX_SOURCES
         platform/cpu_features_linux.cpp
-        platform/cpuid_x64.hpp
+        platform/cpuid_x86.hpp
     APPLE_SOURCES
         platform/cpu_features_apple.cpp
-        platform/cpuid_x64.hpp
+        platform/cpuid_x86.hpp
 )

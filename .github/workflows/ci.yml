@@ -40,16 +40,21 @@ jobs:
           - { preset: windows-msvc-release,    os: windows-2022 }
           - { preset: windows-msvc-asan,       os: windows-2022 }
           - { preset: windows-clangcl-release, os: windows-2022 }
+          - { preset: windows-msvc-x86-debug,   os: windows-2022, msvc_arch: amd64_x86 }
+          - { preset: windows-msvc-x86-release, os: windows-2022, msvc_arch: amd64_x86 }
           - { preset: linux-gcc-debug,         os: ubuntu-24.04 }
           - { preset: linux-gcc-release,       os: ubuntu-24.04 }
           - { preset: linux-clang-debug,       os: ubuntu-24.04 }
           - { preset: linux-clang-asan,        os: ubuntu-24.04 }
           - { preset: linux-clang-tsan,        os: ubuntu-24.04 }
           - { preset: linux-clang-fuzz,        os: ubuntu-24.04 }
+          - { preset: linux-gcc-x86-debug,     os: ubuntu-24.04 }
+          - { preset: linux-gcc-x86-asan,      os: ubuntu-24.04 }
           - { preset: macos-clang-debug,       os: macos-15 }
           - { preset: macos-clang-release,     os: macos-15 }
           - { preset: macos-clang-asan,        os: macos-15 }
           - { preset: android-arm64-release,   os: ubuntu-24.04 }
+          - { preset: android-arm-release,     os: ubuntu-24.04 }
 
     steps:
       - uses: actions/checkout@v7
@@ -80,7 +85,8 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
+          # x86 presets need the x86 target environment (x64-hosted tools).
+          arch: ${{ matrix.msvc_arch || 'x64' }}
 
       - name: Install Linux toolchain
         if: runner.os == 'Linux' && !startsWith(matrix.preset, 'android-')
@@ -97,6 +103,10 @@ jobs:
           # Sanitizer runtimes cannot map their shadow memory with the default ASLR entropy of
           # recent kernels.
           sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Install 32-bit Linux libraries
+        if: runner.os == 'Linux' && contains(matrix.preset, '-x86-')
+        run: sudo apt-get install -y g++-14-multilib
 
       - name: Install Android toolchain
         if: startsWith(matrix.preset, 'android-')

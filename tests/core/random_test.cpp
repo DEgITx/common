@@ -229,7 +229,7 @@ TEST(UniformBelowTest, StaysInRangeAndCoversIt) {
     }
     std::array<int, 7> seen{};
     for (int i = 0; i < 700; ++i) {
-        ++seen[uniform_below(rng, 7)];
+        ++seen[static_cast<std::size_t>(uniform_below(rng, 7))];
     }
     for (const int count : seen) {
         EXPECT_GT(count, 0);
@@ -242,7 +242,7 @@ TEST(UniformBelowTest, IsUniform) {
     constexpr int kSamples = 100000;
     std::array<int, 10> counts{};
     for (int i = 0; i < kSamples; ++i) {
-        ++counts[uniform_below(rng, counts.size())];
+        ++counts[static_cast<std::size_t>(uniform_below(rng, counts.size()))];
     }
     double chi_square = 0;
     constexpr double kExpected = kSamples / 10.0;

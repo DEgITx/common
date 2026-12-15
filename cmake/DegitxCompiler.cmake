@@ -22,8 +22,29 @@ else()
     message(FATAL_ERROR "degitx: unsupported target system '${CMAKE_SYSTEM_NAME}'")
 endif()
 
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "degitx: only 64-bit targets are supported")
+# 64-bit and 32-bit targets (x64, arm64; x86 with SSE2, armv7). A preset for a 32-bit target sets
+# DEGITX_EXPECTED_POINTER_SIZE, so a build in the wrong toolchain environment (an x64 MSVC shell for
+# an x86 preset) stops here instead of producing binaries for the other architecture.
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "degitx: unsupported pointer size '${CMAKE_SIZEOF_VOID_P}'")
+endif()
+if(DEFINED DEGITX_EXPECTED_POINTER_SIZE AND NOT CMAKE_SIZEOF_VOID_P EQUAL DEGITX_EXPECTED_POINTER_SIZE)
+    message(FATAL_ERROR
+        "degitx: the preset targets ${DEGITX_EXPECTED_POINTER_SIZE}-byte pointers, but the compiler "
+        "produces ${CMAKE_SIZEOF_VOID_P}-byte ones. On Windows enter the matching environment "
+        "(. tools/dev-env.ps1 -Arch x86 for x86 presets) in a new shell and configure with --fresh.")
+endif()
+
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+#if !defined(__i386__) && !defined(_M_IX86)
+#error not x86
+#endif
+int main() { return 0; }" DEGITX_TARGET_X86_32)
+if(DEGITX_TARGET_X86_32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
+   AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    # See <degitx/core/platform.hpp>: Clang miscompiles coroutines for the 32-bit MSVC ABI.
+    message(FATAL_ERROR "degitx: clang-cl is not supported for 32-bit x86 Windows; use MSVC")
 endif()
 
 if(DEFINED CMAKE_CXX_BYTE_ORDER AND NOT CMAKE_CXX_BYTE_ORDER STREQUAL "LITTLE_ENDIAN")
@@ -131,6 +152,28 @@ function(degitx_target_options target kind)
     if(WIN32)
         # Keep <windows.h> lean and free of min/max macros wherever platform code includes it.
         target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    endif()
+
+    if(DEGITX_TARGET_X86_32 AND NOT DEGITX_MSVC_FRONTEND)
+        # <degitx/core/platform.hpp> requires SSE2 floating point on 32-bit x86: x87 keeps
+        # intermediates in 80 bits and rounds differently. GCC's i686 default is x87, so the flags
+        # are part of the libraries' interface. MSVC and clang-cl default to SSE2.
+        if(kind STREQUAL "LIBRARY")
+            target_compile_options(${target} PUBLIC -msse2 -mfpmath=sse)
+        else()
+            target_compile_options(${target} PRIVATE -msse2 -mfpmath=sse)
+        endif()
+    endif()
+
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4
+       AND (DEGITX_SYSTEM STREQUAL "linux" OR DEGITX_SYSTEM STREQUAL "android"))
+        # 32-bit Linux and Android: a 64-bit off_t, so files past 2 GiB work (bionic supports it
+        # from API 24), and on glibc 2.34+ a 64-bit time_t. Private: public headers include no OS
+        # headers, so these never change the library's ABI. Bionic's 32-bit time_t stays 32-bit.
+        target_compile_definitions(${target} PRIVATE _FILE_OFFSET_BITS=64)
+        if(DEGITX_SYSTEM STREQUAL "linux")
+            target_compile_definitions(${target} PRIVATE _TIME_BITS=64)
+        endif()
     endif()
 
     _degitx_apply_sanitizers(${target} ${kind})

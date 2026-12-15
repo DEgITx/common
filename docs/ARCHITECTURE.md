@@ -63,12 +63,16 @@ The plan orders work by what dxdemon needs first.
 | OS | Architectures | Toolchains (minimum) | Status |
 |---|---|---|---|
 | Windows 10+ | x64, arm64 | MSVC 19.44 (VS 2022 17.14), clang-cl 19 | primary, CI |
+| Windows 10+ | x86 | MSVC 19.44 only | CI |
 | Linux | x64, arm64 | GCC 14, Clang 19 (libstdc++ or libc++) | CI |
+| Linux | i686 | GCC 14, Clang 19 | CI (GCC, multilib) |
 | macOS 13.3+ | arm64, x64 | Apple Clang 16 (Xcode 16) | CI |
-| Android (API 24+) | arm64-v8a, x86_64 | NDK r28+ (Clang 19+, libc++) | CI build; tests on device via adb |
+| Android (API 24+) | arm64-v8a, armeabi-v7a, x86_64, x86 | NDK r28+ (Clang 19+, libc++) | CI build (arm64, armv7); tests on device via adb |
 | iOS 16.3+ | arm64 | Apple Clang 16 | later: CI build, simulator tests |
 
-Not supported: 32-bit targets, big-endian targets (asserted at configure time).
+32-bit targets (ADR 0018) need SSE2 floating point on x86 and ARMv7-A on arm. Not supported:
+clang-cl for 32-bit x86 (Clang miscompiles coroutines for that ABI), 32-bit arm Windows,
+big-endian targets. All of these are rejected at configure time and by `platform.hpp`.
 MinGW is not a supported target; an optional local-only preset (`windows-mingw-debug`)
 exists for quick GCC/Clang warning checks on Windows, without CI or guarantees.
 
@@ -213,7 +217,7 @@ enum class Errc : std::uint8_t {      // portable categories; callers branch on 
 };
 enum class ErrorDomain : std::uint8_t { none, posix, win32, openssl, sqlite, zlib };
 
-class Error {                       // 16 bytes, cheap to move and copy
+class Error {                       // 16 bytes (12 on 32-bit), cheap to move and copy
     Errc code_;
     ErrorDomain domain_;
     std::int32_t native_;           // errno / GetLastError / WSA / SSL / sqlite code
@@ -494,7 +498,11 @@ and `ws::connect` (ws / wss URLs through `http::Client`) open connections.
 - Public headers represent native handles as integers (`NativeHandle`, `SocketHandle`
   = `std::uintptr_t`-sized) and never include OS headers.
 - `<degitx/core/platform.hpp>` provides `DEGITX_OS_{WINDOWS,LINUX,ANDROID,MACOS,IOS,APPLE,POSIX}`,
-  `DEGITX_ARCH_{X64,ARM64}`, `DEGITX_COMPILER_{MSVC,CLANG,GCC}` for the rare places that need them.
+  `DEGITX_ARCH_{X64,X86_32,ARM64,ARM32}` with `DEGITX_ARCH_{X86_FAMILY,ARM_FAMILY,64BIT}`, and
+  `DEGITX_COMPILER_{MSVC,CLANG,GCC}` for the rare places that need them.
+- 32-bit targets (ADR 0018): `std::size_t` is 32-bit there, so sizes that come from outside the
+  process (files, protocol lengths) stay `std::uint64_t` and are range-checked before they become
+  a `std::size_t`; tests assert sizes relative to `sizeof(void*)`, not fixed numbers.
 
 ---
 

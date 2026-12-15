@@ -68,9 +68,10 @@ TEST(AsciiTest, IequalsDoesNotFoldNonAscii) {
 TEST(AsciiTest, CaseInsensitiveHashMatchesIequals) {
     const AsciiCaseInsensitiveHash hash;
     EXPECT_EQ(hash("Content-Type"), hash("content-type"));
-    EXPECT_EQ(hash("Content-Type"), hash_bytes("content-type"));
+    // std::size_t, so the 64-bit hash is truncated on 32-bit targets.
+    EXPECT_EQ(hash("Content-Type"), static_cast<std::size_t>(hash_bytes("content-type")));
     EXPECT_NE(hash("Content-Type"), hash("Content-Length"));
-    EXPECT_EQ(hash(""), hash_bytes(""));
+    EXPECT_EQ(hash(""), static_cast<std::size_t>(hash_bytes("")));
 
     // Longer than one 64-byte chunk, differing in case in both chunks.
     std::string upper(150, 'A');

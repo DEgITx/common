@@ -25,9 +25,10 @@ stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.
 | Platform | Toolchains |
 |---|---|
 | Windows 10+ (x64, arm64) | MSVC 19.44+ (VS 2022 17.14), clang-cl 19+ |
-| Linux (x64, arm64) | GCC 14+, Clang 19+ |
+| Windows 10+ (x86) | MSVC 19.44+ |
+| Linux (x64, arm64, i686) | GCC 14+, Clang 19+ |
 | macOS 13.3+ | Apple Clang 16+ (Xcode 16) |
-| Android (API 24+) | NDK r28+ |
+| Android (API 24+; arm64-v8a, armeabi-v7a, x86_64, x86) | NDK r28+ |
 | iOS 16.3+ | planned |
 
 ## Using it
@@ -56,6 +57,8 @@ set (manifest mode installs GTest and Google Benchmark).
 # Windows: enter the Visual Studio developer environment first
 . tools/dev-env.ps1
 cmake --workflow --preset windows-msvc-debug     # configure + build + test
+# 32-bit x86, in a separate shell: . tools/dev-env.ps1 -Arch x86
+cmake --workflow --preset windows-msvc-x86-debug
 ```
 
 ```bash

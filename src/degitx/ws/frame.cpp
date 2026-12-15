@@ -41,7 +41,7 @@ void apply_mask(std::span<char> data, const MaskKey& key, std::uint64_t offset) 
     // bulk of the payload is masked a word at a time.
     std::array<std::byte, 8> pattern{};
     for (std::size_t i = 0; i < pattern.size(); ++i) {
-        pattern[i] = key[(offset + i) % key.size()];
+        pattern[i] = key[static_cast<std::size_t>((offset + i) % key.size())];
     }
     std::uint64_t word_mask = 0;
     std::memcpy(&word_mask, pattern.data(), sizeof(word_mask));

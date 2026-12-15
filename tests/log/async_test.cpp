@@ -66,7 +66,7 @@ TEST_F(AsyncTest, StartIsExclusiveAndValidated) {
     async.stop(); // idempotent
 
     EXPECT_EQ(AsyncLogging::start({.queue_capacity = 0}).error(), Errc::invalid_argument);
-    EXPECT_EQ(AsyncLogging::start({.queue_capacity = std::size_t{1} << 40}).error(),
+    EXPECT_EQ(AsyncLogging::start({.queue_capacity = std::size_t{1} << 30}).error(),
               Errc::invalid_argument);
 }
 

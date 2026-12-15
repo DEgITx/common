@@ -336,7 +336,9 @@ Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Endpoin
         const ssize_t received = ::recvmsg(native(socket), &message, 0);
         if (received >= 0) {
             truncated = (message.msg_flags & MSG_TRUNC) != 0;
-            from = from_sockaddr(address.get(), message.msg_namelen).value_or(Endpoint{});
+            // socklen_t is a signed int on 32-bit Android; the kernel never returns a negative one.
+            from = from_sockaddr(address.get(), static_cast<std::size_t>(message.msg_namelen))
+                       .value_or(Endpoint{});
             return IoResult::done(static_cast<std::size_t>(received));
         }
         if (would_block(errno)) {
@@ -361,7 +363,8 @@ Result<Endpoint> local_endpoint(SocketHandle socket) {
     if (::getsockname(native(socket), address.get(), &address.length) != 0) {
         return os_error("getsockname");
     }
-    if (const auto endpoint = from_sockaddr(address.get(), address.length)) {
+    if (const auto endpoint =
+            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
         return *endpoint;
     }
     return Error(Errc::unsupported, "getsockname: not an IP socket");
@@ -373,7 +376,8 @@ Result<Endpoint> peer_endpoint(SocketHandle socket) {
     if (::getpeername(native(socket), address.get(), &address.length) != 0) {
         return os_error("getpeername");
     }
-    if (const auto endpoint = from_sockaddr(address.get(), address.length)) {
+    if (const auto endpoint =
+            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
         return *endpoint;
     }
     return Error(Errc::unsupported, "getpeername: not an IP socket");

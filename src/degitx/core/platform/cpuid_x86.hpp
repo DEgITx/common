@@ -1,6 +1,6 @@
 #pragma once
 
-// Private: CPUID-based feature detection, shared by the per-OS cpu_features_*.cpp on x64.
+// Private: CPUID-based feature detection, shared by the per-OS cpu_features_*.cpp on x64 and x86.
 
 #include <degitx/core/platform.hpp>
 #include <degitx/core/platform/cpu_features.hpp>
@@ -31,7 +31,7 @@ inline std::array<std::uint32_t, 4> cpuid(std::uint32_t leaf) noexcept {
     return regs;
 }
 
-inline CpuFeatures detect_x64_features() noexcept {
+inline CpuFeatures detect_x86_features() noexcept {
     CpuFeatures features;
     if (cpuid(0)[0] >= 1) {
         const std::uint32_t ecx = cpuid(1)[2];

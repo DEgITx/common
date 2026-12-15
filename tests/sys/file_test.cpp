@@ -7,9 +7,11 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace degitx::sys {
@@ -208,6 +210,32 @@ TEST(MappedFileTest, EmptyAndMissingFiles) {
     EXPECT_TRUE(empty->empty());
     EXPECT_EQ(empty->text(), "");
     EXPECT_EQ(MappedFile::open(dir.file("missing")).error().code(), Errc::not_found);
+}
+
+// A file past 4 GiB: 32-bit targets cannot map it whole, and its size must not be truncated to a
+// std::size_t (a 5 GiB file would map its first GiB); 64-bit targets map all of it. Sparse on
+// Linux and Android; NTFS reserves the space without writing it.
+TEST(MappedFileTest, LargerThanFourGiB) {
+    const TempDir dir;
+    const std::string path = dir.file("huge.bin");
+    ASSERT_TRUE(write_file(path, "x"));
+    constexpr std::uintmax_t kSize = std::uintmax_t{5} << 30U;
+    std::error_code error;
+    std::filesystem::resize_file(fs_path(path), kSize, error);
+    if (error) {
+        GTEST_SKIP() << "cannot create a 5 GiB file here: " << error.message();
+    }
+    const Result<MappedFile> mapped = MappedFile::open(path);
+    if constexpr (DEGITX_ARCH_64BIT) {
+        ASSERT_TRUE(mapped) << mapped.error().message();
+        EXPECT_EQ(mapped->size(), kSize);
+        EXPECT_EQ(mapped->text().front(), 'x');
+    } else {
+        ASSERT_FALSE(mapped);
+        EXPECT_EQ(mapped.error().code(), Errc::limit_exceeded);
+        EXPECT_NE(mapped.error().message().find("larger than the address space"),
+                  std::string::npos);
+    }
 }
 
 } // namespace

@@ -2,10 +2,10 @@
 
 // degitx::Error: the single error type of the library (ARCHITECTURE §6.1).
 //
-// An Error is 16 bytes: a portable category (Errc), the domain of an optional native code
-// (errno, Win32, OpenSSL, SQLite, ...), that native code, and an optional immutable,
-// ref-counted chain of context strings. Creating an Error without text does not allocate;
-// copying one bumps a reference count; adding context is O(1).
+// An Error is 16 bytes (12 on 32-bit targets): a portable category (Errc), the domain of an
+// optional native code (errno, Win32, OpenSSL, SQLite, ...), that native code, and an optional
+// immutable, ref-counted chain of context strings. Creating an Error without text does not
+// allocate; copying one bumps a reference count; adding context is O(1).
 //
 // Errors are values: compare them with `error == Errc::not_found` (category) or `==` between
 // errors (category, domain and native code; the text is not compared).
@@ -187,7 +187,7 @@ private:
     detail::ErrorContextPtr context_;
 };
 
-static_assert(sizeof(Error) == 16);
+static_assert(sizeof(Error) == 8 + sizeof(void*)); // 16 bytes on 64-bit targets
 
 } // namespace degitx
 

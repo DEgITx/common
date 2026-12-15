@@ -5,6 +5,19 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- 32-bit targets (ADR 0018): Windows x86 (MSVC), Linux i686, Android armeabi-v7a; presets
+  `windows-msvc-x86-{debug,release}`, `linux-gcc-x86-{debug,asan}`, `android-arm-{debug,release}`
+  and `. tools/dev-env.ps1 -Arch x86`. New macros `DEGITX_ARCH_X86_32`, `DEGITX_ARCH_ARM32`,
+  `DEGITX_ARCH_X86_FAMILY`, `DEGITX_ARCH_ARM_FAMILY`, `DEGITX_ARCH_64BIT`.
+  Migration notes:
+  - `sys::CpuArch` has new enumerators `x86` and `arm`: exhaustive `switch`es over it need cases.
+  - Code that tested `!DEGITX_ARCH_X64` to mean arm64 must test `DEGITX_ARCH_ARM64`.
+  - `sys::MappedFile::open` returns `Errc::limit_exceeded` for a file larger than the address
+    space.
+  - On i686 Linux the libraries add `-msse2 -mfpmath=sse` to their interface.
+  - `InplaceFunction` keeps its storage before the function pointers; size and capacity on
+    64-bit targets are unchanged.
+
 - Project skeleton: CMake components, presets for Windows/Linux/macOS/Android, vcpkg manifest,
   CI, GTest/Google Benchmark/libFuzzer wiring, `degitx::core` with platform detection and version.
 - `degitx::core`: `compiler.hpp` macros, assertions (`DEGITX_ASSERT*`, `DEGITX_CHECK*`,

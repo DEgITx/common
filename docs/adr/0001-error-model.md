@@ -12,10 +12,11 @@ hot-ish paths, and close to standard C++ so that a move to C++23 `std::expected`
 Exceptions are not thrown by our code (ARCHITECTURE §2).
 
 ## Decision
-- One error type, `degitx::Error`, 16 bytes: `Errc` category (`uint8_t`), `ErrorDomain` of the
-  native code (`none`, `posix`, `win32`, `openssl`, `sqlite`, `zlib`), the native code, and an
-  intrusive ref-counted immutable chain of context strings. `errno` and Win32 codes are separate
-  domains because both occur on Windows and their numbers collide.
+- One error type, `degitx::Error`, 16 bytes (12 on 32-bit targets): `Errc` category
+  (`uint8_t`), `ErrorDomain` of the native code (`none`, `posix`, `win32`, `openssl`, `sqlite`,
+  `zlib`), the native code, and an intrusive ref-counted immutable chain of context strings.
+  `errno` and Win32 codes are separate domains because both occur on Windows and their numbers
+  collide.
 - Text is optional and allocated only when attached; OS texts are looked up lazily in
   `message()`. The innermost text is either a description given at construction or derived from
   the native code / category; contexts are prepended with `with_context` in O(1).

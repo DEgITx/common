@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace degitx::sys {
 namespace {
@@ -152,6 +154,11 @@ Result<MappedFile> MappedFile::open(std::string_view path) {
     }
     if (size.QuadPart == 0) {
         return MappedFile{}; // CreateFileMapping rejects empty files
+    }
+    if (!std::in_range<std::size_t>(size.QuadPart)) {
+        // 32-bit targets: the file does not fit into the address space.
+        return Error{Errc::limit_exceeded,
+                     std::format("mapping '{}': the file is larger than the address space", path)};
     }
     const detail::UniqueHandle mapping(
         ::CreateFileMappingW(file.get(), nullptr, PAGE_READONLY, 0, 0, nullptr));

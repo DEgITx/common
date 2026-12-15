@@ -10,7 +10,10 @@
 // on Windows it is opened with all sharing modes, so the file can still be renamed or deleted.
 // If another process truncates the file while it is mapped, reading the lost pages crashes the
 // process (SIGBUS / EXCEPTION_IN_PAGE_ERROR): map only files that are replaced, not rewritten in
-// place. Thread-safety: the bytes may be read from any thread; the object is not synchronized.
+// place. A file larger than the address space (past 4 GiB on 32-bit targets) gives
+// Errc::limit_exceeded; in practice a 32-bit process rarely finds 2 GiB of free address space, so
+// the mapping itself may fail earlier with the OS error. Thread-safety: the bytes may be read from
+// any thread; the object is not synchronized.
 
 #include <degitx/core/result.hpp>
 

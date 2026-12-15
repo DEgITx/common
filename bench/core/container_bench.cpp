@@ -87,7 +87,8 @@ BENCHMARK(BM_FifoCreateAndFill<degitx::RingBuffer<int>>);
 // --- Callables -------------------------------------------------------------------------------
 
 // A capture of 32 bytes: past the small-buffer of std::function in libstdc++ (16 bytes) and
-// MSVC STL (up to ~56 bytes, so MSVC may stay inline), within InplaceFunction's 48.
+// MSVC STL (up to ~56 bytes, so MSVC may stay inline), within InplaceFunction's 48 (the default
+// capacity on 64-bit targets, given explicitly so that 32-bit targets measure the same).
 struct Payload {
     std::array<std::uint64_t, 4> words{1, 2, 3, 4};
 };
@@ -104,7 +105,7 @@ void BM_CreateAndCallCallable(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_CreateAndCallCallable<std::function<std::uint64_t(std::uint64_t)>>);
-BENCHMARK(BM_CreateAndCallCallable<degitx::InplaceFunction<std::uint64_t(std::uint64_t)>>);
+BENCHMARK(BM_CreateAndCallCallable<degitx::InplaceFunction<std::uint64_t(std::uint64_t), 48>>);
 
 template <class Function>
 void BM_CallStored(benchmark::State& state) {

@@ -37,7 +37,7 @@ std::string random_words(degitx::Xoshiro256PlusPlus& rng, int words) {
         if (i != 0) {
             text.push_back(' ');
         }
-        text.append(kWords[degitx::uniform_below(rng, kWords.size())]);
+        text.append(kWords[static_cast<std::size_t>(degitx::uniform_below(rng, kWords.size()))]);
     }
     return text;
 }

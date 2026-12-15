@@ -8,9 +8,9 @@
 //   if (cpu.features.has(sys::CpuFeature::avx2)) { ... }
 //
 // Detected once, on first use, and immutable afterwards (hardware facts, not mutable state).
-// Sources: CPUID / XGETBV on x64 (an extension counts only when the OS saves its registers),
-// getauxval and sysfs on Linux and Android, sysctl on Apple, IsProcessorFeaturePresent and
-// GetLogicalProcessorInformationEx on Windows.
+// Sources: CPUID / XGETBV on x64 and x86 (an extension counts only when the OS saves its
+// registers), getauxval and sysfs on Linux and Android, sysctl on Apple, IsProcessorFeaturePresent
+// and GetLogicalProcessorInformationEx on Windows.
 //
 // Logical CPU numbers are those the OS uses for affinity: the sysfs numbers on Linux and Android,
 // processor group * 64 + bit on Windows. Only CPUs this process may run on are counted on Linux
@@ -27,11 +27,13 @@ namespace degitx::sys {
 
 enum class CpuArch : std::uint8_t {
     x64,
-    arm64
+    arm64,
+    x86, // 32-bit x86
+    arm  // 32-bit arm (ARMv7-A, or an ARMv8 core in AArch32 mode)
 };
 
 enum class CpuFeature : std::uint8_t {
-    // x64
+    // x64 and x86
     sse2,
     sse3,
     ssse3,
@@ -39,7 +41,7 @@ enum class CpuFeature : std::uint8_t {
     sse4_2,
     popcnt,
     pclmul,
-    aes, // also arm64 (FEAT_AES)
+    aes, // also arm (FEAT_AES)
     avx,
     avx2,
     fma,
@@ -56,7 +58,7 @@ enum class CpuFeature : std::uint8_t {
     avx512vnni,
     avx512bf16,
     avx512fp16,
-    // arm64
+    // arm64; 32-bit arm reports neon, crc32, pmull, sha1, sha2, fp16, dotprod, i8mm, bf16
     neon,
     crc32,
     pmull,

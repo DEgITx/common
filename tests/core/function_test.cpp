@@ -127,7 +127,7 @@ TEST(FunctionRefTest, MutableLambdaKeepsState) {
 
 // --- InplaceFunction -----------------------------------------------------------------------
 
-static_assert(sizeof(InplaceFunction<void()>) == 64);
+static_assert(sizeof(InplaceFunction<void()>) == 8 * sizeof(void*)); // a cache line on 64-bit
 static_assert(std::is_nothrow_move_constructible_v<InplaceFunction<void()>>);
 static_assert(!std::is_copy_constructible_v<InplaceFunction<void()>>);
 static_assert(!std::is_constructible_v<InplaceFunction<int()>, decltype([] {})>);
@@ -184,10 +184,10 @@ TEST(InplaceFunctionTest, MoveOnlyTargets) {
 }
 
 TEST(InplaceFunctionTest, CapacityIsUsable) {
-    std::array<char, 48> payload{};
-    payload[47] = 'z';
+    std::array<char, kInplaceFunctionDefaultCapacity> payload{};
+    payload.back() = 'z';
     InplaceFunction<char()> fn = [payload] {
-        return payload[47];
+        return payload.back();
     };
     EXPECT_EQ(fn(), 'z');
 
@@ -244,7 +244,7 @@ TEST_F(InplaceFunctionLifetimeTest, MoveTransfersAndDestroysTargets) {
 }
 
 TEST_F(InplaceFunctionLifetimeTest, NestsSmallerFunctions) {
-    InplaceFunction<int(), 32> inner = [t = test::Tracked{3}] {
+    InplaceFunction<int(), 2 * sizeof(void*)> inner = [t = test::Tracked{3}] {
         return t.value();
     };
     InplaceFunction<int()> outer = std::move(inner);

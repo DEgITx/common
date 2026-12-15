@@ -11,6 +11,7 @@ degitx_add_test(core
         error_test.cpp
         function_test.cpp
         hash_test.cpp
+        int128_test.cpp
         memory_test.cpp
         parse_test.cpp
         platform_test.cpp

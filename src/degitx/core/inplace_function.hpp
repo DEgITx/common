@@ -8,8 +8,9 @@
 //
 // A target larger than `Capacity` bytes (or aligned stricter than std::max_align_t) is a
 // compile error naming the size, never a silent heap allocation as with std::function. The
-// default capacity (48 bytes on 64-bit targets) makes the whole object 64 bytes, one cache
-// line, and holds `this` plus several handles or a small string_view set.
+// default capacity, six pointers (48 bytes on 64-bit targets, 24 on 32-bit ones), makes the whole
+// object eight pointers (64 bytes, one cache line, on 64-bit targets) and holds `this` plus
+// several handles or a small string_view set.
 //
 // Move-only like C++23 std::move_only_function: copying a stateful callable is rarely intended,
 // and move-only targets (owning a std::unique_ptr, a promise) are allowed. Targets must be
@@ -162,9 +163,11 @@ private:
         }
     }
 
+    // The storage first: where std::max_align_t is wider than two pointers (16 bytes on 32-bit
+    // x86 Linux), the pointers then fill the tail instead of padding the front.
+    alignas(kAlignment) std::byte storage_[Capacity];
     Invoker invoke_ = &invoke_empty;
     Manager manage_ = nullptr; // null exactly when empty
-    alignas(kAlignment) std::byte storage_[Capacity];
 };
 
 } // namespace degitx

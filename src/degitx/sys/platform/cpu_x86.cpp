@@ -1,9 +1,9 @@
-// x64 feature detection (every OS): CPUID for what the CPU implements, XGETBV for which
-// register state the OS saves (an AVX instruction without OS support faults).
+// x64 and 32-bit x86 feature detection (every OS): CPUID for what the CPU implements, XGETBV for
+// which register state the OS saves (an AVX instruction without OS support faults).
 
 #include <degitx/core/platform.hpp>
 
-#if DEGITX_ARCH_X64
+#if DEGITX_ARCH_X86_FAMILY
 
 #include <degitx/sys/platform/cpu_platform.hpp>
 
@@ -84,8 +84,8 @@ bool apple_flag(const char* name) noexcept {
 
 } // namespace
 
-void detect_x64_features(CpuInfo& info) {
-    info.arch = CpuArch::x64;
+void detect_x86_features(CpuInfo& info) {
+    info.arch = DEGITX_ARCH_X64 ? CpuArch::x64 : CpuArch::x86;
     const Registers leaf0 = cpuid(0);
     std::array<char, 13> vendor{};
     std::memcpy(vendor.data(), &leaf0.ebx, 4);

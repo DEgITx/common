@@ -466,7 +466,8 @@ std::size_t Object::find_position(std::string_view key) const noexcept {
         return kNotFound;
     }
     const std::size_t mask = index_.size() - 1;
-    for (std::size_t slot = hash_bytes(key) & mask;; slot = (slot + 1) & mask) {
+    for (std::size_t slot = static_cast<std::size_t>(hash_bytes(key)) & mask;;
+         slot = (slot + 1) & mask) {
         const std::uint32_t entry = index_[slot];
         if (entry == 0) {
             return kNotFound;
@@ -489,7 +490,7 @@ Value* Object::find(std::string_view key) noexcept {
 
 void Object::index_position(std::size_t position) noexcept {
     const std::size_t mask = index_.size() - 1;
-    std::size_t slot = hash_bytes(members_[position].key()) & mask;
+    std::size_t slot = static_cast<std::size_t>(hash_bytes(members_[position].key())) & mask;
     while (index_[slot] != 0) {
         slot = (slot + 1) & mask;
     }

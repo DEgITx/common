@@ -1,12 +1,19 @@
 # Prepares the current PowerShell session for building degitx common on Windows.
 #
 # Usage (dot-source it, so the environment stays in your session):
-#   . tools/dev-env.ps1
+#   . tools/dev-env.ps1             # x64 target: windows-msvc-*, windows-clangcl-* presets
+#   . tools/dev-env.ps1 -Arch x86   # x86 target: windows-*-x86-* presets (use a separate shell)
 #
-# - Enters the Visual Studio 2022 developer environment (x64 host and target) for MSVC/clang-cl.
+# - Enters the Visual Studio 2022 developer environment (x64 host, x64 or x86 target) for
+#   MSVC/clang-cl. A shell holds one target environment: switching needs a new shell.
 # - Sets VCPKG_ROOT (default C:\vcpkg) if it is not set.
 # - Sets ANDROID_NDK_HOME to the newest installed NDK if it is not set (for android-* presets).
 # Safe to run more than once.
+
+param(
+    [ValidateSet('x64', 'x86')]
+    [string]$Arch = 'x64'
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -23,10 +30,14 @@ if (-not $env:VSCMD_VER) {
         -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vsPath) { throw 'Visual Studio 2022 17.14+ with the C++ x64 tools was not found' }
     $devShell = Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1'
-    & $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-    Write-Host "MSVC environment: VS $env:VSCMD_VER ($vsPath)"
+    $targetArch = if ($Arch -eq 'x86') { 'x86' } else { 'amd64' }
+    & $devShell -Arch $targetArch -HostArch amd64 -SkipAutomaticLocation | Out-Null
+    Write-Host "MSVC environment: VS $env:VSCMD_VER, target $env:VSCMD_ARG_TGT_ARCH ($vsPath)"
 } else {
-    Write-Host "MSVC environment already active: VS $env:VSCMD_VER"
+    Write-Host "MSVC environment already active: VS $env:VSCMD_VER, target $env:VSCMD_ARG_TGT_ARCH"
+    if ($env:VSCMD_ARG_TGT_ARCH -and $env:VSCMD_ARG_TGT_ARCH -ne $Arch) {
+        Write-Warning "This shell targets $env:VSCMD_ARG_TGT_ARCH, not ${Arch}: open a new shell for -Arch ${Arch}"
+    }
 }
 
 if ($userVcpkgRoot -and $userVcpkgRoot -notlike '*\Microsoft Visual Studio\*') {

@@ -32,7 +32,7 @@ static_assert(std::is_nothrow_move_constructible_v<Result<std::string>>);
 static_assert(!std::is_copy_constructible_v<Result<std::unique_ptr<int>>>);
 static_assert(std::is_convertible_v<const char*, Result<std::string>>);
 static_assert(!std::is_convertible_v<std::size_t, Result<std::vector<int>>>); // explicit ctor
-static_assert(sizeof(Status) == 24);
+static_assert(sizeof(Status) == sizeof(Error) + alignof(Error)); // 24 bytes on 64-bit targets
 
 // --- Instrumented value types ---------------------------------------------------------------
 

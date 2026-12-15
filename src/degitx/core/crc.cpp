@@ -5,7 +5,7 @@
 
 #include <array>
 
-#if DEGITX_ARCH_X64
+#if DEGITX_ARCH_X86_FAMILY
 #include <nmmintrin.h> // _mm_crc32_*
 #elif DEGITX_ARCH_ARM64 && !DEGITX_COMPILER_MSVC
 #include <arm_acle.h> // __crc32*
@@ -13,7 +13,7 @@
 
 // Target attributes let one binary carry the instruction-set specific functions; they are only
 // called after run-time detection. MSVC needs no attribute for intrinsics.
-#if DEGITX_ARCH_X64 && (DEGITX_COMPILER_CLANG || DEGITX_COMPILER_GCC)
+#if DEGITX_ARCH_X86_FAMILY && (DEGITX_COMPILER_CLANG || DEGITX_COMPILER_GCC)
 #define DEGITX_TARGET_SSE42 __attribute__((target("sse4.2")))
 #else
 #define DEGITX_TARGET_SSE42
@@ -27,7 +27,7 @@
 #define DEGITX_TARGET_ARM_CRC __attribute__((target("+crc")))
 #endif
 
-// Windows on arm64 (MSVC) uses the portable path for now.
+// Windows on arm64 (MSVC) and 32-bit arm (ARMv7 has no CRC instructions) use the portable path.
 #define DEGITX_HAS_ARM_CRC (DEGITX_ARCH_ARM64 && !DEGITX_COMPILER_MSVC)
 
 namespace degitx {
@@ -89,15 +89,23 @@ std::uint32_t crc32c_tables(std::uint32_t crc, const unsigned char* p, std::size
     return slicing_by_8(kCrc32cTables, crc, p, n);
 }
 
-#if DEGITX_ARCH_X64
+#if DEGITX_ARCH_X86_FAMILY
 
 DEGITX_TARGET_SSE42 std::uint32_t crc32c_sse42(std::uint32_t crc, const unsigned char* p,
                                                std::size_t n) noexcept {
+#if DEGITX_ARCH_X64
     std::uint64_t wide = crc;
     for (; n >= 8; n -= 8, p += 8) {
         wide = _mm_crc32_u64(wide, load_le<std::uint64_t>(p));
     }
     auto narrow = static_cast<std::uint32_t>(wide);
+#else
+    // 32-bit x86 has no 64-bit form of the instruction: 4 bytes per step.
+    std::uint32_t narrow = crc;
+    for (; n >= 4; n -= 4, p += 4) {
+        narrow = _mm_crc32_u32(narrow, load_le<std::uint32_t>(p));
+    }
+#endif
     for (; n > 0; --n, ++p) {
         narrow = _mm_crc32_u8(narrow, *p);
     }
@@ -140,7 +148,7 @@ Kernel select_crc32() noexcept {
 }
 
 Kernel select_crc32c() noexcept {
-#if DEGITX_ARCH_X64
+#if DEGITX_ARCH_X86_FAMILY
     if (detail::cpu_features().sse42) {
         return &crc32c_sse42;
     }

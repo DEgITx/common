@@ -44,15 +44,19 @@ TEST(CpuTest, CountsAreConsistent) {
 
 TEST(CpuTest, BaselineFeatures) {
     const CpuInfo& cpu = cpu_info();
-#if DEGITX_ARCH_X64
-    EXPECT_EQ(cpu.arch, CpuArch::x64);
-    EXPECT_TRUE(cpu.features.has(CpuFeature::sse2)); // part of x86-64
+#if DEGITX_ARCH_X86_FAMILY
+    EXPECT_EQ(cpu.arch, DEGITX_ARCH_X64 ? CpuArch::x64 : CpuArch::x86);
+    EXPECT_TRUE(cpu.features.has(CpuFeature::sse2)); // part of x86-64, required on x86
     EXPECT_FALSE(cpu.vendor.empty());
     EXPECT_FALSE(cpu.features.has(CpuFeature::neon));
     // AVX2 implies AVX (both need the OS to save YMM state).
     if (cpu.features.has(CpuFeature::avx2)) {
         EXPECT_TRUE(cpu.features.has(CpuFeature::avx));
     }
+#elif DEGITX_ARCH_ARM32
+    EXPECT_EQ(cpu.arch, CpuArch::arm);
+    EXPECT_FALSE(cpu.features.has(CpuFeature::sse2));
+    EXPECT_FALSE(cpu.features.has(CpuFeature::sve));
 #else
     EXPECT_EQ(cpu.arch, CpuArch::arm64);
     EXPECT_TRUE(cpu.features.has(CpuFeature::neon)); // part of ARMv8-A

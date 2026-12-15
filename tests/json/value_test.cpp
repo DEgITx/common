@@ -15,7 +15,7 @@
 namespace degitx::json {
 namespace {
 
-static_assert(sizeof(Value) == 24);
+static_assert(sizeof(Value) == (sizeof(void*) == 8 ? 24 : 16));
 static_assert(std::is_nothrow_move_constructible_v<Value>);
 static_assert(std::is_nothrow_move_constructible_v<Member>);
 // No accidental conversions: characters and arbitrary pointers are not values.
