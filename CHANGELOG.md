@@ -16,8 +16,9 @@ Versions are `0.x` until the API settles; consumers pin commits.
     `Deflater` (same signatures).
   - `metrics::Family<T>::with(std::initializer_list)` is defined out of line (same behaviour):
     GCC without optimization calls it from the library, which hid it as an inline member, and
-    `linux-gcc-shared-debug` failed to link. The instantiations of `Family` carry the new
-    `DEGITX_API_INSTANTIATION`: Clang hid all their members (seen in a shared Android build).
+    `linux-gcc-shared-debug` failed to link. The `extern template` declarations and the
+    instantiations of `Family` carry the new `DEGITX_API_EXTERN_TEMPLATE` /
+    `DEGITX_API_INSTANTIATION`: GCC and Clang hid all their members otherwise.
 
 - `http` builds without the `compress` component and without a Clang `-Wunused-private-field`
   warning (an error under `DEGITX_WARNINGS_AS_ERRORS`); seen embedded in librats on Android.

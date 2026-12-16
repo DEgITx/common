@@ -165,11 +165,12 @@ private:
 // Instantiated in registry.cpp, whose member definitions are exported (the members are
 // DEGITX_API above). No member may be defined inline in the class: GCC does not instantiate the
 // inline members of an extern template without optimization and calls the library's copy, which
-// a shared build hides (-fvisibility-inlines-hidden). DEGITX_API_INSTANTIATION: for Clang, which
-// takes the members' visibility from the instantiation (<degitx/core/export.hpp>).
-extern template class DEGITX_API_INSTANTIATION Family<Counter>;
-extern template class DEGITX_API_INSTANTIATION Family<Gauge>;
-extern template class DEGITX_API_INSTANTIATION Family<Histogram>;
+// a shared build hides (-fvisibility-inlines-hidden). DEGITX_API_EXTERN_TEMPLATE here and
+// DEGITX_API_INSTANTIATION in registry.cpp: GCC and Clang take the members' visibility from the
+// instantiation (<degitx/core/export.hpp>).
+extern template class DEGITX_API_EXTERN_TEMPLATE Family<Counter>;
+extern template class DEGITX_API_EXTERN_TEMPLATE Family<Gauge>;
+extern template class DEGITX_API_EXTERN_TEMPLATE Family<Histogram>;
 
 // A set of metric families, ordered by name.
 class Registry {

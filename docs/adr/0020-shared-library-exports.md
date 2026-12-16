@@ -45,13 +45,16 @@ first calls that function.
      Such a template defines no member inline: GCC at `-O0` does not instantiate inline members
      of an `extern template` in the consumer and calls the library's copy, which
      `-fvisibility-inlines-hidden` hides (`Family::with(initializer_list)` failed to link in
-     `linux-gcc-shared-debug` and moved to `registry.cpp`). Clang goes further: it gives every
-     member of an instantiation the instantiation's visibility, hidden, whatever the members'
-     own attributes say, so the `extern template` declarations and the instantiations carry
-     `DEGITX_API_INSTANTIATION` (`visibility("default")` for Clang outside Windows, empty
-     elsewhere: GCC honours the members' attributes, and on Windows exporting the whole
-     instantiation would export its inline members). Found by a shared build with the Android
-     NDK, which has no preset: Apple Clang behaves the same.
+     `linux-gcc-shared-debug` and moved to `registry.cpp`). Beyond that, GCC and Clang give
+     every member of an instantiation the instantiation's visibility, hidden, whatever the
+     members' own attributes say. The `extern template` declarations therefore carry
+     `DEGITX_API_EXTERN_TEMPLATE` (`visibility("default")` on both) and the instantiations in
+     `registry.cpp` `DEGITX_API_INSTANTIATION` (the same for Clang; GCC takes it from the
+     declaration) — the scheme of libc++'s `_LIBCPP_EXTERN_TEMPLATE_TYPE_VIS` and
+     `_LIBCPP_CLASS_TEMPLATE_INSTANTIATION_VIS`. Both are empty on Windows, where the members'
+     own dllexport/dllimport suffice and exporting the whole instantiation would export its
+     inline members. Seen in `linux-gcc-shared-debug` and in a shared build with the Android
+     NDK, which has no preset.
    - no data. Process-wide state is behind functions, and public headers hold no inline variables
      or function-local statics, which every module would otherwise get its own copy of.
 4. **`DEGITX_SHARED` (experimental) and two presets prove it.** In that mode every component is an
