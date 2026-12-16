@@ -68,11 +68,15 @@ The plan orders work by what dxdemon needs first.
 | Linux | i686 | GCC 14, Clang 19 | CI (GCC, multilib) |
 | macOS 13.3+ | arm64, x64 | Apple Clang 16 (Xcode 16) | CI |
 | Android (API 24+) | arm64-v8a, armeabi-v7a, x86_64, x86 | NDK r28+ (Clang 19+, libc++) | CI build (arm64, armv7); tests on device via adb |
-| iOS 16.3+ | arm64 | Apple Clang 16 | later: CI build, simulator tests |
+| iOS 16.3+ | arm64 (devices, Simulator) | Apple Clang 16 (Xcode 16) | CI build (device); tests in the Simulator, without `tls` |
 
 32-bit targets (ADR 0018) need SSE2 floating point on x86 and ARMv7-A on arm. Not supported:
 clang-cl for 32-bit x86 (Clang miscompiles coroutines for that ABI), 32-bit arm Windows,
 big-endian targets. All of these are rejected at configure time and by `platform.hpp`.
+iOS: the Simulator build runs the tests through `tools/ios-sim-test.sh` (`xcrun simctl spawn`);
+it has no `tls`, because the openssl port of our vcpkg baseline builds every arm64 iOS target for
+devices. On iOS `tls::TrustStore::system()` is `Errc::unsupported` (iOS lists no roots; SecTrust
+verification is not implemented), so `https` needs explicit roots there.
 MinGW is not a supported target; an optional local-only preset (`windows-mingw-debug`)
 exists for quick GCC/Clang warning checks on Windows, without CI or guarantees.
 

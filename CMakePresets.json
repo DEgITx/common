@@ -185,6 +185,46 @@
       }
     },
     {
+      "name": "ios",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "environment": {
+        "IPHONEOS_DEPLOYMENT_TARGET": "16.3"
+      },
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "16.3",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/triplets"
+      }
+    },
+    {
+      "name": "ios-arm64",
+      "hidden": true,
+      "inherits": "ios",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphoneos",
+        "VCPKG_TARGET_TRIPLET": "arm64-ios-163"
+      }
+    },
+    {
+      "name": "ios-sim-arm64",
+      "hidden": true,
+      "inherits": "ios",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphonesimulator",
+        "VCPKG_TARGET_TRIPLET": "arm64-ios-simulator-163",
+        "VCPKG_MANIFEST_FEATURES": "zlib",
+        "DEGITX_WITH_OPENSSL": "OFF"
+      }
+    },
+    {
       "name": "windows-msvc-debug",
       "displayName": "Windows MSVC Debug",
       "inherits": [
@@ -394,6 +434,30 @@
         "android-arm",
         "cfg-release"
       ]
+    },
+    {
+      "name": "ios-arm64-debug",
+      "displayName": "iOS arm64 device Debug (build only)",
+      "inherits": [
+        "ios-arm64",
+        "cfg-debug"
+      ]
+    },
+    {
+      "name": "ios-arm64-release",
+      "displayName": "iOS arm64 device Release (+bench, build only)",
+      "inherits": [
+        "ios-arm64",
+        "cfg-release"
+      ]
+    },
+    {
+      "name": "ios-sim-arm64-debug",
+      "displayName": "iOS Simulator arm64 Debug, no tls (run tests with tools/ios-sim-test.sh)",
+      "inherits": [
+        "ios-sim-arm64",
+        "cfg-debug"
+      ]
     }
   ],
   "buildPresets": [
@@ -496,6 +560,18 @@
     {
       "name": "android-arm-release",
       "configurePreset": "android-arm-release"
+    },
+    {
+      "name": "ios-arm64-debug",
+      "configurePreset": "ios-arm64-debug"
+    },
+    {
+      "name": "ios-arm64-release",
+      "configurePreset": "ios-arm64-release"
+    },
+    {
+      "name": "ios-sim-arm64-debug",
+      "configurePreset": "ios-sim-arm64-debug"
     }
   ],
   "testPresets": [
@@ -1026,6 +1102,45 @@
         {
           "type": "build",
           "name": "android-arm-release"
+        }
+      ]
+    },
+    {
+      "name": "ios-arm64-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "ios-arm64-debug"
+        },
+        {
+          "type": "build",
+          "name": "ios-arm64-debug"
+        }
+      ]
+    },
+    {
+      "name": "ios-arm64-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "ios-arm64-release"
+        },
+        {
+          "type": "build",
+          "name": "ios-arm64-release"
+        }
+      ]
+    },
+    {
+      "name": "ios-sim-arm64-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "ios-sim-arm64-debug"
+        },
+        {
+          "type": "build",
+          "name": "ios-sim-arm64-debug"
         }
       ]
     }

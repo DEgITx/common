@@ -400,7 +400,10 @@ common adds for it. Split into steps that can land independently:
   embed both (dxdemon + librats) must share one common: `if(NOT TARGET degitx::core)`, in the
   README. Public headers are file sets (`PRIVATE_HEADERS` for the exceptions); the
   `install.stage` / `install.consumer` tests build a consumer against the installed package.
-- **13b iOS** — preset and CI (platform milestone P2); librats ships an xcframework and a
+- **13b iOS** — **done** (P2): presets `ios-arm64-{debug,release}` (device) and
+  `ios-sim-arm64-debug` (Simulator, tests via `tools/ios-sim-test.sh`, no `tls`), overlay
+  triplets for iOS 16.3, CI builds both and runs the tests in a Simulator. Open: system roots on
+  iOS (SecTrust verification), OpenSSL in the Simulator (needs a newer openssl port); librats ships an xcframework and a
   React Native module.
 - **13c async for a reactor** — what librats' transport reactor needs from `EventLoop` through the
   callback API: a loop group (N loops on named threads, start / stop / join; generic, also for
@@ -439,7 +442,7 @@ Platform bring-up runs alongside the stages:
 |---|---|---|
 | P0 | stage 0 | Windows, Linux, macOS in CI with tests; Android arm64 build in CI |
 | P1 | stage 4 | Android tests run on a device via adb for every stage from here on; consider an emulator job in CI |
-| P2 | after stage 6 | iOS arm64 build in CI; tests on the iOS simulator if practical |
+| P2 | done 2026-12-16 | iOS arm64 device build in CI; tests in the iOS Simulator in CI (without `tls`) |
 | P3 | stage 11 | service integration tested on Windows, Linux (systemd), macOS (launchd) |
 | P4 | done 2026-12-15 | 32-bit targets (ADR 0018): Windows x86 (MSVC) and Linux i686 (GCC, ASan) with tests in CI, Android armeabi-v7a build in CI and tests on a device |
 
@@ -453,7 +456,7 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 1. ~~PRNG algorithm choice~~ — resolved: xoshiro256++ (ADR 0003).
 2. ~~zlib vs zlib-ng; a zero-dependency inflate as a fallback?~~ — resolved: zlib, no own
    inflate; zlib-ng-compat is a drop-in if needed (ADR 0012).
-3. Android minimum API level and iOS minimum version — confirm at P1/P2.
+3. ~~Android minimum API level and iOS minimum version~~ — resolved: API 24 and iOS 16.3.
 4. ~~DNS: is `getaddrinfo` on the thread pool enough?~~ — resolved: yes, with cancellation that
    abandons the lookup (ADR 0008); revisit only for thousands of concurrent lookups.
 5. Charset coverage in `text` (binary size vs. coverage) — stage 8.

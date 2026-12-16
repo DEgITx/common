@@ -5,6 +5,11 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- iOS (P2): presets `ios-arm64-debug`, `ios-arm64-release`, `ios-sim-arm64-debug`, overlay
+  triplets `arm64-ios-163` / `arm64-ios-simulator-163`, `tools/ios-sim-test.sh`. The Simulator
+  build has no `tls`. `linux-gcc-x86-*` presets register their tests again (the toolchain file no
+  longer marks the build as a cross build).
+
 - Install rules and a CMake package (ADR 0019): `find_package(degitx 0.1 COMPONENTS ...)` imports
   `degitx::<component>` and `degitx::common`. On by default only as the top-level project
   (`DEGITX_INSTALL`). `degitx_add_component()` takes `PRIVATE_HEADERS`; public headers are the

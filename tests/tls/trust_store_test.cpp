@@ -1,5 +1,6 @@
 // TrustStore and Context: loading certificates and keys, and rejecting bad ones.
 
+#include <degitx/core/platform.hpp>
 #include <degitx/tls/context.hpp>
 #include <degitx/tls/trust_store.hpp>
 
@@ -72,6 +73,13 @@ TEST(TrustStoreTest, CopiesShareTheCertificates) {
 
 TEST(TrustStoreTest, LoadsTheSystemRoots) {
     const Result<TrustStore> store = TrustStore::system();
+    if constexpr (DEGITX_OS_IOS == 1) {
+        // iOS has no API that lists its roots (platform/system_roots_apple.cpp).
+        ASSERT_FALSE(store.has_value());
+        EXPECT_EQ(store.error().code(), Errc::unsupported);
+        EXPECT_EQ(Context::client().error().code(), Errc::unsupported);
+        return;
+    }
     ASSERT_TRUE(store.has_value()) << store.error().message();
     // Every system ships dozens; a handful would mean most failed to parse.
     EXPECT_GT(store->size(), 20U);

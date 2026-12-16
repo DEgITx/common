@@ -55,6 +55,8 @@ jobs:
           - { preset: macos-clang-asan,        os: macos-15 }
           - { preset: android-arm64-release,   os: ubuntu-24.04 }
           - { preset: android-arm-release,     os: ubuntu-24.04 }
+          - { preset: ios-arm64-release,       os: macos-15 }
+          - { preset: ios-sim-arm64-debug,     os: macos-15, ios_sim: true }
 
     steps:
       - uses: actions/checkout@v7
@@ -131,6 +133,10 @@ jobs:
 
       - name: Configure, build, test
         run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Run tests in the iOS Simulator
+        if: matrix.ios_sim
+        run: bash tools/ios-sim-test.sh ${{ matrix.preset }}
 
       - name: Upload logs on failure
         if: failure()

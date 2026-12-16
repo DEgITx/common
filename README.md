@@ -29,7 +29,7 @@ stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.
 | Linux (x64, arm64, i686) | GCC 14+, Clang 19+ |
 | macOS 13.3+ | Apple Clang 16+ (Xcode 16) |
 | Android (API 24+; arm64-v8a, armeabi-v7a, x86_64, x86) | NDK r28+ |
-| iOS 16.3+ | planned |
+| iOS 16.3+ (arm64, Simulator) | Apple Clang 16+ (Xcode 16) |
 
 ## Using it
 
@@ -86,6 +86,12 @@ cmake --workflow --preset windows-msvc-x86-debug
 cmake --workflow --preset linux-clang-debug      # Linux
 cmake --workflow --preset linux-clang-asan       # ASan + UBSan
 cmake --workflow --preset macos-clang-debug      # macOS
+```
+
+```bash
+# iOS (macOS with Xcode): a device build, and the tests in a Simulator
+cmake --workflow --preset ios-arm64-release
+cmake --workflow --preset ios-sim-arm64-debug && tools/ios-sim-test.sh
 ```
 
 ```powershell

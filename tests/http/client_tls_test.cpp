@@ -5,6 +5,7 @@
 #include <degitx/async/task.hpp>
 #include <degitx/async/task_scope.hpp>
 #include <degitx/async/thread_pool.hpp>
+#include <degitx/core/platform.hpp>
 #include <degitx/http/client.hpp>
 #include <degitx/http/server.hpp>
 #include <degitx/net/any_stream.hpp>
@@ -45,9 +46,11 @@ Task<Status> fetch_twice(Client* trusting, Client* system, std::string base) {
         EXPECT_EQ(response.body, "secure " + std::string(path));
     }
     EXPECT_EQ(trusting->connections(), 1U);
-    // The test CA is not among the system's roots.
+    // The test CA is not among the system's roots. iOS has no system roots to load yet.
     const Result<ClientResponse> refused = co_await system->get(base + "/three");
-    EXPECT_EQ(refused.error().code(), Errc::permission_denied) << refused.error().message();
+    EXPECT_EQ(refused.error().code(),
+              DEGITX_OS_IOS == 1 ? Errc::unsupported : Errc::permission_denied)
+        << refused.error().message();
     co_return Status{};
 }
 
