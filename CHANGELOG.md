@@ -5,6 +5,9 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `http` builds without the `compress` component and without a Clang `-Wunused-private-field`
+  warning (an error under `DEGITX_WARNINGS_AS_ERRORS`); seen embedded in librats on Android.
+
 - iOS (P2): presets `ios-arm64-debug`, `ios-arm64-release`, `ios-sim-arm64-debug`, overlay
   triplets `arm64-ios-163` / `arm64-ios-simulator-163`, `tools/ios-sim-test.sh`. The Simulator
   build has no `tls`. `linux-gcc-x86-*` presets register their tests again (the toolchain file no

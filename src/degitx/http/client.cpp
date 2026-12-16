@@ -371,7 +371,8 @@ private:
     Lease lease_;
     async::Clock::Duration io_timeout_;
     async::Clock::Duration idle_timeout_;
-    std::uint64_t max_body_;
+    // The inflater's output limit: read only in a build with the compress component.
+    [[maybe_unused]] std::uint64_t max_body_;
     async::Clock::Duration keep_for_{};
     std::size_t pending_consume_ = 0; // the body piece handed out, consumed on the next read
     std::uint64_t wire_bytes_ = 0;
