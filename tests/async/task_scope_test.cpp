@@ -191,7 +191,7 @@ TEST(TaskScopeTest, ScopeIsReusableAfterJoin) {
 }
 
 TEST(TaskScopeDeathTest, DestroyingAScopeWithRunningTasksFails) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             ManualLoop manual;
             std::vector<int> log;
@@ -207,7 +207,7 @@ Task<void> join_twice(TaskScope* scope) {
 }
 
 TEST(TaskScopeDeathTest, TwoJoinersFail) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             ManualLoop manual;
             std::vector<int> log;

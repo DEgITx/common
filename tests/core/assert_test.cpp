@@ -30,25 +30,26 @@ TEST(Assert, KindNames) {
 
 TEST(AssertDeathTest, FailedCheckReportsExpressionAndLocation) {
     const int value = 3;
-    EXPECT_DEATH(DEGITX_CHECK(value == 4), "check failed: value == 4.*\n.*assert_test\\.cpp:");
+    EXPECT_DEATH_IF_SUPPORTED(DEGITX_CHECK(value == 4),
+                              "check failed: value == 4.*\n.*assert_test\\.cpp:");
 }
 
 TEST(AssertDeathTest, FailedCheckMessageIsFormatted) {
     const int value = 42;
-    EXPECT_DEATH(DEGITX_CHECK_MSG(value < 0, "value is {} ({})", value, "positive"),
-                 "check failed: value < 0 - value is 42 \\(positive\\)");
+    EXPECT_DEATH_IF_SUPPORTED(DEGITX_CHECK_MSG(value < 0, "value is {} ({})", value, "positive"),
+                              "check failed: value < 0 - value is 42 \\(positive\\)");
 }
 
 #if DEGITX_ASSERTS_ENABLED
 
 TEST(AssertDeathTest, FailedAssertAborts) {
-    EXPECT_DEATH(DEGITX_ASSERT(1 + 1 == 3), "assertion failed: 1 \\+ 1 == 3");
-    EXPECT_DEATH(DEGITX_ASSERT_MSG(false, "with {}", "text"),
-                 "assertion failed: false - with text");
+    EXPECT_DEATH_IF_SUPPORTED(DEGITX_ASSERT(1 + 1 == 3), "assertion failed: 1 \\+ 1 == 3");
+    EXPECT_DEATH_IF_SUPPORTED(DEGITX_ASSERT_MSG(false, "with {}", "text"),
+                              "assertion failed: false - with text");
 }
 
 TEST(AssertDeathTest, UnreachableAborts) {
-    EXPECT_DEATH(DEGITX_UNREACHABLE(), "unreachable code reached");
+    EXPECT_DEATH_IF_SUPPORTED(DEGITX_UNREACHABLE(), "unreachable code reached");
 }
 
 #else
@@ -75,7 +76,7 @@ void failing_handler(const degitx::AssertFailure& /*failure*/) noexcept {
 }
 
 TEST(AssertDeathTest, CustomHandlerIsCalledAndProcessStillAborts) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             degitx::set_assert_handler(&custom_handler);
             DEGITX_CHECK_MSG(2 < 1, "custom {}", 7);
@@ -84,7 +85,7 @@ TEST(AssertDeathTest, CustomHandlerIsCalledAndProcessStillAborts) {
 }
 
 TEST(AssertDeathTest, FailureInsideHandlerDoesNotRecurse) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             degitx::set_assert_handler(&failing_handler);
             DEGITX_CHECK(false);

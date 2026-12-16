@@ -144,28 +144,28 @@ TEST(JsonWriterTest, RoundTrip) {
 #if DEGITX_ASSERTS_ENABLED
 TEST(JsonWriterDeathTest, Misuse) {
     std::string out;
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             Writer w(out);
             w.begin_object();
             w.value(1);
         },
         "needs a key first");
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             Writer w(out);
             w.begin_array();
             w.key("k");
         },
         "a key outside an object");
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             Writer w(out);
             w.begin_array();
             w.end_object();
         },
         "unbalanced");
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             Writer w(out);
             w.value(1);

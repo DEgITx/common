@@ -321,7 +321,7 @@ TEST_P(EventLoopTest, RealTimerSleepsUntilItsDeadline) {
 }
 
 TEST(EventLoopDeathTest, DestroyedWithLiveHandles) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             auto loop = EventLoop::create();
             Timer timer = (*loop)->add_timer(1h, [] {});

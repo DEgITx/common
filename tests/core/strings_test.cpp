@@ -110,8 +110,8 @@ TEST(StringsTest, SplitOnce) {
 }
 
 TEST(StringsDeathTest, EmptyDelimiterIsRejected) {
-    EXPECT_DEATH(static_cast<void>(split("abc", ""sv)), "empty delimiter");
-    EXPECT_DEATH(static_cast<void>(split_once("abc", ""sv)), "empty delimiter");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(split("abc", ""sv)), "empty delimiter");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(split_once("abc", ""sv)), "empty delimiter");
 }
 
 } // namespace

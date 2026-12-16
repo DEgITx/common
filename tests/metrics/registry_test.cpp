@@ -129,34 +129,37 @@ TEST(RegistryTest, MisuseIsFatal) {
     static_cast<void>(registry.counter("jobs_total", "Jobs."));
     static_cast<void>(registry.histogram_family("latency", "", {"route"}));
 
-    EXPECT_DEATH(static_cast<void>(registry.counter("", "")), "invalid metric name ''");
-    EXPECT_DEATH(static_cast<void>(registry.gauge("dx.queue", "")),
-                 "invalid metric name 'dx.queue'");
-    EXPECT_DEATH(static_cast<void>(registry.counter_family("x", "", {"__reserved"})),
-                 "'x' has an invalid label name '__reserved'");
-    EXPECT_DEATH(static_cast<void>(registry.counter_family("x", "", {"a", "b", "a"})),
-                 "'x' repeats the label name 'a'");
-    EXPECT_DEATH(static_cast<void>(registry.histogram_family("y", "", {"le"})),
-                 "histogram 'y' cannot have the label 'le'");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.counter("", "")),
+                              "invalid metric name ''");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.gauge("dx.queue", "")),
+                              "invalid metric name 'dx.queue'");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.counter_family("x", "", {"__reserved"})),
+                              "'x' has an invalid label name '__reserved'");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.counter_family("x", "", {"a", "b", "a"})),
+                              "'x' repeats the label name 'a'");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.histogram_family("y", "", {"le"})),
+                              "histogram 'y' cannot have the label 'le'");
     constexpr std::array<double, 2> kBad{1.0, 1.0};
-    EXPECT_DEATH(static_cast<void>(registry.histogram("z", "", kBad)),
-                 "histogram 'z' needs finite, strictly increasing bounds");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.histogram("z", "", kBad)),
+                              "histogram 'z' needs finite, strictly increasing bounds");
 
     // Conflicting redefinitions: type, help, labels, bounds.
-    EXPECT_DEATH(static_cast<void>(registry.gauge("jobs_total", "Jobs.")),
-                 "'jobs_total' is already registered with a different definition");
-    EXPECT_DEATH(static_cast<void>(registry.counter("jobs_total", "Other help.")),
-                 "already registered");
-    EXPECT_DEATH(static_cast<void>(registry.counter_family("jobs_total", "Jobs.", {"kind"})),
-                 "already registered");
-    EXPECT_DEATH(static_cast<void>(
-                     registry.histogram_family("latency", "", {"route"}, linear_buckets(1, 1, 3))),
-                 "already registered");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.gauge("jobs_total", "Jobs.")),
+                              "'jobs_total' is already registered with a different definition");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.counter("jobs_total", "Other help.")),
+                              "already registered");
+    EXPECT_DEATH_IF_SUPPORTED(
+        static_cast<void>(registry.counter_family("jobs_total", "Jobs.", {"kind"})),
+        "already registered");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(registry.histogram_family("latency", "", {"route"},
+                                                                          linear_buckets(1, 1, 3))),
+                              "already registered");
 
     Family<Counter>& family = registry.counter_family("pairs_total", "", {"a", "b"});
-    EXPECT_DEATH(static_cast<void>(family.with({"only one"})),
-                 "'pairs_total' takes 2 label values, got 1");
-    EXPECT_DEATH(static_cast<void>(family.with({"1", "2", "3"})), "takes 2 label values, got 3");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(family.with({"only one"})),
+                              "'pairs_total' takes 2 label values, got 1");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(family.with({"1", "2", "3"})),
+                              "takes 2 label values, got 3");
 }
 
 TEST(RegistryTest, ConcurrentRegistrationAndLookup) {

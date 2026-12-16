@@ -248,7 +248,7 @@ TEST(MutexTest, CancelledLockLeavesTheQueue) {
 }
 
 TEST(SyncDeathTest, DestroyingAWaitedEventFails) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             ManualLoop manual;
             std::vector<std::string> log;

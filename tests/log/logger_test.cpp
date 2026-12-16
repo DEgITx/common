@@ -230,7 +230,7 @@ TEST_F(LoggerTest, AssertHandlerFallsBackToStderr) {
 
 TEST(LoggerDeathTest, SinksMustNotChangeSinks) {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             auto sink = std::make_shared<CaptureSink>();
             sink->on_write([](const Record&) { clear_sinks(); });

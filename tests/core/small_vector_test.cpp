@@ -465,19 +465,19 @@ TEST_F(SmallVectorTest, CopyConstructionThatThrowsDestroysCopiedElements) {
 
 TEST(SmallVectorDeathTest, SizeOverflowIsChecked) {
     SmallVector<std::uint64_t, 2> v;
-    EXPECT_DEATH(v.reserve(v.max_size() + 1), "exceed max_size");
+    EXPECT_DEATH_IF_SUPPORTED(v.reserve(v.max_size() + 1), "exceed max_size");
     v.push_back(1);
-    EXPECT_DEATH(v.resize(v.max_size() + 1), "size overflow");
-    EXPECT_DEATH(v.insert(v.end(), v.max_size(), 0), "size overflow");
+    EXPECT_DEATH_IF_SUPPORTED(v.resize(v.max_size() + 1), "size overflow");
+    EXPECT_DEATH_IF_SUPPORTED(v.insert(v.end(), v.max_size(), 0), "size overflow");
 }
 
 #if DEGITX_ASSERTS_ENABLED
 TEST(SmallVectorDeathTest, AccessOutOfRangeIsAsserted) {
     SmallVector<int, 2> v{1};
-    EXPECT_DEATH(static_cast<void>(v[1]), "index < size_");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(v[1]), "index < size_");
     v.pop_back();
-    EXPECT_DEATH(v.pop_back(), "size_ > 0");
-    EXPECT_DEATH(static_cast<void>(v.back()), "size_ > 0");
+    EXPECT_DEATH_IF_SUPPORTED(v.pop_back(), "size_ > 0");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(v.back()), "size_ > 0");
 }
 #endif
 

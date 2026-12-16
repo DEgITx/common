@@ -289,11 +289,11 @@ TEST_F(RingBufferTest, MatchesDequeUnderRandomOperations) {
 #if DEGITX_ASSERTS_ENABLED
 TEST(RingBufferDeathTest, AccessOnEmptyIsAsserted) {
     RingBuffer<int> ring;
-    EXPECT_DEATH(ring.pop_front(), "size_ > 0");
-    EXPECT_DEATH(ring.pop_back(), "size_ > 0");
-    EXPECT_DEATH(static_cast<void>(ring.front()), "index < size_");
+    EXPECT_DEATH_IF_SUPPORTED(ring.pop_front(), "size_ > 0");
+    EXPECT_DEATH_IF_SUPPORTED(ring.pop_back(), "size_ > 0");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(ring.front()), "index < size_");
     ring.push_back(1);
-    EXPECT_DEATH(static_cast<void>(ring[1]), "index < size_");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(ring[1]), "index < size_");
 }
 #endif
 

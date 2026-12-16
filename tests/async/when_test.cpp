@@ -198,7 +198,7 @@ TEST(WhenAnyTest, VoidTasks) {
 }
 
 TEST(WhenAnyDeathTest, NeedsATask) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             ManualLoop manual;
             (void)sync_wait(manual.loop(), when_any(std::vector<Task<int>>{}));

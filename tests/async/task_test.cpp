@@ -330,7 +330,7 @@ Task<void> nested_sync_wait(EventLoop* loop) {
 }
 
 TEST(TaskDeathTest, SyncWaitInsideATaskFails) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             auto loop = new_loop();
             sync_wait(*loop, nested_sync_wait(loop.get()));

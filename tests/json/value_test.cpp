@@ -62,16 +62,18 @@ TEST(JsonValueTest, KindsAndAccessors) {
 
 TEST(JsonValueDeathTest, CheckedAccessorsAndMutators) {
     Value number(1);
-    EXPECT_DEATH(static_cast<void>(number.as_string()), "json::Value is int64, not string");
-    EXPECT_DEATH(number["key"], "json::Value is int64, not object");
-    EXPECT_DEATH(number.push_back(1), "json::Value is int64, not array");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(number.as_string()),
+                              "json::Value is int64, not string");
+    EXPECT_DEATH_IF_SUPPORTED(number["key"], "json::Value is int64, not object");
+    EXPECT_DEATH_IF_SUPPORTED(number.push_back(1), "json::Value is int64, not array");
     Value growable = array({1});
-    EXPECT_DEATH(static_cast<void>(growable[-1]), "index -1 is negative");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(growable[-1]), "index -1 is negative");
     Value text("x");
-    EXPECT_DEATH(text["key"], "json::Value is string, not object"); // only null is retyped
-    EXPECT_DEATH(text[0], "json::Value is string, not array");
-    EXPECT_DEATH(static_cast<void>(text.as<int>()),
-                 "json::Value \\(string\\) does not hold the requested type");
+    EXPECT_DEATH_IF_SUPPORTED(text["key"],
+                              "json::Value is string, not object"); // only null is retyped
+    EXPECT_DEATH_IF_SUPPORTED(text[0], "json::Value is string, not array");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(text.as<int>()),
+                              "json::Value \\(string\\) does not hold the requested type");
 }
 
 TEST(JsonValueTest, BuildAndModify) {

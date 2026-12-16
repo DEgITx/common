@@ -230,7 +230,7 @@ TEST(ChannelTest, MoveOnlyValues) {
 }
 
 TEST(ChannelDeathTest, CapacityMustBePositive) {
-    EXPECT_DEATH({ const Channel<int> channel(0); }, "at least 1");
+    EXPECT_DEATH_IF_SUPPORTED({ const Channel<int> channel(0); }, "at least 1");
 }
 
 // --- Tasks on different threads --------------------------------------------------------------

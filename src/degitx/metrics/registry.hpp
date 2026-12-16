@@ -141,9 +141,8 @@ public:
     // A wrong number of values is DEGITX_CHECK. The reference stays valid as long as the
     // registry.
     [[nodiscard]] DEGITX_API Metric& with(std::span<const std::string_view> label_values);
-    [[nodiscard]] Metric& with(std::initializer_list<std::string_view> label_values) {
-        return with(std::span<const std::string_view>(label_values.begin(), label_values.size()));
-    }
+    // Out of line, as every member of this explicitly instantiated template (see below).
+    [[nodiscard]] DEGITX_API Metric& with(std::initializer_list<std::string_view> label_values);
 
     // Calls `visit` with the label values and the metric of every series, ordered by label
     // values. The family is locked meanwhile: `visit` must not call with() on it.
@@ -164,10 +163,13 @@ private:
 };
 
 // Instantiated in registry.cpp, whose member definitions are exported (the members are
-// DEGITX_API above).
-extern template class Family<Counter>;
-extern template class Family<Gauge>;
-extern template class Family<Histogram>;
+// DEGITX_API above). No member may be defined inline in the class: GCC does not instantiate the
+// inline members of an extern template without optimization and calls the library's copy, which
+// a shared build hides (-fvisibility-inlines-hidden). DEGITX_API_INSTANTIATION: for Clang, which
+// takes the members' visibility from the instantiation (<degitx/core/export.hpp>).
+extern template class DEGITX_API_INSTANTIATION Family<Counter>;
+extern template class DEGITX_API_INSTANTIATION Family<Gauge>;
+extern template class DEGITX_API_INSTANTIATION Family<Histogram>;
 
 // A set of metric families, ordered by name.
 class Registry {

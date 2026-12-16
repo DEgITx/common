@@ -224,7 +224,7 @@ TEST(MonotonicArenaTest, ReleaseKeepsTheCallerBuffer) {
 TEST(MonotonicArenaDeathTest, UnrepresentableRequestIsChecked) {
     MonotonicArena arena;
     // Not SIZE_MAX - x: GCC then rejects the constant as larger than any object at compile time.
-    EXPECT_DEATH(static_cast<void>(arena.allocate(SIZE_MAX / 2, 8)), "too large");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(arena.allocate(SIZE_MAX / 2, 8)), "too large");
 }
 
 #if DEGITX_ASAN_ENABLED

@@ -116,10 +116,10 @@ TEST(HistogramTest, RejectsInvalidBounds) {
     constexpr std::array<double, 2> kRepeated{1.0, 1.0};
     constexpr std::array<double, 2> kInfinite{1.0, kInf};
     constexpr std::array<double, 2> kNotANumber{kNaN, 1.0};
-    EXPECT_DEATH(Histogram{kUnordered}, "finite and strictly increasing");
-    EXPECT_DEATH(Histogram{kRepeated}, "finite and strictly increasing");
-    EXPECT_DEATH(Histogram{kInfinite}, "finite and strictly increasing");
-    EXPECT_DEATH(Histogram{kNotANumber}, "finite and strictly increasing");
+    EXPECT_DEATH_IF_SUPPORTED(Histogram{kUnordered}, "finite and strictly increasing");
+    EXPECT_DEATH_IF_SUPPORTED(Histogram{kRepeated}, "finite and strictly increasing");
+    EXPECT_DEATH_IF_SUPPORTED(Histogram{kInfinite}, "finite and strictly increasing");
+    EXPECT_DEATH_IF_SUPPORTED(Histogram{kNotANumber}, "finite and strictly increasing");
 }
 
 TEST(BucketsTest, ValidBuckets) {
@@ -136,19 +136,22 @@ TEST(BucketsTest, Linear) {
     EXPECT_EQ(linear_buckets(10.0, 1.0, 1), (std::vector<double>{10.0}));
     // start + i * width, not repeated addition: 0.1 * 10 is exactly representable as 1.0 here.
     EXPECT_EQ(linear_buckets(0.0, 0.1, 11).back(), 1.0);
-    EXPECT_DEATH(static_cast<void>(linear_buckets(0.0, 0.0, 3)), "linear_buckets");
-    EXPECT_DEATH(static_cast<void>(linear_buckets(0.0, 1.0, 0)), "linear_buckets");
-    EXPECT_DEATH(static_cast<void>(linear_buckets(0.0, 1e308, 3)), "overflow");
-    EXPECT_DEATH(static_cast<void>(linear_buckets(kNaN, 1.0, 3)), "overflow");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(linear_buckets(0.0, 0.0, 3)), "linear_buckets");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(linear_buckets(0.0, 1.0, 0)), "linear_buckets");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(linear_buckets(0.0, 1e308, 3)), "overflow");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(linear_buckets(kNaN, 1.0, 3)), "overflow");
 }
 
 TEST(BucketsTest, Exponential) {
     EXPECT_EQ(exponential_buckets(0.001, 10.0, 4), (std::vector<double>{0.001, 0.01, 0.1, 1.0}));
     EXPECT_EQ(exponential_buckets(1.0, 2.0, 5), (std::vector<double>{1, 2, 4, 8, 16}));
-    EXPECT_DEATH(static_cast<void>(exponential_buckets(0.0, 2.0, 3)), "exponential_buckets");
-    EXPECT_DEATH(static_cast<void>(exponential_buckets(1.0, 1.0, 3)), "exponential_buckets");
-    EXPECT_DEATH(static_cast<void>(exponential_buckets(1.0, 2.0, 0)), "exponential_buckets");
-    EXPECT_DEATH(static_cast<void>(exponential_buckets(1.0, 1e300, 3)), "overflow");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(exponential_buckets(0.0, 2.0, 3)),
+                              "exponential_buckets");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(exponential_buckets(1.0, 1.0, 3)),
+                              "exponential_buckets");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(exponential_buckets(1.0, 2.0, 0)),
+                              "exponential_buckets");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(exponential_buckets(1.0, 1e300, 3)), "overflow");
 }
 
 TEST(MetricConcurrencyTest, UpdatesFromManyThreadsAreNotLost) {

@@ -80,6 +80,11 @@ Metric& Family<Metric>::with(std::span<const std::string_view> label_values) {
 }
 
 template <class Metric>
+Metric& Family<Metric>::with(std::initializer_list<std::string_view> label_values) {
+    return with(std::span<const std::string_view>(label_values.begin(), label_values.size()));
+}
+
+template <class Metric>
 void Family<Metric>::for_each(
     FunctionRef<void(std::span<const std::string> label_values, const Metric& metric)> visit)
     const {
@@ -95,9 +100,9 @@ std::size_t Family<Metric>::size() const {
     return series_.size();
 }
 
-template class Family<Counter>;
-template class Family<Gauge>;
-template class Family<Histogram>;
+template class DEGITX_API_INSTANTIATION Family<Counter>;
+template class DEGITX_API_INSTANTIATION Family<Gauge>;
+template class DEGITX_API_INSTANTIATION Family<Histogram>;
 
 Registry::Registry() = default;
 Registry::~Registry() = default;

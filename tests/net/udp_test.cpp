@@ -131,7 +131,8 @@ TEST_P(UdpTest, OptionsAndDualStack) {
 TEST(UdpDeathTest, ClosedSocketsAreChecked) {
     UdpSocket socket;
     std::array<std::byte, 4> buffer{};
-    EXPECT_DEATH(static_cast<void>(socket.try_receive_from(buffer)), "closed UdpSocket");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(socket.try_receive_from(buffer)),
+                              "closed UdpSocket");
 }
 
 } // namespace

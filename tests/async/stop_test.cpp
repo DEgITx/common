@@ -99,7 +99,7 @@ TEST(StopTest, TokensCompareBySource) {
 }
 
 TEST(StopDeathTest, SourceOutlivesCallbacks) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             auto source = std::make_unique<StopSource>();
             const StopCallback callback(source->token(), [] {});

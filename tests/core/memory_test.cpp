@@ -71,7 +71,7 @@ TEST(AlignedBufferTest, ViewsAsTypedSpan) {
 }
 
 TEST(AlignedBufferDeathTest, AlignmentMustBeAPowerOfTwo) {
-    EXPECT_DEATH(AlignedBuffer(16, 24), "not a power of two");
+    EXPECT_DEATH_IF_SUPPORTED(AlignedBuffer(16, 24), "not a power of two");
 }
 
 } // namespace

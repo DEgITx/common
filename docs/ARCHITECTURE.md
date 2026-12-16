@@ -291,7 +291,8 @@ using Status = Result<void>;
 - The failure handler is replaceable (`set_assert_handler`, e.g. to log and flush before
   abort) but the process is aborted after it returns — there is no "continue" mode, so code
   after a failed check is never executed. A failure inside the handler bypasses it. The default
-  handler writes one report to stderr (`write_assert_failure`). Tests use GTest death tests.
+  handler writes one report to stderr (`write_assert_failure`). Tests use GTest death tests,
+  spelled `EXPECT_DEATH_IF_SUPPORTED` (GTest has none on iOS, where they are skipped).
 
 ### 6.3 Memory
 

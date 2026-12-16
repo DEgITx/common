@@ -383,10 +383,10 @@ TEST_P(TcpTest, DualStackListenerSeesMappedPeers) {
 TEST(TcpDeathTest, ClosedSocketsAreChecked) {
     TcpSocket socket;
     std::array<std::byte, 4> buffer{};
-    EXPECT_DEATH(static_cast<void>(socket.try_read_some(buffer)), "closed TcpSocket");
-    EXPECT_DEATH(static_cast<void>(socket.try_write_some(buffer)), "closed TcpSocket");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(socket.try_read_some(buffer)), "closed TcpSocket");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(socket.try_write_some(buffer)), "closed TcpSocket");
     TcpListener listener;
-    EXPECT_DEATH(static_cast<void>(listener.try_accept()), "closed TcpListener");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(listener.try_accept()), "closed TcpListener");
 }
 
 } // namespace

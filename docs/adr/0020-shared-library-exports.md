@@ -42,6 +42,16 @@ first calls that function.
      (`json::Value`/`Object` `operator==` → `equals`);
    - members of the explicitly instantiated `metrics::Family<T>` are marked inside the template;
      `extern template` in the header and the instantiation in `registry.cpp` stay as they were.
+     Such a template defines no member inline: GCC at `-O0` does not instantiate inline members
+     of an `extern template` in the consumer and calls the library's copy, which
+     `-fvisibility-inlines-hidden` hides (`Family::with(initializer_list)` failed to link in
+     `linux-gcc-shared-debug` and moved to `registry.cpp`). Clang goes further: it gives every
+     member of an instantiation the instantiation's visibility, hidden, whatever the members'
+     own attributes say, so the `extern template` declarations and the instantiations carry
+     `DEGITX_API_INSTANTIATION` (`visibility("default")` for Clang outside Windows, empty
+     elsewhere: GCC honours the members' attributes, and on Windows exporting the whole
+     instantiation would export its inline members). Found by a shared build with the Android
+     NDK, which has no preset: Apple Clang behaves the same.
    - no data. Process-wide state is behind functions, and public headers hold no inline variables
      or function-local statics, which every module would otherwise get its own copy of.
 4. **`DEGITX_SHARED` (experimental) and two presets prove it.** In that mode every component is an

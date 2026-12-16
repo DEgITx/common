@@ -184,7 +184,8 @@ TEST(Xoshiro256PlusPlusTest, BitsAreBalanced) {
 }
 
 TEST(Xoshiro256PlusPlusDeathTest, AllZeroStateIsRejected) {
-    EXPECT_DEATH(static_cast<void>(Xoshiro256PlusPlus(State{})), "must not be all zero");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(Xoshiro256PlusPlus(State{})),
+                              "must not be all zero");
 }
 
 // --- uniform_below / uniform_int ---------------------------------------------------------------
@@ -303,8 +304,8 @@ static_assert(constexpr_dice() == 3);
 #if DEGITX_ASSERTS_ENABLED
 TEST(UniformIntDeathTest, EmptyRangesAreRejected) {
     Xoshiro256PlusPlus rng(1);
-    EXPECT_DEATH(static_cast<void>(uniform_below(rng, 0)), "empty range");
-    EXPECT_DEATH(static_cast<void>(uniform_int(rng, 2, 1)), "low > high");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(uniform_below(rng, 0)), "empty range");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(uniform_int(rng, 2, 1)), "low > high");
 }
 #endif
 

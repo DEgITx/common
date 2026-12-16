@@ -23,7 +23,12 @@
 //     that calls an exported member.
 //   - Members of a class template defined out of line and explicitly instantiated in a .cpp
 //     (metrics::Family) get DEGITX_API on their declarations in the template; the header names
-//     the instantiations with `extern template`.
+//     the instantiations with `extern template`. Such a template has no inline members: GCC
+//     without optimization does not instantiate them in the consumer and calls the library's
+//     copy, which -fvisibility-inlines-hidden hides. Both the `extern template` declaration and
+//     the instantiation in the .cpp carry DEGITX_API_INSTANTIATION: Clang gives the members of
+//     an instantiation the visibility of the instantiation (hidden) whatever their own
+//     attributes say.
 // No mutable data is exported: process-wide state is reached through functions
 // (log::add_sink, metrics::default_registry), and public headers hold no inline variables or
 // function-local statics, which a shared build would duplicate in every module.
@@ -40,12 +45,22 @@
 #define DEGITX_API __declspec(dllimport)
 #endif
 #define DEGITX_API_FRIEND DEGITX_API
+// The members' own dllexport/dllimport suffice; exporting the whole instantiation would export
+// its inline members too.
+#define DEGITX_API_INSTANTIATION
 #else
 // The library is compiled with -fvisibility=hidden: only what is marked is exported.
 #define DEGITX_API __attribute__((visibility("default")))
 #define DEGITX_API_FRIEND
+#if defined(__clang__)
+#define DEGITX_API_INSTANTIATION __attribute__((visibility("default")))
+#else
+// GCC honours the members' attributes, and warns about attributes on an instantiation.
+#define DEGITX_API_INSTANTIATION
+#endif
 #endif
 #else
 #define DEGITX_API
 #define DEGITX_API_FRIEND
+#define DEGITX_API_INSTANTIATION
 #endif

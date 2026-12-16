@@ -14,6 +14,10 @@ Versions are `0.x` until the API settles; consumers pin commits.
   - `json::Value` / `json::Object` `operator==` are now inline hidden friends (same behaviour).
   - The one-shot `compress::compress` / `decompress` are declared before `Inflater` /
     `Deflater` (same signatures).
+  - `metrics::Family<T>::with(std::initializer_list)` is defined out of line (same behaviour):
+    GCC without optimization calls it from the library, which hid it as an inline member, and
+    `linux-gcc-shared-debug` failed to link. The instantiations of `Family` carry the new
+    `DEGITX_API_INSTANTIATION`: Clang hid all their members (seen in a shared Android build).
 
 - `http` builds without the `compress` component and without a Clang `-Wunused-private-field`
   warning (an error under `DEGITX_WARNINGS_AS_ERRORS`); seen embedded in librats on Android.
@@ -21,7 +25,8 @@ Versions are `0.x` until the API settles; consumers pin commits.
 - iOS (P2): presets `ios-arm64-debug`, `ios-arm64-release`, `ios-sim-arm64-debug`, overlay
   triplets `arm64-ios-163` / `arm64-ios-simulator-163`, `tools/ios-sim-test.sh`. The Simulator
   build has no `tls`. `linux-gcc-x86-*` presets register their tests again (the toolchain file no
-  longer marks the build as a cross build).
+  longer marks the build as a cross build). Tests use `EXPECT_DEATH_IF_SUPPORTED`: GTest has no
+  death tests on iOS, and the bare `EXPECT_DEATH` did not compile there.
 
 - Install rules and a CMake package (ADR 0019): `find_package(degitx 0.1 COMPONENTS ...)` imports
   `degitx::<component>` and `degitx::common`. On by default only as the top-level project

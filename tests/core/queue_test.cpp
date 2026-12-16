@@ -113,8 +113,8 @@ TEST(SpscQueueTest, CapacityIsRoundedUp) {
 }
 
 TEST(QueueDeathTest, HugeCapacityIsChecked) {
-    EXPECT_DEATH(MpmcQueue<std::uint64_t>{SIZE_MAX / 2}, "too large");
-    EXPECT_DEATH(SpscQueue<std::uint64_t>{SIZE_MAX / 2}, "too large");
+    EXPECT_DEATH_IF_SUPPORTED(MpmcQueue<std::uint64_t>{SIZE_MAX / 2}, "too large");
+    EXPECT_DEATH_IF_SUPPORTED(SpscQueue<std::uint64_t>{SIZE_MAX / 2}, "too large");
 }
 
 TEST(MpmcQueueTest, DestroysRemainingElements) {

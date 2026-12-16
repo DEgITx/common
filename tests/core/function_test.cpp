@@ -253,11 +253,12 @@ TEST_F(InplaceFunctionLifetimeTest, NestsSmallerFunctions) {
 
 TEST(InplaceFunctionDeathTest, CallingEmptyIsChecked) {
     InplaceFunction<int(int)> fn;
-    EXPECT_DEATH(static_cast<void>(fn(1)), "InplaceFunction is not empty");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(fn(1)), "InplaceFunction is not empty");
     InplaceFunction<void()> moved_from = [] {
     };
     auto target = std::move(moved_from);
-    EXPECT_DEATH(moved_from(), "InplaceFunction is not empty"); // NOLINT(bugprone-use-after-move)
+    EXPECT_DEATH_IF_SUPPORTED(moved_from(),
+                              "InplaceFunction is not empty"); // NOLINT(bugprone-use-after-move)
 }
 
 } // namespace

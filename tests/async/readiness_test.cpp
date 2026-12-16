@@ -227,7 +227,7 @@ TEST_P(ReadinessTest, MovedReadinessKeepsWorking) {
 }
 
 TEST_P(ReadinessTest, TwoReadersFail) {
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             auto loop = make_loop();
             TcpPair pair = make_tcp_pair();

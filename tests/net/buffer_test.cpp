@@ -170,8 +170,8 @@ TEST(ReceiveBufferTest, ClearResetAndMove) {
 TEST(ReceiveBufferDeathTest, BoundsAreChecked) {
     ReceiveBuffer buffer;
     put(buffer, "abc");
-    EXPECT_DEATH(buffer.consume(4), "consume");
-    EXPECT_DEATH(
+    EXPECT_DEATH_IF_SUPPORTED(buffer.consume(4), "consume");
+    EXPECT_DEATH_IF_SUPPORTED(
         {
             const std::size_t free = buffer.prepare(1).size();
             buffer.commit(free + 1);
@@ -319,7 +319,7 @@ TEST(SendBufferTest, MoveAndClear) {
 TEST(SendBufferDeathTest, PopPastTheEndIsChecked) {
     SendBuffer buffer;
     buffer.append(std::string_view("abc"));
-    EXPECT_DEATH(buffer.pop_front(4), "pop_front");
+    EXPECT_DEATH_IF_SUPPORTED(buffer.pop_front(4), "pop_front");
 }
 
 // --- TokenBucket -----------------------------------------------------------------------------

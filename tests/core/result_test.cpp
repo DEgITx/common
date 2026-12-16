@@ -130,17 +130,20 @@ TEST_F(ResultTest, MoveOnlyValue) {
 
 TEST(ResultDeathTest, ValueOnErrorIsCheckedWithTheErrorText) {
     const Result<int> r = Error{Errc::not_found, "no such key"};
-    EXPECT_DEATH(static_cast<void>(r.value()),
-                 "Result::value\\(\\) called on an error: no such key.*\n.*result_test\\.cpp");
+    EXPECT_DEATH_IF_SUPPORTED(
+        static_cast<void>(r.value()),
+        "Result::value\\(\\) called on an error: no such key.*\n.*result_test\\.cpp");
     const Status s = Errc::closed;
-    EXPECT_DEATH(s.value(), "Result::value\\(\\) called on an error: closed");
+    EXPECT_DEATH_IF_SUPPORTED(s.value(), "Result::value\\(\\) called on an error: closed");
 }
 
 TEST(ResultDeathTest, ErrorOnValueIsChecked) {
     const Result<int> r = 1;
-    EXPECT_DEATH(static_cast<void>(r.error()), "Result::error\\(\\) called on a value");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(r.error()),
+                              "Result::error\\(\\) called on a value");
     const Status s;
-    EXPECT_DEATH(static_cast<void>(s.error()), "Result::error\\(\\) called on a value");
+    EXPECT_DEATH_IF_SUPPORTED(static_cast<void>(s.error()),
+                              "Result::error\\(\\) called on a value");
 }
 
 // --- Copy, move and assignment --------------------------------------------------------------
