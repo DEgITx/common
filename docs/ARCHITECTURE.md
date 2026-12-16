@@ -144,7 +144,9 @@ We co-locate because:
   - `platform/` — private; never included from a public header; never installed;
   - `detail/` — implementation details that public templates need; installed, but not API;
   - everything else under `src/degitx/<component>/` — public API.
-- an install step (when needed) copies `*.hpp` excluding `*/platform/*` — one CMake rule.
+- the build enforces the rule: a component's public headers are its CMake `HEADERS` file set,
+  which is also the install list (ADR 0019). A private header outside `platform/` (one that
+  includes a third-party library's headers) is listed under `PRIVATE_HEADERS`.
 
 The same layout is used by dxdemon (`src/dxd/<module>/`), so both projects feel the same.
 
@@ -532,7 +534,12 @@ and `ws::connect` (ws / wss URLs through `http::Client`) open connections.
 
 - Primary: git submodule + `add_subdirectory(external/common)`, link `degitx::<component>` or
   `degitx::common`. Consumers pin a commit; updating is a separate "bump common" change.
-- Install/export (`find_package(degitx)`) and a vcpkg port are added when a consumer needs them.
+- Installed: `find_package(degitx 0.1 REQUIRED COMPONENTS ...)` imports the same target names
+  (ADR 0019). Needed by consumers that install headers including `<degitx/...>` (librats).
+  Versions match on major.minor while 0.x.
+- One common per binary: a library that embeds common adds it only `if(NOT TARGET degitx::core)`,
+  so the top-level project decides which copy is used.
+- A vcpkg port is added when a consumer needs one.
 - Versions are `0.x` until the API settles: no ABI guarantees, breaking changes allowed but
   listed in `CHANGELOG.md` with migration notes.
 

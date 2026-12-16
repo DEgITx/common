@@ -41,3 +41,4 @@ What becomes easier or harder; follow-up work.
 | [0016](0016-websocket-frames.md) | WebSocket frames: an incremental parser that unmasks in place and checks text as it arrives | Accepted |
 | [0017](0017-websocket-connections.md) | WebSocket connections: one reader drives control frames and keep-alive, sends wait for their write | Accepted |
 | [0018](0018-32-bit-targets.md) | 32-bit targets: x86 and ARMv7 beside the 64-bit ones, MSVC only on 32-bit Windows | Accepted |
+| [0019](0019-install-and-package.md) | Install and the CMake package: one export set, public headers as file sets, embed or find but never both | Accepted |

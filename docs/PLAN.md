@@ -394,10 +394,12 @@ Scoped 2026-12-15. librats moves onto common entirely (C++20, common as a public
 32-bit Android ABIs stay, through ADR 0018); its own plan is `COMMON_MIGRATION.md` in the librats repository. This stage is what
 common adds for it. Split into steps that can land independently:
 
-- **13a install/export** — `install()` + `export()`, a `degitx-config.cmake` for
+- **13a install/export** — **done** (ADR 0019): `install()` + `export()`, a `degitx-config.cmake` for
   `find_package(degitx)` with components, versioned; resolves open question 8. librats installs
   headers that include `<degitx/...>`, so its consumers need common installed. Consumers that
-  embed both (dxdemon + librats) must share one common: document `if(NOT TARGET degitx::core)`.
+  embed both (dxdemon + librats) must share one common: `if(NOT TARGET degitx::core)`, in the
+  README. Public headers are file sets (`PRIVATE_HEADERS` for the exceptions); the
+  `install.stage` / `install.consumer` tests build a consumer against the installed package.
 - **13b iOS** — preset and CI (platform milestone P2); librats ships an xcframework and a
   React Native module.
 - **13c async for a reactor** — what librats' transport reactor needs from `EventLoop` through the
@@ -457,8 +459,8 @@ Android device via adb. Linux and macOS are verified by CI (and by the user on s
 5. Charset coverage in `text` (binary size vs. coverage) — stage 8.
 6. Local time for cron without tzdb: OS APIs per platform — stage 9.
 7. `io_uring` backend on Linux — only if benchmarks show a real benefit.
-8. Install/export and a vcpkg port — install/export is stage 13a (librats installs headers that
-   include common); a vcpkg port still waits for a consumer that needs it.
+8. ~~Install/export~~ — resolved: one `degitx` package with components (ADR 0019, stage 13a).
+   A vcpkg port still waits for a consumer that needs it.
 9. `MpmcQueue` under N:N contention: with 2 producers + 2 consumers it is slower than a
    mutex + `std::deque` on the hybrid x64 dev machine (~150 vs ~95 ns per item; 1P1C: 8 vs
    49 ns). Padding cells and CAS backoff did not help — the shared positions are the limit.

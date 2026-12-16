@@ -62,3 +62,8 @@ degitx_add_component(core
         platform/cpu_features_apple.cpp
         platform/cpuid_x86.hpp
 )
+
+# <degitx/config.hpp> is generated into the build tree; it is installed beside the other headers.
+target_sources(degitx_core PUBLIC
+    FILE_SET HEADERS
+    FILES "${DEGITX_GENERATED_DIR}/degitx/config.hpp")

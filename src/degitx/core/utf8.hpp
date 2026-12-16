@@ -30,7 +30,9 @@
 
 namespace degitx {
 
-inline constexpr char32_t kReplacementCharacter = U'�';
+// Spelled as an escape: a consumer's compiler may read headers in a non-UTF-8 code page (MSVC
+// without /utf-8), and the character itself would then be several characters.
+inline constexpr char32_t kReplacementCharacter = U'\uFFFD';
 inline constexpr std::size_t kUtf8MaxSequenceSize = 4;
 
 // True for Unicode scalar values: the code points that UTF-8 may encode.

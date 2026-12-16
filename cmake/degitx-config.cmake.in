@@ -1,0 +1,35 @@
+# CMake package of degitx common (ADR 0019), generated from cmake/degitx-config.cmake.in.
+#
+#   find_package(degitx 0.1 REQUIRED COMPONENTS net json)
+#   target_link_libraries(app PRIVATE degitx::net degitx::json)    # or degitx::common
+#
+# Components of this package (optional ones only if it was built with their dependency):
+#   @DEGITX_PACKAGE_COMPONENTS@
+# A component that is missing fails a REQUIRED find_package; for OPTIONAL_COMPONENTS check
+# degitx_<component>_FOUND or TARGET degitx::<component>.
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# The optional components link these privately. The libraries are static, so the consumer's link
+# needs them as well.
+if(@DEGITX_WITH_OPENSSL@)
+    find_dependency(OpenSSL 3.0)
+endif()
+if(@DEGITX_WITH_ZLIB@)
+    find_dependency(ZLIB)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/degitx-targets.cmake")
+
+foreach(_degitx_component IN LISTS degitx_FIND_COMPONENTS)
+    if(TARGET degitx::${_degitx_component})
+        set(degitx_${_degitx_component}_FOUND TRUE)
+    else()
+        set(degitx_${_degitx_component}_FOUND FALSE)
+    endif()
+endforeach()
+unset(_degitx_component)
+
+check_required_components(degitx)

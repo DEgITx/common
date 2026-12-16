@@ -10,6 +10,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(DegitxOptions)
 include(DegitxCompiler)
 include(DegitxComponent)
+include(DegitxInstall)
 
 # Generated headers live in the build tree, never in src/.
 set(DEGITX_GENERATED_DIR "${PROJECT_BINARY_DIR}/generated")

@@ -48,6 +48,27 @@ As a subproject, common builds only its libraries (no tests, benchmarks or fuzze
 changes the consumer's compiler flags. Optional components need their dependency enabled:
 `DEGITX_WITH_OPENSSL` (tls), `DEGITX_WITH_ZLIB` (compress), `DEGITX_WITH_SQLITE` (sqlite).
 
+Or install it (`cmake --install <build> --prefix <dir>`) and find the package; the target names
+are the same:
+
+```cmake
+find_package(degitx 0.1 REQUIRED COMPONENTS core net)
+target_link_libraries(my_app PRIVATE degitx::net)
+```
+
+A library that brings common along adds it only when nobody else did, so one binary never links
+two copies:
+
+```cmake
+if(NOT TARGET degitx::core)
+    add_subdirectory(external/common)
+endif()
+```
+
+If that library installs targets that link common, it also sets `DEGITX_INSTALL=ON` (install
+rules are off in a subproject) and calls `find_dependency(degitx 0.1)` in its package config.
+See [ADR 0019](docs/adr/0019-install-and-package.md).
+
 ## Building and testing
 
 Requirements: CMake 3.25+, Ninja, [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT`

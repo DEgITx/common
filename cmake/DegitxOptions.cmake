@@ -11,6 +11,10 @@ option(DEGITX_BUILD_BENCH "Build Google Benchmark executables (meant for release
 option(DEGITX_BUILD_FUZZ "Build libFuzzer targets (Clang only)" OFF)
 option(DEGITX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ${PROJECT_IS_TOP_LEVEL})
 option(DEGITX_CLANG_TIDY "Run clang-tidy on library components while building" OFF)
+# Install rules and the find_package(degitx) package (ADR 0019). Off as a subproject: a consumer
+# that embeds common and installs targets linking it turns this on, because its export set then
+# references common's targets.
+option(DEGITX_INSTALL "Generate install rules and the degitx CMake package" ${PROJECT_IS_TOP_LEVEL})
 
 set(DEGITX_SANITIZE "" CACHE STRING
     "Sanitizers for all degitx targets: a list of address, undefined, thread")

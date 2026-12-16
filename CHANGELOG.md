@@ -5,6 +5,14 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- Install rules and a CMake package (ADR 0019): `find_package(degitx 0.1 COMPONENTS ...)` imports
+  `degitx::<component>` and `degitx::common`. On by default only as the top-level project
+  (`DEGITX_INSTALL`). `degitx_add_component()` takes `PRIVATE_HEADERS`; public headers are the
+  targets' `HEADERS` file sets. Tests `install.stage` and `install.consumer`.
+  Migration notes:
+  - `degitx::kReplacementCharacter` is now spelled `U'\uFFFD'`; before, MSVC consumers without
+    `/utf-8` could not compile `<degitx/core/utf8.hpp>` (same value).
+
 - 32-bit targets (ADR 0018): Windows x86 (MSVC), Linux i686, Android armeabi-v7a; presets
   `windows-msvc-x86-{debug,release}`, `linux-gcc-x86-{debug,asan}`, `android-arm-{debug,release}`
   and `. tools/dev-env.ps1 -Arch x86`. New macros `DEGITX_ARCH_X86_32`, `DEGITX_ARCH_ARM32`,

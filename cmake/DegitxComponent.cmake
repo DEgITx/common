@@ -9,15 +9,21 @@ include_guard(GLOBAL)
 #     [LINUX_SOURCES <files...>]              # Linux and Android (shared kernel APIs)
 #     [ANDROID_SOURCES <files...>]
 #     [APPLE_SOURCES <files...>]              # macOS and iOS
+#     [PRIVATE_HEADERS <files...>]            # included only by the component's own sources
 #     [PUBLIC_DEPS <targets...>]
 #     [PRIVATE_DEPS <targets...>])
 #
 # Creates the static library degitx_<name> with alias degitx::<name>. The include root is
 # src/ (plus the generated-header directory), so code includes <degitx/<name>/<file>.hpp>.
+#
+# The public headers (every *.hpp of the lists except platform/ and PRIVATE_HEADERS) form the
+# target's HEADERS file set, which is what install() copies (ADR 0019). PRIVATE_HEADERS is for a
+# header outside platform/ that a public one must never reach, such as one that includes a
+# third-party library's headers.
 function(degitx_add_component name)
     cmake_parse_arguments(PARSE_ARGV 1 ARG ""
         ""
-        "SOURCES;WINDOWS_SOURCES;POSIX_SOURCES;LINUX_SOURCES;ANDROID_SOURCES;APPLE_SOURCES;PUBLIC_DEPS;PRIVATE_DEPS")
+        "SOURCES;WINDOWS_SOURCES;POSIX_SOURCES;LINUX_SOURCES;ANDROID_SOURCES;APPLE_SOURCES;PRIVATE_HEADERS;PUBLIC_DEPS;PRIVATE_DEPS")
     if(ARG_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "degitx_add_component(${name}): unknown arguments ${ARG_UNPARSED_ARGUMENTS}")
     endif()
@@ -38,12 +44,29 @@ function(degitx_add_component name)
         list(APPEND sources ${ARG_APPLE_SOURCES})
     endif()
 
+    list(APPEND sources ${ARG_PRIVATE_HEADERS})
+
+    set(public_headers)
+    set(other_sources)
+    foreach(source IN LISTS sources)
+        if(source MATCHES "\\.hpp$" AND NOT source MATCHES "(^|/)platform/"
+           AND NOT source IN_LIST ARG_PRIVATE_HEADERS)
+            list(APPEND public_headers ${source})
+        else()
+            list(APPEND other_sources ${source})
+        endif()
+    endforeach()
+
     set(target degitx_${name})
-    add_library(${target} STATIC ${sources})
+    add_library(${target} STATIC ${other_sources})
     add_library(degitx::${name} ALIAS ${target})
-    target_include_directories(${target} PUBLIC
-        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<BUILD_INTERFACE:${DEGITX_GENERATED_DIR}>)
+    set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
+    # The base directories are the include root in the build tree, privately and for consumers;
+    # the installed package puts the file set under <prefix>/include instead.
+    target_sources(${target} PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS "${PROJECT_SOURCE_DIR}/src" "${DEGITX_GENERATED_DIR}"
+        FILES ${public_headers})
     target_link_libraries(${target} PUBLIC ${ARG_PUBLIC_DEPS} PRIVATE ${ARG_PRIVATE_DEPS})
     degitx_target_options(${target} LIBRARY)
 

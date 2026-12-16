@@ -10,7 +10,6 @@ degitx_add_component(tls
         context.cpp
         context.hpp
         detail/engine.hpp
-        detail/openssl.hpp
         engine.cpp
         platform/system_roots.hpp
         stream.hpp
@@ -23,6 +22,8 @@ degitx_add_component(tls
         platform/system_roots_linux.cpp
     APPLE_SOURCES
         platform/system_roots_apple.cpp
+    PRIVATE_HEADERS
+        detail/openssl.hpp
     PUBLIC_DEPS
         degitx::core
         degitx::sys
