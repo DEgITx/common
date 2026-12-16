@@ -77,8 +77,8 @@ public:
         if (!limited()) {
             return now;
         }
-        const double have = std::min(depth_, tokens_ + (rate_ * seconds(now - at_)));
-        const double need = std::min(static_cast<double>(bytes), depth_) - have;
+        const double have = (std::min)(depth_, tokens_ + (rate_ * seconds(now - at_)));
+        const double need = (std::min)(static_cast<double>(bytes), depth_) - have;
         if (need <= 0) {
             return now;
         }
@@ -94,7 +94,7 @@ private:
         if (now <= at_) {
             return;
         }
-        tokens_ = std::min(depth_, tokens_ + (rate_ * seconds(now - at_)));
+        tokens_ = (std::min)(depth_, tokens_ + (rate_ * seconds(now - at_)));
         at_ = now;
     }
 

@@ -222,8 +222,8 @@ public:
     // Always zero or a power of two.
     [[nodiscard]] size_type capacity() const noexcept { return storage_.capacity(); }
     [[nodiscard]] static constexpr size_type max_size() noexcept {
-        return std::bit_floor(static_cast<size_type>(std::numeric_limits<difference_type>::max()) /
-                              sizeof(T));
+        return std::bit_floor(
+            static_cast<size_type>((std::numeric_limits<difference_type>::max)()) / sizeof(T));
     }
 
     // Ensures capacity() >= new_capacity (rounded up to a power of two).
@@ -318,7 +318,7 @@ private:
 
     // Moves the elements to the front of `target` (the ring is not modified on an exception).
     void relocate_into(T* target) {
-        const size_type first_part = std::min(size_, capacity() - head_);
+        const size_type first_part = (std::min)(size_, capacity() - head_);
         T* const source = storage_.data();
         T* const middle = detail::uninitialized_move_if_noexcept(
             source + head_, source + head_ + first_part, target);
@@ -346,7 +346,7 @@ private:
     [[nodiscard]] size_type next_capacity() const {
         const size_type current = capacity();
         DEGITX_CHECK_MSG(current < max_size(), "RingBuffer: size overflow");
-        return current == 0 ? std::min(kMinCapacity, max_size()) : current * 2;
+        return current == 0 ? (std::min)(kMinCapacity, max_size()) : current * 2;
     }
 
     // Slow path of emplace on a full ring. The new element is constructed in the new block

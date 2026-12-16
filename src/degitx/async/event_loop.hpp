@@ -101,7 +101,7 @@ private:
 };
 
 // Waits without a time limit (run_once).
-inline constexpr std::chrono::nanoseconds kWaitForever = std::chrono::nanoseconds::max();
+inline constexpr std::chrono::nanoseconds kWaitForever = (std::chrono::nanoseconds::max)();
 
 struct EventLoopOptions {
     enum class Backend : std::uint8_t {

@@ -1,6 +1,7 @@
 // SHA-1/256/512, HMAC and HKDF on arbitrary input fed in arbitrary pieces: the digest never
 // depends on how the input is split across update() calls, a keyed HMAC object gives the same
-// tag for every message it is reused for, and HKDF accepts exactly the lengths it should.
+// tag for every message it is reused for, and HKDF accepts exactly the lengths it should. The
+// SHA-1 and SHA-256 kernels in use (SHA-NI, ARMv8) agree with the portable ones from any state.
 
 #include <degitx/core/assert.hpp>
 #include <degitx/crypto/crypto.hpp>
@@ -8,8 +9,10 @@
 #include <fuzz_target.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <vector>
 
@@ -75,6 +78,24 @@ void check_hmac(std::span<const std::byte> data) {
     }
 }
 
+// The first bytes are the starting state, the whole blocks after them the message.
+template <std::size_t N, class Compress, class Portable>
+void check_kernel(std::span<const std::byte> data, Compress compress, Portable portable) {
+    constexpr std::size_t kStateBytes = 4 * N;
+    if (data.size() < kStateBytes) {
+        return;
+    }
+    std::array<std::uint32_t, N> start{};
+    std::memcpy(start.data(), data.data(), kStateBytes);
+    const std::span<const std::byte> rest = data.subspan(kStateBytes);
+    const std::span<const std::byte> blocks = rest.first(rest.size() - (rest.size() % 64));
+    std::array<std::uint32_t, N> expected = start;
+    portable(expected, blocks);
+    std::array<std::uint32_t, N> actual = start;
+    compress(actual, blocks);
+    DEGITX_CHECK(actual == expected);
+}
+
 void check_hkdf(std::span<const std::byte> data) {
     if (data.size() < 2) {
         return;
@@ -109,5 +130,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     check_hmac<Sha256>(input);
     check_hmac<Sha512>(input);
     check_hkdf(input);
+    check_kernel<5>(input, &degitx::crypto::detail::sha1_compress,
+                    &degitx::crypto::detail::sha1_compress_portable);
+    check_kernel<8>(input, &degitx::crypto::detail::sha256_compress,
+                    &degitx::crypto::detail::sha256_compress_portable);
     return 0;
 }

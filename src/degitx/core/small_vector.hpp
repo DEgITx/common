@@ -137,7 +137,7 @@ public:
             size_ = count;
             return;
         }
-        std::fill_n(data_, std::min(count, size_), value);
+        std::fill_n(data_, (std::min)(count, size_), value);
         if (count > size_) {
             std::uninitialized_fill_n(data_ + size_, count - size_, value);
         } else {
@@ -226,7 +226,7 @@ public:
     [[nodiscard]] static constexpr size_type inline_capacity() noexcept { return N; }
     [[nodiscard]] static constexpr size_type max_size() noexcept {
         // NOLINTNEXTLINE(bugprone-sizeof-expression): T may legitimately be a pointer
-        return static_cast<size_type>(std::numeric_limits<difference_type>::max()) / sizeof(T);
+        return static_cast<size_type>((std::numeric_limits<difference_type>::max)()) / sizeof(T);
     }
     // True while the elements live inside the object (no heap block is owned).
     [[nodiscard]] bool is_inline() const noexcept { return data_ == inline_data(); }
@@ -451,7 +451,7 @@ private:
         DEGITX_CHECK_MSG(extra <= max_size() - size_, "SmallVector: size overflow");
         const size_type required = size_ + extra;
         const size_type doubled = capacity_ > max_size() / 2 ? max_size() : capacity_ * 2;
-        return std::max(required, doubled);
+        return (std::max)(required, doubled);
     }
 
     void reallocate(size_type new_capacity) {

@@ -28,7 +28,7 @@ inline void absorb(std::array<std::byte, BlockSize>& buffer, std::size_t& buffer
     const std::byte* input = data.data();
     std::size_t size = data.size();
     if (buffered != 0) {
-        const std::size_t take = std::min(size, BlockSize - buffered);
+        const std::size_t take = (std::min)(size, BlockSize - buffered);
         std::memcpy(buffer.data() + buffered, input, take);
         buffered += take;
         input += take;

@@ -132,7 +132,7 @@ public:
             co_return failed_error();
         }
         while (!data.empty()) {
-            const std::size_t n = std::min(data.size(), kWriteChunk);
+            const std::size_t n = (std::min)(data.size(), kWriteChunk);
             if (Status encrypted = state.engine->write(data.first(n)); !encrypted) {
                 state.failed = true;
                 co_return encrypted;

@@ -14,7 +14,8 @@
 // Thread-safety: none (one object per thread); objects are cheap to copy, which forks the
 // computation (HMAC keeps keyed states this way).
 //
-// Portable implementation; hardware SHA (SHA-NI, ARMv8 SHA2) is planned behind the same API.
+// Uses the CPU's SHA instructions where it has them (SHA-NI on x86 and x64, the ARMv8 SHA-256
+// instructions on arm64), detected once at run time; portable code otherwise.
 
 #include <degitx/core/export.hpp>
 
@@ -56,5 +57,19 @@ private:
     std::size_t buffered_ = 0; // bytes waiting in buffer_
     std::array<std::byte, kBlockSize> buffer_{};
 };
+
+namespace detail {
+
+// The compression function over whole blocks (`blocks.size()` a multiple of kBlockSize), with
+// the implementation Sha256 uses on this machine and with the portable one. Exposed for tests,
+// which check the two against each other from arbitrary states, and for benchmarks.
+DEGITX_API void sha256_compress(std::array<std::uint32_t, 8>& state,
+                                std::span<const std::byte> blocks) noexcept;
+DEGITX_API void sha256_compress_portable(std::array<std::uint32_t, 8>& state,
+                                         std::span<const std::byte> blocks) noexcept;
+// Whether Sha256 uses SHA instructions on this machine.
+[[nodiscard]] DEGITX_API bool sha256_is_hardware() noexcept;
+
+} // namespace detail
 
 } // namespace degitx::crypto

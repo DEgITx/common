@@ -55,6 +55,16 @@ foreach(header IN LISTS headers)
     string(APPEND all_headers_unit "#include <${header}>\n")
 endforeach()
 file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/all_headers.cpp" CONTENT "${all_headers_unit}")
+set(header_units "${PROJECT_BINARY_DIR}/all_headers.cpp")
 
-add_executable(degitx_install_consumer main.cpp "${PROJECT_BINARY_DIR}/all_headers.cpp")
+# Windows consumers often include <windows.h> without NOMINMAX, which makes min and max
+# function-like macros. Every header has to survive that: (std::min)(a, b),
+# (std::numeric_limits<T>::max)(), members declared as (min)(). librats is such a consumer.
+if(WIN32)
+    file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/all_headers_windows.cpp"
+         CONTENT "#undef NOMINMAX\n#include <windows.h>\n${all_headers_unit}")
+    list(APPEND header_units "${PROJECT_BINARY_DIR}/all_headers_windows.cpp")
+endif()
+
+add_executable(degitx_install_consumer main.cpp ${header_units})
 target_link_libraries(degitx_install_consumer PRIVATE degitx::common)

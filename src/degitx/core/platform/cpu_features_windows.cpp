@@ -17,6 +17,10 @@ const CpuFeatures& cpu_features() noexcept {
         CpuFeatures features;
         features.arm_crc32 =
             ::IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE) != FALSE;
+        // One flag for the AES, SHA-1 and SHA-256 instructions.
+        features.arm_sha1 =
+            ::IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE) != FALSE;
+        features.arm_sha2 = features.arm_sha1;
         return features;
 #endif
     }();

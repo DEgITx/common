@@ -57,7 +57,7 @@ using NonVoid = std::conditional_t<std::is_void_v<T>, std::monostate, T>;
 // The state shared by the children of one when_all / when_any.
 class TaskGroup {
 public:
-    static constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t kNone = (std::numeric_limits<std::size_t>::max)();
 
     // Per child: the group and the child's index, the context of its completion hook.
     struct Member {

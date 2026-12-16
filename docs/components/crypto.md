@@ -1,7 +1,8 @@
 # degitx::crypto
 
 SHA-1, SHA-256 and SHA-512, HMAC, HKDF, constant-time comparison and wiping of secrets.
-Portable, with no dependencies; available in every build.
+No dependencies; available in every build. SHA-1 and SHA-256 use the CPU's SHA instructions
+where it has them.
 Design decisions: [ADR 0009](../adr/0009-cryptographic-primitives.md).
 
 | Header | Contents |
@@ -62,7 +63,22 @@ buffered tail of the message. The objects are not thread-safe; use one per threa
 | `Sha1` | 20 B | 64 B | only where a protocol requires it: WebSocket keys, BitTorrent v1. Broken for collisions |
 
 Whole blocks are compressed straight from the caller's buffer; only partial blocks are
-buffered. Hardware SHA (SHA-NI, ARMv8) will be added behind the same API, chosen at run time.
+buffered.
+
+**Hardware SHA.** `Sha1` and `Sha256` pick their compression function once, at the first use,
+through core's CPU feature detection (as `crc32c` does):
+
+| CPU | Kernel |
+|---|---|
+| x86 and x64 with SHA-NI (plus SSSE3, SSE4.1) | SHA extensions: Intel since Goldmont, Ice Lake (mobile), Rocket Lake / Alder Lake (desktop); AMD since Zen |
+| arm64 with the ARMv8 SHA-1 / SHA-256 instructions (Linux, Android, Apple) | ARMv8 crypto extensions |
+| anything else (older x86, 32-bit arm, MSVC on Windows arm64) | portable |
+
+`Sha512` is portable everywhere. The instruction-set specific functions are compiled into the
+same binary with target attributes; nothing changes in the build flags. `detail::sha1_compress`
+/ `detail::sha256_compress` run the selected function, `*_compress_portable` the portable one,
+and `detail::sha1_is_hardware()` / `sha256_is_hardware()` say which is in use (tests and
+benchmarks).
 
 ## HMAC and HKDF
 
@@ -93,18 +109,24 @@ Both are thread-safe and do not allocate.
 
 ## Performance
 
-MSVC x64 release, 3.9 GHz; measured with `degitx_bench_crypto`.
+Measured with `degitx_bench_crypto`, release builds, pinned to one core.
 
-| Operation | degitx | Windows CNG (uses SHA-NI) |
-|---|---|---|
-| SHA-1, 64 KiB | 574 MiB/s | 896 MiB/s |
-| SHA-256, 64 KiB | 313 MiB/s | 3.7 GiB/s |
-| SHA-512, 64 KiB | 477 MiB/s | 635 MiB/s |
-| SHA-256, 64 B message | 412 ns | 128 ns |
-| HMAC-SHA256, 64 B, new key | 1.16 µs | |
-| HMAC-SHA256, 64 B, reused key | 0.66 µs | |
-| HKDF-SHA256, one 32-byte key | 1.8 µs | |
-| `constant_time_equal`, 32 B | 7.6 ns | |
+| Operation | MSVC x64 (Intel Core Ultra 7 265KF) | Windows CNG, same machine | Android arm64 (phone, NDK clang) |
+|---|---|---|---|
+| SHA-1, 64 KiB | 3.36 GiB/s | 867 MiB/s | 1.30 GiB/s |
+| SHA-256, 64 KiB | 3.75 GiB/s | 3.67 GiB/s | 1.05 GiB/s |
+| SHA-256, 64 B message | 61 ns | 129 ns | 142 ns |
+| SHA-1, 64 KiB, portable | 591 MiB/s | | 421 MiB/s |
+| SHA-256, 64 KiB, portable | 318 MiB/s | | 195 MiB/s |
+| SHA-512, 64 KiB | 480 MiB/s | 618 MiB/s | 279 MiB/s |
+| HMAC-SHA256, 64 B, new key | 261 ns | | |
+| HMAC-SHA256, 64 B, reused key | 126 ns | | |
+| HKDF-SHA256, one 32-byte key | 505 ns | | |
+| `constant_time_equal`, 32 B | 7.6 ns | | |
+
+The portable SHA-256 computes the whole message schedule before the rounds and writes majority
+as three ANDs: against the noise-c code librats carried, that measured +3% with GCC 14, even with
+Clang 19 and +5% with MSVC, where the previous spelling was 10–13% slower with GCC and Clang.
 
 ## Tests and fuzzing
 
@@ -118,6 +140,11 @@ They also check that the digest does not depend on how the input is split across
 calls. That includes every two-point split and byte-at-a-time input, which is the regression
 test for the librats SHA-1 defects.
 
+The compression function in use (SHA-NI, ARMv8 or portable) is checked against the portable one
+from 500 random states over runs of 0 to 9 random blocks, and each of them on its own against
+the FIPS answer for `abc`, so the portable code is covered on machines that never select it.
+
 **Fuzzing.** The `hash` fuzz target feeds arbitrary input in pieces whose sizes the input
 chooses, and compares the result with one-shot hashing and with a reused HMAC object. It also
-checks which output lengths HKDF accepts.
+checks which output lengths HKDF accepts, and that the SHA-1 and SHA-256 kernels in use agree
+with the portable ones from a state the input chooses.

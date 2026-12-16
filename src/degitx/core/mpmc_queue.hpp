@@ -128,7 +128,7 @@ public:
         if (difference <= 0) {
             return 0;
         }
-        return std::min(static_cast<size_type>(difference), capacity());
+        return (std::min)(static_cast<size_type>(difference), capacity());
     }
 
     [[nodiscard]] size_type capacity() const noexcept { return mask_ + 1; }
@@ -143,7 +143,7 @@ private:
 
     [[nodiscard]] static size_type rounded_capacity(size_type capacity) {
         constexpr size_type kMax = std::bit_floor(
-            static_cast<size_type>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(Cell));
+            static_cast<size_type>((std::numeric_limits<std::ptrdiff_t>::max)()) / sizeof(Cell));
         DEGITX_CHECK_MSG(capacity <= kMax, "MpmcQueue: capacity {} is too large", capacity);
         return std::bit_ceil(std::max<size_type>(capacity, 2));
     }

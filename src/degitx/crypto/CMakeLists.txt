@@ -6,6 +6,7 @@ degitx_add_component(crypto
         hmac.hpp
         memory.cpp
         memory.hpp
+        platform/sha_isa.hpp
         sha1.cpp
         sha1.hpp
         sha256.cpp

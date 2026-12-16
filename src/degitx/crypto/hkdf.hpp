@@ -51,7 +51,7 @@ template <HashFunction Hash>
         const std::byte index{static_cast<unsigned char>(counter)};
         mac.update(std::span{&index, 1});
         block = mac.finish();
-        const std::size_t take = std::min(block.size(), out.size() - written);
+        const std::size_t take = (std::min)(block.size(), out.size() - written);
         std::memcpy(out.data() + written, block.data(), take);
         written += take;
     }

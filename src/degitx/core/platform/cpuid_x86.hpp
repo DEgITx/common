@@ -33,10 +33,17 @@ inline std::array<std::uint32_t, 4> cpuid(std::uint32_t leaf) noexcept {
 
 inline CpuFeatures detect_x86_features() noexcept {
     CpuFeatures features;
-    if (cpuid(0)[0] >= 1) {
+    const std::uint32_t max_leaf = cpuid(0)[0];
+    if (max_leaf >= 1) {
         const std::uint32_t ecx = cpuid(1)[2];
         features.sse42 = (ecx & (1U << 20U)) != 0;
         features.pclmul = (ecx & (1U << 1U)) != 0;
+        features.ssse3 = (ecx & (1U << 9U)) != 0;
+        features.sse41 = (ecx & (1U << 19U)) != 0;
+    }
+    if (max_leaf >= 7) {
+        const std::uint32_t ebx = cpuid(7)[1]; // leaf 7, sub-leaf 0
+        features.sha = (ebx & (1U << 29U)) != 0;
     }
     return features;
 }

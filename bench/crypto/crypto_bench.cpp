@@ -1,7 +1,10 @@
 // degitx::crypto costs.
 //
 //   sha1 / sha256 / sha512   one-shot hash of 64 B, 1 KiB and 64 KiB: per-message overhead
-//                            and bulk throughput;
+//                            and bulk throughput (SHA-1 and SHA-256 with the SHA instructions
+//                            where the CPU has them);
+//   sha1_portable /          the portable compression function over 64 KiB: what a CPU without
+//   sha256_portable          the instructions gets;
 //   cng_*                    the same through Windows CNG (BCryptHash), which uses the SHA
 //                            instructions where the CPU has them: the baseline on Windows;
 //   hmac_sha256              tag of a 64-byte message with a fresh key (key setup included),
@@ -50,6 +53,25 @@ void BM_hash(benchmark::State& state) {
 BENCHMARK(BM_hash<Sha1>)->Name("sha1")->Arg(64)->Arg(1024)->Arg(64 * 1024);
 BENCHMARK(BM_hash<Sha256>)->Name("sha256")->Arg(64)->Arg(1024)->Arg(64 * 1024);
 BENCHMARK(BM_hash<Sha512>)->Name("sha512")->Arg(64)->Arg(1024)->Arg(64 * 1024);
+
+template <std::size_t N>
+using CompressFunction = void (*)(std::array<std::uint32_t, N>&,
+                                  std::span<const std::byte>) noexcept;
+
+template <std::size_t N, CompressFunction<N> Compress>
+void BM_compress(benchmark::State& state) {
+    const std::vector<std::byte> input = make_input(static_cast<std::size_t>(state.range(0)));
+    std::array<std::uint32_t, N> words{};
+    for (auto _ : state) {
+        Compress(words, input);
+        benchmark::DoNotOptimize(words);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+}
+BENCHMARK(BM_compress<5, &detail::sha1_compress_portable>)->Name("sha1_portable")->Arg(64 * 1024);
+BENCHMARK(BM_compress<8, &detail::sha256_compress_portable>)
+    ->Name("sha256_portable")
+    ->Arg(64 * 1024);
 
 #if defined(_WIN32)
 // NOLINTBEGIN(cppcoreguidelines-pro-type-cstyle-cast, performance-no-int-to-ptr)

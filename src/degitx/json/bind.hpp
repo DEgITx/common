@@ -276,8 +276,8 @@ struct Codec<T> {
             out = *number;
             return {};
         }
-        return detail::integer_error(decoder, in, std::numeric_limits<T>::min(),
-                                     std::numeric_limits<T>::max());
+        return detail::integer_error(decoder, in, (std::numeric_limits<T>::min)(),
+                                     (std::numeric_limits<T>::max)());
     }
 };
 

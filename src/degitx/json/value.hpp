@@ -116,7 +116,7 @@ public:
             kind_ = Kind::int64;
             payload_.int64 = value;
         } else if (static_cast<std::uint64_t>(value) <=
-                   static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+                   static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)())) {
             kind_ = Kind::int64;
             payload_.int64 = static_cast<std::int64_t>(value);
         } else {
@@ -331,7 +331,7 @@ std::optional<T> Value::get() const {
         }
         if constexpr (sizeof(T) < sizeof(double)) {
             // Converting a finite double beyond the range of float is undefined behaviour.
-            constexpr auto kMax = static_cast<double>(std::numeric_limits<T>::max());
+            constexpr auto kMax = static_cast<double>((std::numeric_limits<T>::max)());
             if (std::isfinite(*number) && (*number > kMax || *number < -kMax)) {
                 return std::nullopt;
             }
@@ -454,7 +454,7 @@ public:
 private:
     [[nodiscard]] DEGITX_API bool equals(const Object& rhs) const noexcept;
 
-    static constexpr std::size_t kNotFound = std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t kNotFound = (std::numeric_limits<std::size_t>::max)();
 
     [[nodiscard]] DEGITX_API std::size_t find_position(std::string_view key) const noexcept;
     DEGITX_API Value& append(std::string_view key, Value value); // key known to be absent

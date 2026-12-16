@@ -83,7 +83,7 @@ public:
 
 private:
     // -1 as a file descriptor, INVALID_HANDLE_VALUE as a HANDLE.
-    static constexpr NativeHandle kInvalidHandle = std::numeric_limits<NativeHandle>::max();
+    static constexpr NativeHandle kInvalidHandle = (std::numeric_limits<NativeHandle>::max)();
 
     explicit File(NativeHandle handle) noexcept : handle_(handle) {}
     DEGITX_API void close_quietly() noexcept;
@@ -94,7 +94,7 @@ private:
 // The whole file. Errc::limit_exceeded if it is larger than `max_size` bytes. Works for files
 // whose reported size is wrong (/proc, pipes): it reads until the end.
 [[nodiscard]] DEGITX_API Result<std::string>
-read_file(std::string_view path, std::size_t max_size = std::numeric_limits<std::size_t>::max());
+read_file(std::string_view path, std::size_t max_size = (std::numeric_limits<std::size_t>::max)());
 
 // Creates or truncates `path` and writes `bytes`. Not durable and not atomic: after a crash the
 // file may be empty or partial. Use write_file_atomic for state that must survive.

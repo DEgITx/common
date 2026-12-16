@@ -1,6 +1,8 @@
 // SHA-1, SHA-256, SHA-512: FIPS 180 examples, every message length across block boundaries,
-// and every way of splitting the input into update() calls.
+// and every way of splitting the input into update() calls. The SHA-1 and SHA-256 kernels this
+// machine runs (SHA-NI, ARMv8 or portable) against the portable ones.
 
+#include <degitx/core/random.hpp>
 #include <degitx/crypto/sha1.hpp>
 #include <degitx/crypto/sha256.hpp>
 #include <degitx/crypto/sha512.hpp>
@@ -8,7 +10,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
@@ -195,6 +200,83 @@ TYPED_TEST(ShaTest, EmptyUpdatesWithNullDataChangeNothing) {
 TYPED_TEST(ShaTest, TextAndBytesAgree) {
     EXPECT_EQ(TypeParam::hash("abc"), TypeParam::hash(bytes("abc")));
     EXPECT_EQ(TypeParam::hash(kTwoBlock896).size(), TypeParam::kDigestSize);
+}
+
+// --- Kernels -----------------------------------------------------------------------------------
+
+// "abc" padded to one block: the message, 0x80, zeros, and its length in bits (24).
+std::array<std::byte, 64> padded_abc() {
+    std::array<std::byte, 64> block{};
+    block[0] = std::byte{'a'};
+    block[1] = std::byte{'b'};
+    block[2] = std::byte{'c'};
+    block[3] = std::byte{0x80};
+    block[63] = std::byte{24};
+    return block;
+}
+
+template <std::size_t N>
+std::string state_hex(const std::array<std::uint32_t, N>& state) {
+    std::string text;
+    for (const std::uint32_t word : state) {
+        text += std::format("{:08x}", word);
+    }
+    return text;
+}
+
+// Each kernel on its own, so the portable one meets a known answer also on machines whose Sha1
+// and Sha256 run the hardware one (and the other way round).
+TEST(ShaKernelTest, EachKernelGivesTheFipsAnswer) {
+    RecordProperty("sha1_hardware", detail::sha1_is_hardware() ? "yes" : "no");
+    RecordProperty("sha256_hardware", detail::sha256_is_hardware() ? "yes" : "no");
+    const std::array<std::byte, 64> block = padded_abc();
+
+    constexpr std::array<std::uint32_t, 5> kSha1Initial{0x67452301, 0xefcdab89, 0x98badcfe,
+                                                        0x10325476, 0xc3d2e1f0};
+    std::array<std::uint32_t, 5> sha1 = kSha1Initial;
+    detail::sha1_compress(sha1, block);
+    EXPECT_EQ(state_hex(sha1), Vectors<Sha1>::kExpected.abc);
+    sha1 = kSha1Initial;
+    detail::sha1_compress_portable(sha1, block);
+    EXPECT_EQ(state_hex(sha1), Vectors<Sha1>::kExpected.abc);
+
+    constexpr std::array<std::uint32_t, 8> kSha256Initial{0x6a09e667, 0xbb67ae85, 0x3c6ef372,
+                                                          0xa54ff53a, 0x510e527f, 0x9b05688c,
+                                                          0x1f83d9ab, 0x5be0cd19};
+    std::array<std::uint32_t, 8> sha256 = kSha256Initial;
+    detail::sha256_compress(sha256, block);
+    EXPECT_EQ(state_hex(sha256), Vectors<Sha256>::kExpected.abc);
+    sha256 = kSha256Initial;
+    detail::sha256_compress_portable(sha256, block);
+    EXPECT_EQ(state_hex(sha256), Vectors<Sha256>::kExpected.abc);
+}
+
+// From arbitrary states over runs of 0 to 9 blocks: a kernel that mishandles its state layout
+// between blocks, or one lane of it, differs here even where the digests above agree.
+template <std::size_t N, class Compress, class Portable>
+void expect_same_kernels(Compress compress, Portable portable) {
+    Xoshiro256PlusPlus rng(20261216);
+    for (int trial = 0; trial < 500; ++trial) {
+        std::array<std::uint32_t, N> start{};
+        for (std::uint32_t& word : start) {
+            word = static_cast<std::uint32_t>(rng());
+        }
+        std::vector<std::byte> blocks(64 * uniform_below(rng, 10));
+        fill_random(rng, std::span{blocks});
+        std::array<std::uint32_t, N> expected = start;
+        portable(expected, blocks);
+        std::array<std::uint32_t, N> actual = start;
+        compress(actual, blocks);
+        ASSERT_EQ(actual, expected) << "trial " << trial << ", " << blocks.size() << " bytes";
+    }
+}
+
+TEST(ShaKernelTest, Sha1KernelMatchesThePortableOne) {
+    expect_same_kernels<5>(&detail::sha1_compress, &detail::sha1_compress_portable);
+}
+
+TEST(ShaKernelTest, Sha256KernelMatchesThePortableOne) {
+    expect_same_kernels<8>(&detail::sha256_compress, &detail::sha256_compress_portable);
 }
 
 } // namespace

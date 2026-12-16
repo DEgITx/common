@@ -59,7 +59,7 @@ struct ParseOptions {
     // Maximum nesting of arrays and objects; the document's top-level value counts as level 1.
     std::size_t max_depth = 512;
     // Maximum input size in bytes.
-    std::size_t max_size = std::numeric_limits<std::size_t>::max();
+    std::size_t max_size = (std::numeric_limits<std::size_t>::max)();
     // `// line` and `/* block */` comments wherever whitespace is allowed.
     bool allow_comments = false;
     // One trailing comma before `]` or `}`.

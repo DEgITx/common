@@ -49,10 +49,11 @@ namespace degitx {
 template <class G>
 concept RandomGenerator64 =
     std::invocable<G&> && std::same_as<std::invoke_result_t<G&>, std::uint64_t> && requires {
-        { G::min() } -> std::same_as<std::uint64_t>;
-        { G::max() } -> std::same_as<std::uint64_t>;
-        requires std::bool_constant<(G::min() == 0)>::value;
-        requires std::bool_constant<(G::max() == std::numeric_limits<std::uint64_t>::max())>::value;
+        { (G::min)() } -> std::same_as<std::uint64_t>;
+        { (G::max)() } -> std::same_as<std::uint64_t>;
+        requires std::bool_constant<((G::min)() == 0)>::value;
+        requires std::bool_constant<((G::max)() ==
+                                     (std::numeric_limits<std::uint64_t>::max)())>::value;
     };
 
 // --- Generators ------------------------------------------------------------------------------
@@ -66,9 +67,9 @@ public:
 
     constexpr explicit SplitMix64(std::uint64_t seed) noexcept : state_(seed) {}
 
-    [[nodiscard]] static constexpr result_type min() noexcept { return 0; }
-    [[nodiscard]] static constexpr result_type max() noexcept {
-        return std::numeric_limits<result_type>::max();
+    [[nodiscard]] static constexpr result_type(min)() noexcept { return 0; }
+    [[nodiscard]] static constexpr result_type(max)() noexcept {
+        return (std::numeric_limits<result_type>::max)();
     }
 
     constexpr result_type operator()() noexcept {
@@ -111,9 +112,9 @@ public:
                          "xoshiro256++ state must not be all zero");
     }
 
-    [[nodiscard]] static constexpr result_type min() noexcept { return 0; }
-    [[nodiscard]] static constexpr result_type max() noexcept {
-        return std::numeric_limits<result_type>::max();
+    [[nodiscard]] static constexpr result_type(min)() noexcept { return 0; }
+    [[nodiscard]] static constexpr result_type(max)() noexcept {
+        return (std::numeric_limits<result_type>::max)();
     }
 
     constexpr result_type operator()() noexcept {
@@ -209,7 +210,7 @@ template <RandomInteger T, RandomGenerator64 G>
     // Modulo 2^N arithmetic in the unsigned type gives the distance for signed types too.
     const auto distance = static_cast<std::uint64_t>(
         static_cast<Unsigned>(static_cast<Unsigned>(high) - static_cast<Unsigned>(low)));
-    if (distance == std::numeric_limits<std::uint64_t>::max()) {
+    if (distance == (std::numeric_limits<std::uint64_t>::max)()) {
         return static_cast<T>(rng()); // the whole 64-bit range
     }
     const std::uint64_t offset = uniform_below(rng, distance + 1);

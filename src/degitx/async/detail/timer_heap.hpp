@@ -76,7 +76,7 @@ public:
     }
 
 private:
-    static constexpr std::uint32_t kNotQueued = std::numeric_limits<std::uint32_t>::max();
+    static constexpr std::uint32_t kNotQueued = (std::numeric_limits<std::uint32_t>::max)();
     static constexpr std::size_t kArity = 4;
 
     [[nodiscard]] static bool earlier(const Entry& a, const Entry& b) noexcept {
@@ -127,7 +127,7 @@ private:
             if (first >= heap_.size()) {
                 break;
             }
-            const std::size_t last = std::min(first + kArity, heap_.size());
+            const std::size_t last = (std::min)(first + kArity, heap_.size());
             std::size_t best = first;
             for (std::size_t child = first + 1; child < last; ++child) {
                 if (earlier(heap_[child], heap_[best])) {

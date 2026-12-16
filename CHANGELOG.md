@@ -5,6 +5,19 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- Public headers compile after `<windows.h>` without `NOMINMAX`: `(std::min)` /
+  `(std::numeric_limits<T>::max)()` throughout, and the random generators declare
+  `(min)()` / `(max)()` (same API). `install.consumer` checks it on Windows. librats, which does
+  not define `NOMINMAX`, failed on `<degitx/core/random.hpp>` and `<degitx/crypto/hkdf.hpp>`.
+
+- `crypto`: `Sha1` and `Sha256` use the CPU's SHA instructions where it has them (SHA-NI on x86
+  and x64, the ARMv8 SHA-1/SHA-256 instructions on arm64), chosen once at run time; same API and
+  digests. SHA-256 is about 12 times faster on a CPU with SHA-NI, 5 times on a phone; the
+  portable SHA-256 is 4-18% faster than before, depending on the compiler. New for tests and
+  benchmarks: `detail::sha1_compress` / `sha256_compress`, `*_compress_portable`,
+  `*_is_hardware()`. Core's private CPU feature set gains `ssse3`, `sse41`, `sha`, `arm_sha1`,
+  `arm_sha2`.
+
 - Export markup for a shared build (ADR 0020): `<degitx/core/export.hpp>` with `DEGITX_API` /
   `DEGITX_API_FRIEND` on every out-of-line function of the public headers, `DEGITX_SHARED` in
   `<degitx/config.hpp>`, the experimental CMake option `DEGITX_SHARED` (one shared library

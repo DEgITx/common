@@ -44,8 +44,8 @@ Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `Toke
 **Stage 5b done** — `degitx::crypto`: `Sha1`, `Sha256`, `Sha512` (portable,
 written from FIPS 180-4), `Hmac<Hash>` over the `HashFunction` concept, `hkdf_extract` /
 `hkdf_expand` / `hkdf` (RFC 5869), `secure_zero`, `constant_time_equal`; fuzz target `hash`;
-ADR 0009, `docs/components/crypto.md`. Hardware SHA (SHA-NI / ARMv8) is a follow-up behind the
-same API.
+ADR 0009, `docs/components/crypto.md`. Hardware SHA-1/SHA-256 (SHA-NI on x86/x64, ARMv8 on
+arm64), selected at run time, added 2026-12-16 for librats.
 **Stage 5c done** — `degitx::tls` (OpenSSL 3 from vcpkg, on in our presets
 and CI): `Context` (client/server, TLS 1.2+/1.3, ALPN), `TrustStore` (system roots on Windows,
 macOS, Android, Linux; PEM/DER), `Stream<Next>` over any `net::Stream` through memory BIOs
@@ -284,8 +284,8 @@ ADR 0009), **5c** = `tls` (code complete, ADR 0010).
   Windows as an optimization); `ReceiveBuffer`, `ChainedSendBuffer`, `TokenBucket`;
   `Stream` concept shared by TCP and TLS; local network interfaces.
 - `crypto`: SHA-1, SHA-256, SHA-512, HMAC, HKDF, constant-time compare, secure zero; portable
-  implementations written from FIPS 180-4 (ADR 0009), hardware SHA (SHA-NI / ARMv8) via runtime
-  dispatch later.
+  implementations written from FIPS 180-4 (ADR 0009), hardware SHA-1/SHA-256 (SHA-NI / ARMv8)
+  via runtime dispatch.
 - `tls` (optional, OpenSSL): client and server over `Stream`, TLS 1.2+, SNI, hostname
   verification, ALPN, system trust store per OS (Windows cert store, macOS Security,
   Android system CA directory, Linux default paths), custom CA bundles.

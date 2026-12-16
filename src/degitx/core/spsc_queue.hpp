@@ -142,7 +142,7 @@ public:
     [[nodiscard]] size_type size_approx() const noexcept {
         const size_type read = read_.load(std::memory_order_acquire);
         const size_type write = write_.load(std::memory_order_acquire);
-        return std::min(write - read, capacity());
+        return (std::min)(write - read, capacity());
     }
 
     [[nodiscard]] size_type capacity() const noexcept { return mask_ + 1; }
@@ -150,7 +150,7 @@ public:
 private:
     [[nodiscard]] static size_type rounded_capacity(size_type capacity) {
         constexpr size_type kMax = std::bit_floor(
-            static_cast<size_type>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(T));
+            static_cast<size_type>((std::numeric_limits<std::ptrdiff_t>::max)()) / sizeof(T));
         DEGITX_CHECK_MSG(capacity <= kMax, "SpscQueue: capacity {} is too large", capacity);
         return std::bit_ceil(std::max<size_type>(capacity, 1));
     }

@@ -121,7 +121,7 @@ struct AsciiCaseInsensitiveHash {
         std::array<char, 64> chunk; // NOLINT(cppcoreguidelines-pro-type-member-init): written below
         std::uint64_t hash = 0;
         do {
-            const std::size_t size = std::min(text.size(), chunk.size());
+            const std::size_t size = (std::min)(text.size(), chunk.size());
             for (std::size_t i = 0; i < size; ++i) {
                 chunk[i] = ascii_to_lower(text[i]);
             }

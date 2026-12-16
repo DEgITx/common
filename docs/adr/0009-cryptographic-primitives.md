@@ -52,6 +52,10 @@ The open questions were:
    - It will be selected at run time through core's CPU feature detection, as `crc32c`
      already is.
    - The portable code stays as the fallback and as the reference in tests.
+   - Done 2026-12-16 for SHA-1 and SHA-256 (x86 SHA-NI, ARMv8 SHA-1/SHA-256 on arm64), when
+     librats moved onto `crypto`: the portable SHA-256 was 10% slower than the noise-c code it
+     replaced with GCC and Clang. SHA-256 now runs at 3.75 GiB/s on the machine below (CNG:
+     3.67 GiB/s); see `docs/components/crypto.md`.
 
 ## Consequences
 - Every build can hash, and `ws` and librats need no OpenSSL.

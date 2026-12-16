@@ -45,4 +45,16 @@ private:
     std::array<std::byte, kBlockSize> buffer_{};
 };
 
+namespace detail {
+
+// As sha256_compress: the compression function as Sha1 runs it here, and the portable one.
+DEGITX_API void sha1_compress(std::array<std::uint32_t, 5>& state,
+                              std::span<const std::byte> blocks) noexcept;
+DEGITX_API void sha1_compress_portable(std::array<std::uint32_t, 5>& state,
+                                       std::span<const std::byte> blocks) noexcept;
+// Whether Sha1 uses SHA instructions on this machine.
+[[nodiscard]] DEGITX_API bool sha1_is_hardware() noexcept;
+
+} // namespace detail
+
 } // namespace degitx::crypto
