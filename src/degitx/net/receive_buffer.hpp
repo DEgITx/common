@@ -28,6 +28,8 @@
 //
 // Thread-safety: none (one connection, one thread). Bounds are DEGITX_CHECKed.
 
+#include <degitx/core/export.hpp>
+
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -41,19 +43,19 @@ public:
     static constexpr std::size_t kMinCapacity = 1024;
 
     // Allocates nothing unless `initial_capacity` is given.
-    explicit ReceiveBuffer(std::size_t initial_capacity = 0);
+    DEGITX_API explicit ReceiveBuffer(std::size_t initial_capacity = 0);
 
     // A moved-from buffer is empty and unallocated.
-    ReceiveBuffer(ReceiveBuffer&& other) noexcept;
-    ReceiveBuffer& operator=(ReceiveBuffer&& other) noexcept;
+    DEGITX_API ReceiveBuffer(ReceiveBuffer&& other) noexcept;
+    DEGITX_API ReceiveBuffer& operator=(ReceiveBuffer&& other) noexcept;
     ReceiveBuffer(const ReceiveBuffer&) = delete;
     ReceiveBuffer& operator=(const ReceiveBuffer&) = delete;
     ~ReceiveBuffer() = default;
 
     // Free space of at least `min_bytes` (moving the data to the front or reallocating).
-    [[nodiscard]] std::span<std::byte> prepare(std::size_t min_bytes);
+    [[nodiscard]] DEGITX_API std::span<std::byte> prepare(std::size_t min_bytes);
     // Appends `bytes` written to the front of the span from prepare().
-    void commit(std::size_t bytes);
+    DEGITX_API void commit(std::size_t bytes);
 
     // The data received and not consumed yet; writable, for in-place transforms (decryption).
     [[nodiscard]] std::span<const std::byte> data() const noexcept {
@@ -71,32 +73,32 @@ public:
     [[nodiscard]] bool empty() const noexcept { return start_ == end_; }
 
     // Drops `bytes` from the front.
-    void consume(std::size_t bytes);
+    DEGITX_API void consume(std::size_t bytes);
 
     // Moves the data to the front (prepare() does it when needed).
-    void compact() noexcept;
+    DEGITX_API void compact() noexcept;
 
     // An idle tick: if nothing was received since the previous one, halves the remembered
     // demand and shrinks the allocation if it now exceeds twice that (never below the data, and
     // not when the data fills more than half of it).
-    void decay();
+    DEGITX_API void decay();
 
     // Drops the data and keeps the allocation.
-    void clear() noexcept;
+    DEGITX_API void clear() noexcept;
     // Drops the data and frees the allocation.
-    void reset() noexcept;
+    DEGITX_API void reset() noexcept;
 
     [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
     // The running average of recent demand that drives shrinking.
     [[nodiscard]] std::size_t watermark() const noexcept { return watermark_; }
 
 private:
-    void make_room(std::size_t bytes);
-    void grow_to(std::size_t capacity);
-    void reallocate(std::size_t capacity);
-    [[nodiscard]] std::size_t grown_capacity(std::size_t needed) const noexcept;
-    void sample_usage() noexcept;
-    void maybe_shrink();
+    DEGITX_API void make_room(std::size_t bytes);
+    DEGITX_API void grow_to(std::size_t capacity);
+    DEGITX_API void reallocate(std::size_t capacity);
+    [[nodiscard]] DEGITX_API std::size_t grown_capacity(std::size_t needed) const noexcept;
+    DEGITX_API void sample_usage() noexcept;
+    DEGITX_API void maybe_shrink();
 
     std::unique_ptr<std::byte[]> storage_;
     std::size_t capacity_ = 0;

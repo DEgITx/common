@@ -16,6 +16,8 @@
 //
 // Portable implementation; hardware SHA (SHA-NI, ARMv8 SHA2) is planned behind the same API.
 
+#include <degitx/core/export.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -32,17 +34,17 @@ public:
 
     Sha256() noexcept = default;
 
-    void update(std::span<const std::byte> data) noexcept;
+    DEGITX_API void update(std::span<const std::byte> data) noexcept;
     void update(std::string_view data) noexcept {
         update(std::as_bytes(std::span{data.data(), data.size()}));
     }
 
-    [[nodiscard]] Digest finish() noexcept;
+    [[nodiscard]] DEGITX_API Digest finish() noexcept;
 
     // Starts a new message, dropping what was absorbed.
     void reset() noexcept { *this = Sha256{}; }
 
-    [[nodiscard]] static Digest hash(std::span<const std::byte> data) noexcept;
+    [[nodiscard]] DEGITX_API static Digest hash(std::span<const std::byte> data) noexcept;
     [[nodiscard]] static Digest hash(std::string_view data) noexcept {
         return hash(std::as_bytes(std::span{data.data(), data.size()}));
     }

@@ -63,6 +63,7 @@
 #include <degitx/async/stop.hpp>
 #include <degitx/async/sync.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
@@ -128,56 +129,57 @@ public:
     Exchange& operator=(Exchange&&) = delete;
     ~Exchange() = default;
 
-    [[nodiscard]] const Request& request() const noexcept;
+    [[nodiscard]] DEGITX_API const Request& request() const noexcept;
     // Mutable, so the handler can move parts out.
-    [[nodiscard]] Request& request() noexcept;
+    [[nodiscard]] DEGITX_API Request& request() noexcept;
     // The client's address (unspecified if the OS could not tell).
-    [[nodiscard]] const net::Endpoint& peer() const noexcept;
+    [[nodiscard]] DEGITX_API const net::Endpoint& peer() const noexcept;
 
     // --- The request body ---------------------------------------------------------------------
 
     // The body's length; nullopt for a chunked body. 0: there is none.
-    [[nodiscard]] std::optional<std::uint64_t> content_length() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::uint64_t> content_length() const noexcept;
     // The next piece of the body: a view valid until the next call; empty once the body is
     // complete. Fails with Errc::parse_error or Errc::limit_exceeded for a body that breaks the
     // rules or ParserLimits, Errc::timed_out after io_timeout, and with the connection's errors
     // (a client gone in the middle: Errc::protocol_error).
-    [[nodiscard]] async::Task<Result<std::string_view>> read_some();
+    [[nodiscard]] DEGITX_API async::Task<Result<std::string_view>> read_some();
     // The rest of the body; Errc::limit_exceeded (answered with 413 if the handler then fails)
     // when it is longer than `max_size`, which is checked before reading a Content-Length body.
-    [[nodiscard]] async::Task<Result<std::string>> read_body(std::size_t max_size);
+    [[nodiscard]] DEGITX_API async::Task<Result<std::string>> read_body(std::size_t max_size);
     // Whether the whole body has been read (true at once without a body).
-    [[nodiscard]] bool body_complete() const noexcept;
+    [[nodiscard]] DEGITX_API bool body_complete() const noexcept;
     // The trailer fields of a chunked body, once it is complete.
-    [[nodiscard]] const Headers& trailers() const noexcept;
+    [[nodiscard]] DEGITX_API const Headers& trailers() const noexcept;
 
     // --- The response -------------------------------------------------------------------------
 
     // Sends `response` with `body` and Content-Length. Errc::invalid_argument for a 1xx status
     // (use upgrade() for 101), a body with 204 or 304, or a part append_head() refuses;
     // Errc::invalid_state if a response was started.
-    [[nodiscard]] async::Task<Status> respond(Response response, std::string_view body = {});
+    [[nodiscard]] DEGITX_API async::Task<Status> respond(Response response,
+                                                         std::string_view body = {});
 
     // Sends the head of a response whose body follows through write() and finish(). Framing
     // as in the file comment; a Content-Length the handler set must be digits.
-    [[nodiscard]] async::Task<Status> start_response(Response response);
+    [[nodiscard]] DEGITX_API async::Task<Status> start_response(Response response);
     // Sends a piece of the body. Errc::invalid_argument beyond the Content-Length set, or for a
     // response that has no body (204, 304; data for HEAD is dropped); Errc::invalid_state before
     // start_response() or after finish().
-    [[nodiscard]] async::Task<Status> write(std::string_view data);
+    [[nodiscard]] DEGITX_API async::Task<Status> write(std::string_view data);
     // Ends the body, with trailer fields if it is chunked (ignored otherwise). Errc::invalid_state
     // if less than the Content-Length was written (the connection is closed). Called by the
     // server when the handler returns success without it.
-    [[nodiscard]] async::Task<Status> finish(const Headers& trailers = {});
+    [[nodiscard]] DEGITX_API async::Task<Status> finish(const Headers& trailers = {});
 
     // Sends `response` (101, or 2xx to CONNECT) and hands over the connection. The request must
     // have no body. Errc::invalid_argument for another status, Errc::invalid_state after a
     // response started or for a request with a body. After it, the exchange is done: the
     // connection is the handler's, and the server forgets it when the handler returns.
-    [[nodiscard]] async::Task<Result<Upgraded>> upgrade(Response response);
+    [[nodiscard]] DEGITX_API async::Task<Result<Upgraded>> upgrade(Response response);
 
     // Whether the head of a response has been sent.
-    [[nodiscard]] bool responded() const noexcept;
+    [[nodiscard]] DEGITX_API bool responded() const noexcept;
 
 private:
     friend class detail::ServerConnection;
@@ -189,7 +191,7 @@ private:
 
 class Server {
 public:
-    explicit Server(Handler handler, ServerOptions options = {});
+    DEGITX_API explicit Server(Handler handler, ServerOptions options = {});
 
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;
@@ -200,7 +202,7 @@ public:
     // Serves the connections `listener` accepts until cancelled, then stops as the file comment
     // describes. Failures of single connections do not end it; an error of the listener does
     // (returned after the connections are closed). Errc::invalid_state if already running.
-    [[nodiscard]] async::Task<Status> run(net::TcpListener& listener);
+    [[nodiscard]] DEGITX_API async::Task<Status> run(net::TcpListener& listener);
 
     // Connections being served.
     [[nodiscard]] std::size_t connections() const noexcept { return connections_; }
@@ -209,10 +211,10 @@ public:
 private:
     friend class detail::ServerConnection;
 
-    async::Task<void> serve_socket(net::TcpSocket socket, async::StopToken idle_stop,
-                                   async::Semaphore* slots);
+    DEGITX_API async::Task<void> serve_socket(net::TcpSocket socket, async::StopToken idle_stop,
+                                              async::Semaphore* slots);
     // The Date value for now, formatted once per second.
-    [[nodiscard]] std::string_view date();
+    [[nodiscard]] DEGITX_API std::string_view date();
 
     Handler handler_;
     ServerOptions options_;

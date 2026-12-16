@@ -13,13 +13,15 @@
 // Use it for keys, tokens and unguessable ids; for simulations and sampling use a seeded
 // Xoshiro256PlusPlus (core/random.hpp). Thread-safe.
 
+#include <degitx/core/export.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
 
 namespace degitx::sys {
 
-void secure_random(std::span<std::byte> out);
-[[nodiscard]] std::uint64_t secure_random_u64();
+DEGITX_API void secure_random(std::span<std::byte> out);
+[[nodiscard]] DEGITX_API std::uint64_t secure_random_u64();
 
 } // namespace degitx::sys

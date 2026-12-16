@@ -14,6 +14,7 @@
 //
 // Thread-safety: pure functions.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstdint>
@@ -33,17 +34,17 @@ enum class EncodeSet : std::uint8_t {
                   // ALPHA DIGIT * - . _ stay, a space becomes '+'
 };
 
-void percent_encode_to(std::string& out, std::string_view text, EncodeSet set);
-[[nodiscard]] std::string percent_encode(std::string_view text, EncodeSet set);
+DEGITX_API void percent_encode_to(std::string& out, std::string_view text, EncodeSet set);
+[[nodiscard]] DEGITX_API std::string percent_encode(std::string_view text, EncodeSet set);
 
 // Decodes %XX escapes. On error `out` is unchanged.
-[[nodiscard]] Status percent_decode_to(std::string& out, std::string_view text);
-[[nodiscard]] Result<std::string> percent_decode(std::string_view text);
+[[nodiscard]] DEGITX_API Status percent_decode_to(std::string& out, std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::string> percent_decode(std::string_view text);
 
 // percent_decode that also turns '+' into a space: names and values of form and query
 // parameters.
-[[nodiscard]] Status form_decode_to(std::string& out, std::string_view text);
-[[nodiscard]] Result<std::string> form_decode(std::string_view text);
+[[nodiscard]] DEGITX_API Status form_decode_to(std::string& out, std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::string> form_decode(std::string_view text);
 
 // Repairs a URL found in the wild (feeds, HTML attributes, user input) so that it follows the
 // RFC 3986 character rules, the way browsers do before parsing:
@@ -54,6 +55,6 @@ void percent_encode_to(std::string& out, std::string_view text, EncodeSet set);
 //   - a '%' that does not start an escape becomes "%25".
 // Valid URLs come back unchanged. The result can still fail to parse where its structure is
 // wrong (a bad port, an unclosed IP literal, an empty scheme).
-[[nodiscard]] std::string sanitize(std::string_view text);
+[[nodiscard]] DEGITX_API std::string sanitize(std::string_view text);
 
 } // namespace degitx::url

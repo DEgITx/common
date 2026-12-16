@@ -27,6 +27,7 @@
 //
 // Thread-safety: none (one connection, one thread).
 
+#include <degitx/core/export.hpp>
 #include <degitx/net/io.hpp>
 
 #include <cstddef>
@@ -51,33 +52,33 @@ public:
 
     SendBuffer() noexcept = default;
     // A moved-from buffer is empty.
-    SendBuffer(SendBuffer&& other) noexcept;
-    SendBuffer& operator=(SendBuffer&& other) noexcept;
+    DEGITX_API SendBuffer(SendBuffer&& other) noexcept;
+    DEGITX_API SendBuffer& operator=(SendBuffer&& other) noexcept;
     SendBuffer(const SendBuffer&) = delete;
     SendBuffer& operator=(const SendBuffer&) = delete;
     ~SendBuffer() = default;
 
     // Queues a copy of `bytes`.
-    void append(std::span<const std::byte> bytes);
+    DEGITX_API void append(std::span<const std::byte> bytes);
     void append(std::string_view text) { append(std::as_bytes(std::span(text))); }
     // Queues `text` / `bytes`, taking over their storage (copied if small).
-    void append(std::string&& text);
-    void append(std::vector<std::byte>&& bytes);
+    DEGITX_API void append(std::string&& text);
+    DEGITX_API void append(std::vector<std::byte>&& bytes);
 
     // Queues `size` bytes of uninitialized space and returns it, to be filled before the next
     // gather() or front(). Packed like a copy.
-    [[nodiscard]] std::span<std::byte> append_slot(std::size_t size);
+    [[nodiscard]] DEGITX_API std::span<std::byte> append_slot(std::size_t size);
 
     // Fills `out` with the front of the queue, in order, stopping after `max_bytes` (the buffer
     // crossing the limit is included whole, so one large chunk is always described). Returns
     // the number of buffers written.
-    [[nodiscard]] std::size_t gather(std::span<ConstBuffer> out,
-                                     std::size_t max_bytes = kMaxGatherBytes) const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t
+    gather(std::span<ConstBuffer> out, std::size_t max_bytes = kMaxGatherBytes) const noexcept;
     // The first contiguous run; empty if nothing is queued.
-    [[nodiscard]] ConstBuffer front() const noexcept;
+    [[nodiscard]] DEGITX_API ConstBuffer front() const noexcept;
 
     // Drops `bytes` sent from the front (at most size()).
-    void pop_front(std::size_t bytes);
+    DEGITX_API void pop_front(std::size_t bytes);
 
     [[nodiscard]] bool empty() const noexcept { return pending_ == 0; }
     // Bytes still to be sent.
@@ -87,7 +88,7 @@ public:
     [[nodiscard]] std::size_t chunk_count() const noexcept { return chunks_.size() - head_; }
 
     // Drops everything and frees all memory.
-    void clear() noexcept;
+    DEGITX_API void clear() noexcept;
 
 private:
     using Block = std::unique_ptr<std::byte[]>;
@@ -104,12 +105,12 @@ private:
     };
 
     // The last chunk if it is a block with `bytes` of free space.
-    [[nodiscard]] Chunk* packable_tail(std::size_t bytes) noexcept;
+    [[nodiscard]] DEGITX_API Chunk* packable_tail(std::size_t bytes) noexcept;
     // A new block chunk of at least `bytes` (the reused block if it fits).
-    [[nodiscard]] Chunk& new_block(std::size_t bytes);
-    void push(Chunk chunk);
-    void release_front_chunk() noexcept;
-    void reclaim_slots();
+    [[nodiscard]] DEGITX_API Chunk& new_block(std::size_t bytes);
+    DEGITX_API void push(Chunk chunk);
+    DEGITX_API void release_front_chunk() noexcept;
+    DEGITX_API void reclaim_slots();
 
     // Live chunks are chunks_[head_ ..]: a vector with a head index instead of a deque, whose
     // blocks would cost an allocation per few chunks (per chunk on MSVC).

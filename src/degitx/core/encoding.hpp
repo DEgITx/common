@@ -21,6 +21,7 @@
 //
 // Pure functions; thread-safe as long as the caller does not modify the input concurrently.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -37,33 +38,33 @@ enum class HexCase : std::uint8_t {
     upper
 };
 
-[[nodiscard]] std::string hex_encode(std::span<const std::byte> data,
-                                     HexCase letter_case = HexCase::lower);
+[[nodiscard]] DEGITX_API std::string hex_encode(std::span<const std::byte> data,
+                                                HexCase letter_case = HexCase::lower);
 
 [[nodiscard]] inline std::string hex_encode(std::string_view data,
                                             HexCase letter_case = HexCase::lower) {
     return hex_encode(std::as_bytes(std::span(data.data(), data.size())), letter_case);
 }
 
-[[nodiscard]] Result<std::vector<std::byte>> hex_decode(std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::vector<std::byte>> hex_decode(std::string_view text);
 
 // Decodes into `out`, whose size must be exactly text.size() / 2 (a digest or a key of known
 // length). On error the contents of `out` are unspecified.
-[[nodiscard]] Status hex_decode_to(std::string_view text, std::span<std::byte> out);
+[[nodiscard]] DEGITX_API Status hex_decode_to(std::string_view text, std::span<std::byte> out);
 
-[[nodiscard]] std::string base64_encode(std::span<const std::byte> data);
+[[nodiscard]] DEGITX_API std::string base64_encode(std::span<const std::byte> data);
 
 [[nodiscard]] inline std::string base64_encode(std::string_view data) {
     return base64_encode(std::as_bytes(std::span(data.data(), data.size())));
 }
 
-[[nodiscard]] std::string base64url_encode(std::span<const std::byte> data);
+[[nodiscard]] DEGITX_API std::string base64url_encode(std::span<const std::byte> data);
 
 [[nodiscard]] inline std::string base64url_encode(std::string_view data) {
     return base64url_encode(std::as_bytes(std::span(data.data(), data.size())));
 }
 
-[[nodiscard]] Result<std::vector<std::byte>> base64_decode(std::string_view text);
-[[nodiscard]] Result<std::vector<std::byte>> base64url_decode(std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::vector<std::byte>> base64_decode(std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::vector<std::byte>> base64url_decode(std::string_view text);
 
 } // namespace degitx

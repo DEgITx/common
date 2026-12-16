@@ -17,6 +17,7 @@
 // Framing fields (Content-Length, Transfer-Encoding) are the caller's: append_head() writes the
 // headers as they are.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/headers.hpp>
 
@@ -32,7 +33,7 @@ enum class Version : std::uint8_t {
 };
 
 // "HTTP/1.0" or "HTTP/1.1".
-[[nodiscard]] std::string_view to_string(Version version) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(Version version) noexcept;
 
 struct Request {
     std::string method = "GET";
@@ -52,20 +53,20 @@ struct Response {
 };
 
 // The phrase RFC 9110 gives a status ("Not Found" for 404); empty for codes it does not define.
-[[nodiscard]] std::string_view reason_phrase(int status) noexcept;
+[[nodiscard]] DEGITX_API std::string_view reason_phrase(int status) noexcept;
 
 // Appends the request line or status line, the header fields and the empty line ending the
 // head. Errc::invalid_argument for a part that cannot be written (see the file comment); `out`
 // is unchanged then.
-[[nodiscard]] Status append_head(const Request& request, std::string& out);
-[[nodiscard]] Status append_head(const Response& response, std::string& out);
+[[nodiscard]] DEGITX_API Status append_head(const Request& request, std::string& out);
+[[nodiscard]] DEGITX_API Status append_head(const Response& response, std::string& out);
 
 // The chunked transfer coding (RFC 9112 §7.1). append_chunk_header() writes the size line of a
 // chunk of `size` bytes (> 0; the data and its CRLF follow from the caller), append_chunk() a
 // whole chunk (nothing for empty data, which would end the body), append_last_chunk() the end of
 // the body with optional trailer fields.
-void append_chunk_header(std::uint64_t size, std::string& out);
-void append_chunk(std::string_view data, std::string& out);
-void append_last_chunk(const Headers& trailers, std::string& out);
+DEGITX_API void append_chunk_header(std::uint64_t size, std::string& out);
+DEGITX_API void append_chunk(std::string_view data, std::string& out);
+DEGITX_API void append_last_chunk(const Headers& trailers, std::string& out);
 
 } // namespace degitx::http

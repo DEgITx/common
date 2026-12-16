@@ -30,6 +30,7 @@
 // Thread-safety: as Registry::for_each; metrics may be updated meanwhile (the output is not one
 // instant across series).
 
+#include <degitx/core/export.hpp>
 #include <degitx/json/writer.hpp>
 #include <degitx/metrics/registry.hpp>
 
@@ -43,12 +44,13 @@ inline constexpr std::string_view kPrometheusContentType =
     "text/plain; version=0.0.4; charset=utf-8";
 
 // Appends the Prometheus text of every family to `out`.
-void write_prometheus(std::string& out, const Registry& registry);
-[[nodiscard]] std::string write_prometheus(const Registry& registry);
+DEGITX_API void write_prometheus(std::string& out, const Registry& registry);
+[[nodiscard]] DEGITX_API std::string write_prometheus(const Registry& registry);
 
 // Appends the JSON snapshot to `out`.
-void write_json(std::string& out, const Registry& registry, const json::WriteOptions& options = {});
-[[nodiscard]] std::string write_json(const Registry& registry,
-                                     const json::WriteOptions& options = {});
+DEGITX_API void write_json(std::string& out, const Registry& registry,
+                           const json::WriteOptions& options = {});
+[[nodiscard]] DEGITX_API std::string write_json(const Registry& registry,
+                                                const json::WriteOptions& options = {});
 
 } // namespace degitx::metrics

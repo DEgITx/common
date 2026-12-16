@@ -14,6 +14,7 @@
 // (the chain is immutable and its reference count is atomic).
 
 #include <degitx/core/compiler.hpp>
+#include <degitx/core/export.hpp>
 
 #include <cstdint>
 #include <format>
@@ -65,14 +66,14 @@ enum class ErrorDomain : std::uint8_t {
 };
 
 // Stable lowercase descriptions: "not found", "timed out", ...
-[[nodiscard]] std::string_view to_string(Errc code) noexcept;
-[[nodiscard]] std::string_view to_string(ErrorDomain domain) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(Errc code) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(ErrorDomain domain) noexcept;
 
 // Category of an errno value (for ErrorDomain::posix).
-[[nodiscard]] Errc errc_from_errno(int error) noexcept;
+[[nodiscard]] DEGITX_API Errc errc_from_errno(int error) noexcept;
 // Category of a Win32 or WinSock error code. Win32 codes only occur on Windows; elsewhere
 // this returns Errc::unknown.
-[[nodiscard]] Errc errc_from_win32(std::uint32_t error) noexcept;
+[[nodiscard]] DEGITX_API Errc errc_from_win32(std::uint32_t error) noexcept;
 
 namespace detail {
 
@@ -80,8 +81,8 @@ namespace detail {
 // Error at 16 bytes.
 class ErrorContext;
 
-void retain(const ErrorContext* node) noexcept;
-void release(const ErrorContext* node) noexcept;
+DEGITX_API void retain(const ErrorContext* node) noexcept;
+DEGITX_API void release(const ErrorContext* node) noexcept;
 
 // Owning handle of a chain head. constexpr where the chain is empty, so that a text-less
 // Error is a literal type (usable in constant expressions).
@@ -133,16 +134,16 @@ public:
     // A category with a description of this particular failure, e.g.
     // Error{Errc::parse_error, "unexpected '}' at 3:5"}. The description replaces the generic
     // category text in message(). Allocates.
-    Error(Errc code, std::string_view description);
+    DEGITX_API Error(Errc code, std::string_view description);
 
     // A native error code. Does not allocate; the OS text is looked up by message().
     constexpr Error(Errc code, ErrorDomain domain, std::int32_t native_code) noexcept
         : code_(code), domain_(domain), native_(native_code) {}
 
     // errno value, categorized with errc_from_errno().
-    [[nodiscard]] static Error from_errno(int error) noexcept;
+    [[nodiscard]] DEGITX_API static Error from_errno(int error) noexcept;
     // GetLastError() / WSAGetLastError() value, categorized with errc_from_win32().
-    [[nodiscard]] static Error from_win32(std::uint32_t error) noexcept;
+    [[nodiscard]] DEGITX_API static Error from_win32(std::uint32_t error) noexcept;
 
     [[nodiscard]] constexpr Errc code() const noexcept { return code_; }
     [[nodiscard]] constexpr ErrorDomain domain() const noexcept { return domain_; }
@@ -151,8 +152,8 @@ public:
 
     // Prepends "what: " to the message, e.g. what = "reading config 'x.jsonc'". O(1), allocates
     // one node; the rvalue overload reuses this error's chain without copying it.
-    [[nodiscard]] Error with_context(std::string_view what) &&;
-    [[nodiscard]] Error with_context(std::string_view what) const&;
+    [[nodiscard]] DEGITX_API Error with_context(std::string_view what) &&;
+    [[nodiscard]] DEGITX_API Error with_context(std::string_view what) const&;
 
     template <class... Args>
         requires(sizeof...(Args) > 0)
@@ -169,7 +170,7 @@ public:
     // The full human-readable text, outermost context first:
     //   "loading config: open 'x.jsonc': No such file or directory (posix 2)"
     // The innermost part is the description, else the native code's text, else to_string(code).
-    [[nodiscard]] std::string message() const;
+    [[nodiscard]] DEGITX_API std::string message() const;
 
     friend constexpr bool operator==(const Error& a, const Error& b) noexcept {
         return a.code_ == b.code_ && a.domain_ == b.domain_ && a.native_ == b.native_;
@@ -179,7 +180,7 @@ public:
     }
 
 private:
-    Error(const Error& base, detail::ErrorContextPtr context) noexcept;
+    DEGITX_API Error(const Error& base, detail::ErrorContextPtr context) noexcept;
 
     Errc code_;
     ErrorDomain domain_ = ErrorDomain::none;

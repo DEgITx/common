@@ -14,6 +14,7 @@
 //
 // Thread-safety: value types.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/hash.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/ip_address.hpp>
@@ -33,10 +34,10 @@ struct Endpoint {
     std::uint16_t port = 0;
 
     // "a.b.c.d:port" or "[v6]:port"; anything else is Errc::parse_error.
-    [[nodiscard]] static Result<Endpoint> parse(std::string_view text);
+    [[nodiscard]] DEGITX_API static Result<Endpoint> parse(std::string_view text);
 
-    [[nodiscard]] std::string to_string() const;
-    void append_to(std::string& out) const;
+    [[nodiscard]] DEGITX_API std::string to_string() const;
+    DEGITX_API void append_to(std::string& out) const;
 
     // By address, then by port.
     friend constexpr bool operator==(const Endpoint&, const Endpoint&) noexcept = default;
@@ -54,7 +55,7 @@ struct HostPort {
 // Splits "host:port", "a.b.c.d:port" or "[v6]:port". The host is not validated beyond that: it
 // is non-empty, and an unbracketed host contains no ':' (which would make the port ambiguous).
 // Errc::parse_error otherwise.
-[[nodiscard]] Result<HostPort> split_host_port(std::string_view text);
+[[nodiscard]] DEGITX_API Result<HostPort> split_host_port(std::string_view text);
 
 } // namespace degitx::net
 

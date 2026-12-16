@@ -5,6 +5,16 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- Export markup for a shared build (ADR 0020): `<degitx/core/export.hpp>` with `DEGITX_API` /
+  `DEGITX_API_FRIEND` on every out-of-line function of the public headers, `DEGITX_SHARED` in
+  `<degitx/config.hpp>`, the experimental CMake option `DEGITX_SHARED` (one shared library
+  `degitx`; no install rules yet), presets `windows-msvc-shared-debug` and
+  `linux-gcc-shared-debug`. Static builds are unchanged: the macros are empty.
+  Migration notes:
+  - `json::Value` / `json::Object` `operator==` are now inline hidden friends (same behaviour).
+  - The one-shot `compress::compress` / `decompress` are declared before `Inflater` /
+    `Deflater` (same signatures).
+
 - `http` builds without the `compress` component and without a Clang `-Wunused-private-field`
   warning (an error under `DEGITX_WARNINGS_AS_ERRORS`); seen embedded in librats on Android.
 

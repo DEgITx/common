@@ -40,6 +40,7 @@
 //
 // Thread-safety: an object is used by one thread at a time.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/core/utf8.hpp>
 #include <degitx/ws/frame.hpp>
@@ -96,8 +97,8 @@ public:
         : limits_(limits), masked_(role == Role::server) {}
 
     // Parses from the start of `input`, unmasking payloads in place (see the file comment).
-    [[nodiscard]] Result<ParseResult> parse(std::span<char> input);
-    [[nodiscard]] Result<ParseResult> parse(std::span<std::byte> input);
+    [[nodiscard]] DEGITX_API Result<ParseResult> parse(std::span<char> input);
+    [[nodiscard]] DEGITX_API Result<ParseResult> parse(std::span<std::byte> input);
 
     // Inside a data message: its first frame has been read, not its last.
     [[nodiscard]] bool in_message() const noexcept { return in_message_; }
@@ -105,7 +106,7 @@ public:
     // or 1009); 0 if it has not failed since the last reset().
     [[nodiscard]] std::uint16_t error_close_code() const noexcept { return error_close_code_; }
     // Ready for a new connection.
-    void reset() noexcept;
+    DEGITX_API void reset() noexcept;
 
 private:
     enum class State : std::uint8_t {
@@ -115,12 +116,13 @@ private:
         failed,
     };
 
-    [[nodiscard]] Result<ParseResult> step(std::span<char> input);
+    [[nodiscard]] DEGITX_API Result<ParseResult> step(std::span<char> input);
     // Checks the complete header in header_ and readies the payload.
-    [[nodiscard]] Status begin_frame();
+    [[nodiscard]] DEGITX_API Status begin_frame();
     // The control frame in control_ is complete: unmasks, checks and reports it.
-    [[nodiscard]] Result<ParseResult> end_control();
-    [[nodiscard]] Error fail(Errc code, std::uint16_t close_code, std::string_view what) noexcept;
+    [[nodiscard]] DEGITX_API Result<ParseResult> end_control();
+    [[nodiscard]] DEGITX_API Error fail(Errc code, std::uint16_t close_code,
+                                        std::string_view what) noexcept;
 
     ParserLimits limits_;
     bool masked_;

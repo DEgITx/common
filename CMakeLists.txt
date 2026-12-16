@@ -19,6 +19,12 @@ set(DEGITX_HAS_COMPRESS ${DEGITX_WITH_ZLIB})
 set(DEGITX_HAS_SQLITE ${DEGITX_WITH_SQLITE})
 configure_file(cmake/config.hpp.in "${DEGITX_GENERATED_DIR}/degitx/config.hpp" @ONLY)
 
+# A shared build on Windows: executables find degitx.dll only beside them or on PATH, so every
+# test, benchmark and fuzz replay goes to one directory with it. A consumer chooses its own layout.
+if(DEGITX_SHARED AND WIN32 AND PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+endif()
+
 add_subdirectory(src)
 
 if(DEGITX_BUILD_TESTS OR DEGITX_BUILD_BENCH OR DEGITX_BUILD_FUZZ)
@@ -44,5 +50,6 @@ if(PROJECT_IS_TOP_LEVEL)
     message(STATUS "degitx: system=${DEGITX_SYSTEM} compiler=${CMAKE_CXX_COMPILER_ID} "
                    "${CMAKE_CXX_COMPILER_VERSION} tests=${DEGITX_BUILD_TESTS} "
                    "bench=${DEGITX_BUILD_BENCH} fuzz=${DEGITX_BUILD_FUZZ} tidy=${DEGITX_CLANG_TIDY} "
+                   "shared=${DEGITX_SHARED} "
                    "sanitize='${DEGITX_SANITIZE}'")
 endif()

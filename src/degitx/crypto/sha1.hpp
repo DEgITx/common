@@ -6,6 +6,8 @@
 // (WebSocket handshake keys, BitTorrent v1 info-hashes and pieces, legacy formats), never
 // for signatures, certificates or new designs.
 
+#include <degitx/core/export.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -22,16 +24,16 @@ public:
 
     Sha1() noexcept = default;
 
-    void update(std::span<const std::byte> data) noexcept;
+    DEGITX_API void update(std::span<const std::byte> data) noexcept;
     void update(std::string_view data) noexcept {
         update(std::as_bytes(std::span{data.data(), data.size()}));
     }
 
-    [[nodiscard]] Digest finish() noexcept;
+    [[nodiscard]] DEGITX_API Digest finish() noexcept;
 
     void reset() noexcept { *this = Sha1{}; }
 
-    [[nodiscard]] static Digest hash(std::span<const std::byte> data) noexcept;
+    [[nodiscard]] DEGITX_API static Digest hash(std::span<const std::byte> data) noexcept;
     [[nodiscard]] static Digest hash(std::string_view data) noexcept {
         return hash(std::as_bytes(std::span{data.data(), data.size()}));
     }

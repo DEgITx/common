@@ -22,6 +22,7 @@
 // A Url owns its text; the accessors return views into it, valid while the Url is alive and
 // unchanged. Thread-safety: a value type.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/hash.hpp>
 #include <degitx/core/result.hpp>
 // The component has no separate umbrella header: url.hpp brings in all of it.
@@ -49,7 +50,8 @@ enum class HostKind : std::uint8_t {
 
 // The port a scheme uses when the URL names none: 80 for http and ws, 443 for https and wss,
 // 21 for ftp. The scheme is compared ignoring case.
-[[nodiscard]] std::optional<std::uint16_t> default_port(std::string_view scheme) noexcept;
+[[nodiscard]] DEGITX_API std::optional<std::uint16_t>
+default_port(std::string_view scheme) noexcept;
 
 class Url {
 public:
@@ -58,9 +60,9 @@ public:
 
     // An absolute URL: it must have a scheme. Errc::parse_error with the offending offset
     // otherwise, Errc::limit_exceeded for text of 4 GiB or more.
-    [[nodiscard]] static Result<Url> parse(std::string_view text);
+    [[nodiscard]] DEGITX_API static Result<Url> parse(std::string_view text);
     // Any URI reference: an absolute URL or a relative one ("../a", "//host/x", "?q", "#f").
-    [[nodiscard]] static Result<Url> parse_reference(std::string_view text);
+    [[nodiscard]] DEGITX_API static Result<Url> parse_reference(std::string_view text);
 
     // The whole URL, as parsed (or as built by resolve() or normalized()).
     [[nodiscard]] std::string_view text() const noexcept { return text_; }
@@ -71,7 +73,7 @@ public:
     [[nodiscard]] bool has_scheme() const noexcept { return has(kHasScheme); }
 
     // "userinfo@host:port" without the leading "//"; empty if there is none (or it is empty).
-    [[nodiscard]] std::string_view authority() const noexcept;
+    [[nodiscard]] DEGITX_API std::string_view authority() const noexcept;
     [[nodiscard]] bool has_authority() const noexcept { return host_kind_ != HostKind::none; }
     // Without '@'; nullopt if there is none.
     [[nodiscard]] std::optional<std::string_view> userinfo() const noexcept {
@@ -80,7 +82,7 @@ public:
     // As written, with the brackets of an IP literal: "example.com", "[::1]".
     [[nodiscard]] std::string_view host() const noexcept { return view(host_); }
     // host() without the brackets of an IP literal: what a resolver or a connect takes.
-    [[nodiscard]] std::string_view hostname() const noexcept;
+    [[nodiscard]] DEGITX_API std::string_view hostname() const noexcept;
     [[nodiscard]] HostKind host_kind() const noexcept { return host_kind_; }
     // The port in the URL; nullopt when there is none or it is empty ("host:").
     [[nodiscard]] std::optional<std::uint16_t> port() const noexcept {
@@ -90,7 +92,7 @@ public:
         return port_value_;
     }
     // port(), else the scheme's default_port().
-    [[nodiscard]] std::optional<std::uint16_t> port_or_default() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::uint16_t> port_or_default() const noexcept;
 
     // As written; may be empty.
     [[nodiscard]] std::string_view path() const noexcept { return view(path_); }
@@ -104,23 +106,23 @@ public:
     }
     // The path and "?query" if any: the origin-form of an HTTP request target (an empty path
     // stands for "/" there).
-    [[nodiscard]] std::string_view path_and_query() const noexcept;
+    [[nodiscard]] DEGITX_API std::string_view path_and_query() const noexcept;
     // The whole URL up to the '#': what is fetched, or compared when the fragment does not
     // matter.
-    [[nodiscard]] std::string_view without_fragment() const noexcept;
+    [[nodiscard]] DEGITX_API std::string_view without_fragment() const noexcept;
 
     // Resolves a reference against this URL as its base (RFC 3986 §5.2, the strict variant):
     // "../b" against "http://a/x/y" is "http://a/b". The base must have a scheme, otherwise
     // Errc::invalid_argument; a reference that does not parse is Errc::parse_error.
-    [[nodiscard]] Result<Url> resolve(const Url& reference) const;
-    [[nodiscard]] Result<Url> resolve(std::string_view reference) const;
+    [[nodiscard]] DEGITX_API Result<Url> resolve(const Url& reference) const;
+    [[nodiscard]] DEGITX_API Result<Url> resolve(std::string_view reference) const;
 
     // The syntax- and scheme-based normal form (RFC 3986 §6.2.2, §6.2.3): lower-case scheme
     // and host, upper-case hex in escapes, unreserved characters decoded, dot segments removed
     // (URLs with a scheme), the scheme's default port and an empty port dropped, and "/" for an
     // empty path of http, https, ws, wss and ftp. URLs equal after normalization identify the
     // same resource. Query and fragment keep their order and delimiters.
-    [[nodiscard]] Url normalized() const;
+    [[nodiscard]] DEGITX_API Url normalized() const;
 
     // By text: exact comparison (normalize first to compare resources).
     friend bool operator==(const Url& a, const Url& b) noexcept { return a.text_ == b.text_; }

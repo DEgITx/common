@@ -28,6 +28,7 @@
 // Thread-safety: everything is thread-safe. Registration and with() take a mutex; metric
 // updates are lock-free.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/function_ref.hpp>
 #include <degitx/metrics/metric.hpp>
 
@@ -53,7 +54,7 @@ enum class MetricType : std::uint8_t {
 };
 
 // "counter", "gauge", "histogram": the Prometheus TYPE names.
-[[nodiscard]] std::string_view to_string(MetricType type) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(MetricType type) noexcept;
 
 // Prometheus metric names: [a-zA-Z_:][a-zA-Z0-9_:]*.
 [[nodiscard]] constexpr bool is_valid_metric_name(std::string_view name) noexcept {
@@ -98,7 +99,7 @@ public:
     FamilyBase& operator=(const FamilyBase&) = delete;
     FamilyBase(FamilyBase&&) = delete;
     FamilyBase& operator=(FamilyBase&&) = delete;
-    virtual ~FamilyBase();
+    DEGITX_API virtual ~FamilyBase();
 
     [[nodiscard]] std::string_view name() const noexcept { return name_; }
     [[nodiscard]] std::string_view help() const noexcept { return help_; }
@@ -108,19 +109,20 @@ public:
     [[nodiscard]] std::span<const double> bounds() const noexcept { return bounds_; }
 
 protected:
-    FamilyBase(MetricType type, std::string_view name, std::string_view help,
-               std::span<const std::string_view> label_names, std::span<const double> bounds);
+    DEGITX_API FamilyBase(MetricType type, std::string_view name, std::string_view help,
+                          std::span<const std::string_view> label_names,
+                          std::span<const double> bounds);
 
-    void check_label_count(std::size_t count) const;
+    DEGITX_API void check_label_count(std::size_t count) const;
 
     mutable std::mutex mutex_;
 
 private:
     friend class metrics::Registry;
 
-    [[nodiscard]] bool same_definition(MetricType type, std::string_view help,
-                                       std::span<const std::string_view> label_names,
-                                       std::span<const double> bounds) const noexcept;
+    [[nodiscard]] DEGITX_API bool same_definition(MetricType type, std::string_view help,
+                                                  std::span<const std::string_view> label_names,
+                                                  std::span<const double> bounds) const noexcept;
 
     MetricType type_;
     std::string name_;
@@ -138,27 +140,31 @@ public:
     // The series with these label values, one per label name in order, created on first use.
     // A wrong number of values is DEGITX_CHECK. The reference stays valid as long as the
     // registry.
-    [[nodiscard]] Metric& with(std::span<const std::string_view> label_values);
+    [[nodiscard]] DEGITX_API Metric& with(std::span<const std::string_view> label_values);
     [[nodiscard]] Metric& with(std::initializer_list<std::string_view> label_values) {
         return with(std::span<const std::string_view>(label_values.begin(), label_values.size()));
     }
 
     // Calls `visit` with the label values and the metric of every series, ordered by label
     // values. The family is locked meanwhile: `visit` must not call with() on it.
-    void for_each(FunctionRef<void(std::span<const std::string> label_values, const Metric& metric)>
-                      visit) const;
+    DEGITX_API void for_each(
+        FunctionRef<void(std::span<const std::string> label_values, const Metric& metric)> visit)
+        const;
 
     // The number of series.
-    [[nodiscard]] std::size_t size() const;
+    [[nodiscard]] DEGITX_API std::size_t size() const;
 
     // Created by Registry; public for std::make_unique. Not copyable or movable (as the base).
-    Family(MetricType type, std::string_view name, std::string_view help,
-           std::span<const std::string_view> label_names, std::span<const double> bounds);
+    DEGITX_API Family(MetricType type, std::string_view name, std::string_view help,
+                      std::span<const std::string_view> label_names,
+                      std::span<const double> bounds);
 
 private:
     std::map<std::vector<std::string>, std::unique_ptr<Metric>, detail::LabelValuesLess> series_;
 };
 
+// Instantiated in registry.cpp, whose member definitions are exported (the members are
+// DEGITX_API above).
 extern template class Family<Counter>;
 extern template class Family<Gauge>;
 extern template class Family<Histogram>;
@@ -166,34 +172,36 @@ extern template class Family<Histogram>;
 // A set of metric families, ordered by name.
 class Registry {
 public:
-    Registry();
+    DEGITX_API Registry();
     Registry(const Registry&) = delete;
     Registry& operator=(const Registry&) = delete;
     Registry(Registry&&) = delete;
     Registry& operator=(Registry&&) = delete;
-    ~Registry();
+    DEGITX_API ~Registry();
 
     // A metric without labels. `help` is one line of description; it may be empty.
-    [[nodiscard]] Counter& counter(std::string_view name, std::string_view help);
-    [[nodiscard]] Gauge& gauge(std::string_view name, std::string_view help);
-    [[nodiscard]] Histogram& histogram(std::string_view name, std::string_view help,
-                                       std::span<const double> bounds = kDefaultBuckets);
+    [[nodiscard]] DEGITX_API Counter& counter(std::string_view name, std::string_view help);
+    [[nodiscard]] DEGITX_API Gauge& gauge(std::string_view name, std::string_view help);
+    [[nodiscard]] DEGITX_API Histogram& histogram(std::string_view name, std::string_view help,
+                                                  std::span<const double> bounds = kDefaultBuckets);
 
     // A family with labels. Label names must be valid, distinct, and not "le" for histograms.
-    [[nodiscard]] Family<Counter>& counter_family(std::string_view name, std::string_view help,
-                                                  std::span<const std::string_view> label_names);
+    [[nodiscard]] DEGITX_API Family<Counter>&
+    counter_family(std::string_view name, std::string_view help,
+                   std::span<const std::string_view> label_names);
     [[nodiscard]] Family<Counter>&
     counter_family(std::string_view name, std::string_view help,
                    std::initializer_list<std::string_view> label_names) {
         return counter_family(name, help, as_span(label_names));
     }
-    [[nodiscard]] Family<Gauge>& gauge_family(std::string_view name, std::string_view help,
-                                              std::span<const std::string_view> label_names);
+    [[nodiscard]] DEGITX_API Family<Gauge>&
+    gauge_family(std::string_view name, std::string_view help,
+                 std::span<const std::string_view> label_names);
     [[nodiscard]] Family<Gauge>& gauge_family(std::string_view name, std::string_view help,
                                               std::initializer_list<std::string_view> label_names) {
         return gauge_family(name, help, as_span(label_names));
     }
-    [[nodiscard]] Family<Histogram>&
+    [[nodiscard]] DEGITX_API Family<Histogram>&
     histogram_family(std::string_view name, std::string_view help,
                      std::span<const std::string_view> label_names,
                      std::span<const double> bounds = kDefaultBuckets);
@@ -206,10 +214,10 @@ public:
 
     // Calls `visit` for every family, ordered by name. The registry is locked meanwhile:
     // `visit` must not register families (it may lock the families themselves).
-    void for_each(FunctionRef<void(const detail::FamilyBase& family)> visit) const;
+    DEGITX_API void for_each(FunctionRef<void(const detail::FamilyBase& family)> visit) const;
 
     // The number of families.
-    [[nodiscard]] std::size_t size() const;
+    [[nodiscard]] DEGITX_API std::size_t size() const;
 
 private:
     template <class Metric>
@@ -228,6 +236,6 @@ private:
 
 // The process-wide registry, for metrics that the library and the application share. It is
 // never destroyed, so metrics can be updated from static destructors and exiting threads.
-[[nodiscard]] Registry& default_registry() noexcept;
+[[nodiscard]] DEGITX_API Registry& default_registry() noexcept;
 
 } // namespace degitx::metrics

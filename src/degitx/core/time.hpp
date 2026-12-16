@@ -20,6 +20,7 @@
 // parsing does not allocate. All functions are pure and thread-safe, except that utc_now() reads
 // the system clock.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <chrono>
@@ -31,7 +32,7 @@ namespace degitx {
 
 using UtcTime = std::chrono::sys_time<std::chrono::microseconds>;
 
-[[nodiscard]] UtcTime utc_now() noexcept;
+[[nodiscard]] DEGITX_API UtcTime utc_now() noexcept;
 
 struct UtcDateTime {
     std::int32_t year = 1970;      // proleptic Gregorian; 0 is 1 BC
@@ -110,24 +111,24 @@ namespace detail {
 // The time of the given UTC fields; Errc::invalid_argument if a field is out of its range
 // (month 1..12, day within the month, hour 0..23, minute and second 0..59, microsecond below
 // one million) or the year is outside -100000..100000.
-[[nodiscard]] Result<UtcTime> make_utc_time(std::int32_t year, unsigned month, unsigned day,
-                                            unsigned hour = 0, unsigned minute = 0,
-                                            unsigned second = 0,
-                                            std::uint32_t microsecond = 0) noexcept;
+[[nodiscard]] DEGITX_API Result<UtcTime> make_utc_time(std::int32_t year, unsigned month,
+                                                       unsigned day, unsigned hour = 0,
+                                                       unsigned minute = 0, unsigned second = 0,
+                                                       std::uint32_t microsecond = 0) noexcept;
 
 // "YYYY-MM-DDTHH:MM:SS[.ffffff]Z". The fraction is omitted for whole seconds and otherwise has
 // 3 or 6 digits, whichever is exact. Years outside 0000..9999 are written in the ISO 8601
 // expanded form (a sign and at least four digits), which RFC 3339 and parse_rfc3339 reject.
-[[nodiscard]] std::string format_rfc3339(UtcTime time);
-void append_rfc3339(std::string& out, UtcTime time);
+[[nodiscard]] DEGITX_API std::string format_rfc3339(UtcTime time);
+DEGITX_API void append_rfc3339(std::string& out, UtcTime time);
 
 // "YYYY-MM-DD(T|t| )HH:MM:SS[.fraction](Z|z|+HH:MM|-HH:MM)". Fraction digits beyond
 // microseconds are truncated. "-00:00" (unknown local offset) is accepted as UTC.
-[[nodiscard]] Result<UtcTime> parse_rfc3339(std::string_view text) noexcept;
+[[nodiscard]] DEGITX_API Result<UtcTime> parse_rfc3339(std::string_view text) noexcept;
 
 // IMF-fixdate, "Sun, 06 Nov 1994 08:49:37 GMT" (the only form HTTP senders may generate).
 // Sub-second parts are dropped. Years outside 0000..9999 as in format_rfc3339.
-[[nodiscard]] std::string format_http_date(UtcTime time);
+[[nodiscard]] DEGITX_API std::string format_http_date(UtcTime time);
 
 // The three forms HTTP recipients must accept (RFC 9110 §5.6.7), case-sensitive as specified:
 //   IMF-fixdate  "Sun, 06 Nov 1994 08:49:37 GMT"
@@ -135,7 +136,7 @@ void append_rfc3339(std::string& out, UtcTime time);
 //                                                    50..99 -> 19xx, as RFC 5322 §4.3)
 //   asctime      "Sun Nov  6 08:49:37 1994"
 // The day name must be valid but is not checked against the date.
-[[nodiscard]] Result<UtcTime> parse_http_date(std::string_view text) noexcept;
+[[nodiscard]] DEGITX_API Result<UtcTime> parse_http_date(std::string_view text) noexcept;
 
 // Tolerant parsing for feeds and mail headers, where dates are often sloppy:
 //   RFC 822 / 2822 style  "[Day[,]] D Mon YYYY H:MM[:SS] [zone] [(comment)]"
@@ -146,6 +147,6 @@ void append_rfc3339(std::string& out, UtcTime time);
 //   ISO 8601 style  "YYYY-MM-DD[(T| )HH:MM[:SS[.fraction]]][zone]"
 //     any parse_rfc3339 text, plus a missing time or seconds, "+HHMM" offsets, no zone (UTC).
 // Leading and trailing whitespace is ignored.
-[[nodiscard]] Result<UtcTime> parse_rss_date(std::string_view text) noexcept;
+[[nodiscard]] DEGITX_API Result<UtcTime> parse_rss_date(std::string_view text) noexcept;
 
 } // namespace degitx

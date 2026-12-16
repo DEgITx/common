@@ -51,6 +51,14 @@
       }
     },
     {
+      "name": "cfg-shared",
+      "hidden": true,
+      "cacheVariables": {
+        "DEGITX_SHARED": "ON",
+        "DEGITX_INSTALL": "OFF"
+      }
+    },
+    {
       "name": "windows",
       "hidden": true,
       "inherits": "base",
@@ -233,6 +241,15 @@
       ]
     },
     {
+      "name": "windows-msvc-shared-debug",
+      "displayName": "Windows MSVC Debug, one shared library (DEGITX_SHARED)",
+      "inherits": [
+        "msvc",
+        "cfg-debug",
+        "cfg-shared"
+      ]
+    },
+    {
       "name": "windows-msvc-release",
       "displayName": "Windows MSVC Release (+bench)",
       "inherits": [
@@ -299,6 +316,15 @@
       "inherits": [
         "linux-gcc",
         "cfg-debug"
+      ]
+    },
+    {
+      "name": "linux-gcc-shared-debug",
+      "displayName": "Linux GCC Debug, one shared library (DEGITX_SHARED)",
+      "inherits": [
+        "linux-gcc",
+        "cfg-debug",
+        "cfg-shared"
       ]
     },
     {
@@ -466,6 +492,10 @@
       "configurePreset": "windows-msvc-debug"
     },
     {
+      "name": "windows-msvc-shared-debug",
+      "configurePreset": "windows-msvc-shared-debug"
+    },
+    {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release"
     },
@@ -496,6 +526,10 @@
     {
       "name": "linux-gcc-debug",
       "configurePreset": "linux-gcc-debug"
+    },
+    {
+      "name": "linux-gcc-shared-debug",
+      "configurePreset": "linux-gcc-shared-debug"
     },
     {
       "name": "linux-gcc-release",
@@ -592,6 +626,11 @@
       "inherits": "test-base"
     },
     {
+      "name": "windows-msvc-shared-debug",
+      "configurePreset": "windows-msvc-shared-debug",
+      "inherits": "test-base"
+    },
+    {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release",
       "inherits": "test-base"
@@ -629,6 +668,11 @@
     {
       "name": "linux-gcc-debug",
       "configurePreset": "linux-gcc-debug",
+      "inherits": "test-base"
+    },
+    {
+      "name": "linux-gcc-shared-debug",
+      "configurePreset": "linux-gcc-shared-debug",
       "inherits": "test-base"
     },
     {
@@ -714,6 +758,23 @@
       ]
     },
     {
+      "name": "windows-msvc-shared-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc-shared-debug"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc-shared-debug"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc-shared-debug"
+        }
+      ]
+    },
+    {
       "name": "windows-msvc-release",
       "steps": [
         {
@@ -846,6 +907,23 @@
         {
           "type": "test",
           "name": "linux-gcc-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-shared-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-shared-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-shared-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-shared-debug"
         }
       ]
     },

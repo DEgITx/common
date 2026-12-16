@@ -26,6 +26,8 @@
 // allocated from it. In AddressSanitizer builds memory that is not handed out is poisoned, so
 // a use after rewind/reset is reported. Not thread-safe: one arena per thread or per task.
 
+#include <degitx/core/export.hpp>
+
 #include <cstddef>
 #include <memory_resource>
 #include <span>
@@ -57,49 +59,52 @@ public:
     };
 
     // Takes all memory from `upstream` in blocks starting at `block_size` bytes.
-    explicit MonotonicArena(std::size_t block_size = kDefaultBlockSize,
-                            std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
+    DEGITX_API explicit MonotonicArena(
+        std::size_t block_size = kDefaultBlockSize,
+        std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
 
     // Uses `buffer` (any alignment) first, then blocks from `upstream`. The buffer is not owned
     // and must outlive the arena.
-    explicit MonotonicArena(std::span<std::byte> buffer,
-                            std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
+    DEGITX_API explicit MonotonicArena(
+        std::span<std::byte> buffer,
+        std::pmr::memory_resource* upstream = std::pmr::get_default_resource());
 
     MonotonicArena(const MonotonicArena&) = delete;
     MonotonicArena& operator=(const MonotonicArena&) = delete;
     MonotonicArena(MonotonicArena&&) = delete;
     MonotonicArena& operator=(MonotonicArena&&) = delete;
 
-    ~MonotonicArena() override;
+    DEGITX_API ~MonotonicArena() override;
 
     [[nodiscard]] Marker marker() const noexcept { return {current_, cursor_, used_}; }
 
     // Frees everything allocated after `marker`; the blocks stay for reuse.
-    void rewind(const Marker& marker) noexcept;
+    DEGITX_API void rewind(const Marker& marker) noexcept;
 
     // Frees everything; the blocks stay for reuse.
     void reset() noexcept { rewind(Marker{}); }
 
     // Frees everything and returns all blocks to upstream (the caller's buffer is kept).
-    void release() noexcept;
+    DEGITX_API void release() noexcept;
 
     // Bytes handed out since the last reset, including alignment padding.
     [[nodiscard]] std::size_t used() const noexcept { return used_; }
 
     // Total bytes of the caller's buffer and all blocks held.
-    [[nodiscard]] std::size_t capacity() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t capacity() const noexcept;
 
     [[nodiscard]] std::pmr::memory_resource* upstream() const noexcept { return upstream_; }
 
 private:
-    void* do_allocate(std::size_t bytes, std::size_t alignment) override;
-    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override;
-    [[nodiscard]] bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override;
+    DEGITX_API void* do_allocate(std::size_t bytes, std::size_t alignment) override;
+    DEGITX_API void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override;
+    [[nodiscard]] DEGITX_API bool
+    do_is_equal(const std::pmr::memory_resource& other) const noexcept override;
 
-    [[nodiscard]] void* try_bump(std::size_t bytes, std::size_t alignment) noexcept;
-    [[nodiscard]] void* allocate_slow(std::size_t bytes, std::size_t alignment);
-    [[nodiscard]] Block* allocate_block(std::size_t bytes, std::size_t alignment);
-    void enter(Block* block) noexcept;
+    [[nodiscard]] DEGITX_API void* try_bump(std::size_t bytes, std::size_t alignment) noexcept;
+    [[nodiscard]] DEGITX_API void* allocate_slow(std::size_t bytes, std::size_t alignment);
+    [[nodiscard]] DEGITX_API Block* allocate_block(std::size_t bytes, std::size_t alignment);
+    DEGITX_API void enter(Block* block) noexcept;
 
     struct Block {
         Block* next = nullptr;

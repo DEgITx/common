@@ -31,6 +31,7 @@
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/stop.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 
 #include <coroutine>
 #include <cstddef>
@@ -57,18 +58,18 @@ public:
 
     explicit TaskScope(EventLoop& loop) noexcept : loop_(&loop) {}
     // A scope cancelled together with `parent` (typically the creating task's stop token).
-    TaskScope(EventLoop& loop, StopToken parent) noexcept;
+    DEGITX_API TaskScope(EventLoop& loop, StopToken parent) noexcept;
 
     TaskScope(const TaskScope&) = delete;
     TaskScope& operator=(const TaskScope&) = delete;
     TaskScope(TaskScope&&) = delete;
     TaskScope& operator=(TaskScope&&) = delete;
     // No task may still run (DEGITX_CHECK): join() first.
-    ~TaskScope();
+    DEGITX_API ~TaskScope();
 
     // Starts `task` on the scope's loop: it runs later in the current loop iteration (or in the
     // first one, if the loop is not running), not inside spawn().
-    void spawn(Task<void> task);
+    DEGITX_API void spawn(Task<void> task);
 
     // co_await join(): waits until every spawned task has finished, including tasks spawned
     // while it waits. One task may join at a time. The scope can be reused afterwards.
@@ -84,9 +85,9 @@ public:
     [[nodiscard]] EventLoop& loop() const noexcept { return *loop_; }
 
 private:
-    static std::coroutine_handle<> on_task_done(void* context,
-                                                std::coroutine_handle<> done) noexcept;
-    void set_joiner(std::coroutine_handle<> joiner) noexcept;
+    DEGITX_API static std::coroutine_handle<> on_task_done(void* context,
+                                                           std::coroutine_handle<> done) noexcept;
+    DEGITX_API void set_joiner(std::coroutine_handle<> joiner) noexcept;
 
     EventLoop* loop_;
     std::size_t live_ = 0;

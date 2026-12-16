@@ -67,6 +67,7 @@
 
 #include <degitx/async/clock.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/client.hpp>
 #include <degitx/http/headers.hpp>
@@ -113,7 +114,8 @@ struct Message {
 class PreparedMessage {
 public:
     // Errc::invalid_argument for text that is not UTF-8.
-    [[nodiscard]] static Result<PreparedMessage> make(MessageType type, std::string_view data);
+    [[nodiscard]] DEGITX_API static Result<PreparedMessage> make(MessageType type,
+                                                                 std::string_view data);
 
     [[nodiscard]] MessageType type() const noexcept { return type_; }
     [[nodiscard]] std::string_view payload() const noexcept {
@@ -139,26 +141,26 @@ class Connection {
 public:
     // A connection over `upgraded` (whose buffered bytes are the first the peer sent) after a
     // completed opening handshake. `role` is this end's; `protocol` the subprotocol agreed on.
-    Connection(http::Upgraded upgraded, Role role, const ConnectionOptions& options = {},
-               std::string protocol = {});
+    DEGITX_API Connection(http::Upgraded upgraded, Role role, const ConnectionOptions& options = {},
+                          std::string protocol = {});
 
-    Connection(Connection&& other) noexcept;
-    Connection& operator=(Connection&& other) noexcept;
+    DEGITX_API Connection(Connection&& other) noexcept;
+    DEGITX_API Connection& operator=(Connection&& other) noexcept;
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
     // Closes the stream (without a closing handshake if none took place). No operation may run.
-    ~Connection();
+    DEGITX_API ~Connection();
 
-    [[nodiscard]] Role role() const noexcept;
+    [[nodiscard]] DEGITX_API Role role() const noexcept;
     // The subprotocol agreed on in the opening handshake; empty if none.
-    [[nodiscard]] const std::string& protocol() const noexcept;
+    [[nodiscard]] DEGITX_API const std::string& protocol() const noexcept;
 
     // The next data message; std::nullopt once the peer's close frame has arrived (see the file
     // comment).
-    [[nodiscard]] async::Task<Result<std::optional<Message>>> receive();
+    [[nodiscard]] DEGITX_API async::Task<Result<std::optional<Message>>> receive();
 
     // Sends a whole message (see the file comment).
-    [[nodiscard]] async::Task<Status> send(MessageType type, std::string_view data);
+    [[nodiscard]] DEGITX_API async::Task<Status> send(MessageType type, std::string_view data);
     [[nodiscard]] async::Task<Status> send_text(std::string_view text) {
         return send(MessageType::text, text);
     }
@@ -166,20 +168,20 @@ public:
         return send(MessageType::binary, data);
     }
     // Sends a prepared message: its frame as it is (server), or encoded anew (client).
-    [[nodiscard]] async::Task<Status> send(const PreparedMessage& message);
+    [[nodiscard]] DEGITX_API async::Task<Status> send(const PreparedMessage& message);
 
     // The closing handshake (see the file comment). Errc::invalid_argument for a code that may
     // not be sent or a reason that is not UTF-8 or longer than 123 bytes; Errc::timed_out when
     // the peer does not answer within close_timeout (the connection then fails). Calling it
     // again, or after the peer closed, is OK.
-    [[nodiscard]] async::Task<Status> close(std::uint16_t code = kCloseNormal,
-                                            std::string_view reason = {});
+    [[nodiscard]] DEGITX_API async::Task<Status> close(std::uint16_t code = kCloseNormal,
+                                                       std::string_view reason = {});
 
     // Neither end has started closing and the connection has not failed.
-    [[nodiscard]] bool is_open() const noexcept;
+    [[nodiscard]] DEGITX_API bool is_open() const noexcept;
     // The code of the peer's close frame (kCloseNoStatus if it had none); 0 until it arrives.
-    [[nodiscard]] std::uint16_t close_code() const noexcept;
-    [[nodiscard]] const std::string& close_reason() const noexcept;
+    [[nodiscard]] DEGITX_API std::uint16_t close_code() const noexcept;
+    [[nodiscard]] DEGITX_API const std::string& close_reason() const noexcept;
 
 private:
     std::unique_ptr<detail::ConnectionState> state_;
@@ -198,8 +200,8 @@ struct AcceptOptions {
 // connection. A request that is not a valid WebSocket request is answered with 400 (426 with
 // "Sec-WebSocket-Version: 13" for another protocol version), and its error returned
 // (Errc::invalid_argument, Errc::unsupported); the handler then returns, ending the exchange.
-[[nodiscard]] async::Task<Result<Connection>> accept(http::Exchange& exchange,
-                                                     AcceptOptions options = {});
+[[nodiscard]] DEGITX_API async::Task<Result<Connection>> accept(http::Exchange& exchange,
+                                                                AcceptOptions options = {});
 
 struct ConnectOptions {
     // Subprotocols to offer, most preferred first.
@@ -215,7 +217,7 @@ struct ConnectOptions {
 // Errc::permission_denied when the server answers with another status than 101 (the status is
 // in the message); Errc::protocol_error for a 101 that breaks the handshake rules; the client's
 // errors otherwise.
-[[nodiscard]] async::Task<Result<Connection>> connect(http::Client& client, const url::Url& url,
-                                                      ConnectOptions options = {});
+[[nodiscard]] DEGITX_API async::Task<Result<Connection>>
+connect(http::Client& client, const url::Url& url, ConnectOptions options = {});
 
 } // namespace degitx::ws

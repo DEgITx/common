@@ -12,6 +12,7 @@
 // Thread-safety: the factories are thread-safe. The sinks follow the Sink contract (the logger
 // serializes calls).
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/log/sink.hpp>
 
@@ -43,7 +44,7 @@ struct ConsoleOptions {
 // stream is connected to the systemd journal (JOURNAL_STREAM names it), it writes lines with a
 // "<N>" priority prefix and without the time, thread and colors, which the journal records itself.
 // Write errors are ignored (a closed stderr must not stop the program).
-[[nodiscard]] std::shared_ptr<Sink> console_sink(const ConsoleOptions& options = {});
+[[nodiscard]] DEGITX_API std::shared_ptr<Sink> console_sink(const ConsoleOptions& options = {});
 
 struct FileOptions {
     // Rotation threshold in bytes: a record that would grow the file beyond it goes to a fresh
@@ -61,19 +62,19 @@ struct FileOptions {
 // buffered per delivery batch and written with one system call per batch. Errors opening the
 // file are returned; later write or rotation errors are ignored (logging continues into the
 // current file, and rotation is retried at the next record).
-[[nodiscard]] Result<std::shared_ptr<Sink>> file_sink(std::string_view path,
-                                                      const FileOptions& options = {});
+[[nodiscard]] DEGITX_API Result<std::shared_ptr<Sink>> file_sink(std::string_view path,
+                                                                 const FileOptions& options = {});
 
 // Android: __android_log_write with `tag` and "category: message"; level maps to the logcat
 // priority (trace is VERBOSE). The tag is at most 23 bytes on old releases; longer is allowed.
-[[nodiscard]] Result<std::shared_ptr<Sink>> logcat_sink(std::string_view tag);
+[[nodiscard]] DEGITX_API Result<std::shared_ptr<Sink>> logcat_sink(std::string_view tag);
 
 // Apple: unified logging (os_log) with `subsystem` (reverse DNS, "com.example.app") and the
 // record's category as the os_log category; trace and debug map to OS_LOG_TYPE_DEBUG, info to
 // INFO, warn to DEFAULT, error to ERROR. Messages are public (not redacted).
-[[nodiscard]] Result<std::shared_ptr<Sink>> os_log_sink(std::string_view subsystem);
+[[nodiscard]] DEGITX_API Result<std::shared_ptr<Sink>> os_log_sink(std::string_view subsystem);
 
 // Windows: OutputDebugStringW, for the debugger's output window and DebugView.
-[[nodiscard]] Result<std::shared_ptr<Sink>> debug_output_sink();
+[[nodiscard]] DEGITX_API Result<std::shared_ptr<Sink>> debug_output_sink();
 
 } // namespace degitx::log

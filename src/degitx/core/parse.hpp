@@ -15,6 +15,7 @@
 
 #include <degitx/core/assert.hpp>
 #include <degitx/core/error.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <charconv>
@@ -68,6 +69,6 @@ template <ParsableInteger T>
 // finite double is Errc::out_of_range; underflow gives the nearest representable value
 // (a subnormal or a signed zero), as JSON and most text formats expect. Hexadecimal floats and
 // "nan(...)" payloads are not accepted.
-[[nodiscard]] Result<double> parse_double(std::string_view text) noexcept;
+[[nodiscard]] DEGITX_API Result<double> parse_double(std::string_view text) noexcept;
 
 } // namespace degitx

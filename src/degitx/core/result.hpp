@@ -31,6 +31,7 @@
 
 #include <degitx/core/assert.hpp>
 #include <degitx/core/error.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/scope_exit.hpp>
 
 #include <functional>
@@ -61,10 +62,10 @@ inline constexpr bool kIsResult = false;
 template <class T>
 inline constexpr bool kIsResult<Result<T>> = true;
 
-[[noreturn]] DEGITX_COLD DEGITX_NOINLINE void
+[[noreturn]] DEGITX_API DEGITX_COLD DEGITX_NOINLINE void
 bad_result_access(const Error& error, const std::source_location& location) noexcept;
 
-[[noreturn]] DEGITX_COLD DEGITX_NOINLINE void
+[[noreturn]] DEGITX_API DEGITX_COLD DEGITX_NOINLINE void
 bad_error_access(const std::source_location& location) noexcept;
 
 // Copies the error out of an lvalue Result, moves it out of an rvalue one.

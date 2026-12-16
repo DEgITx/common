@@ -18,6 +18,7 @@
 //
 // Thread-safety: pure functions (make_key reads the OS random source, which is thread-safe).
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/message.hpp>
 
@@ -31,9 +32,9 @@ namespace degitx::ws {
 inline constexpr std::string_view kVersion = "13";
 
 // Sec-WebSocket-Accept for a Sec-WebSocket-Key: base64(SHA-1(key + RFC 6455's GUID)).
-[[nodiscard]] std::string accept_key(std::string_view key);
+[[nodiscard]] DEGITX_API std::string accept_key(std::string_view key);
 // A new Sec-WebSocket-Key: 16 bytes from the OS random source, base64.
-[[nodiscard]] std::string make_key();
+[[nodiscard]] DEGITX_API std::string make_key();
 
 // --- Server --------------------------------------------------------------------------------------
 
@@ -41,28 +42,29 @@ inline constexpr std::string_view kVersion = "13";
 // view into the request). Errc::invalid_argument for a request that is not a valid WebSocket
 // request (answer 400); Errc::unsupported for another protocol version (answer 426 with
 // "Sec-WebSocket-Version: 13").
-[[nodiscard]] Result<std::string_view> check_request(const http::Request& request);
+[[nodiscard]] DEGITX_API Result<std::string_view> check_request(const http::Request& request);
 
 // Whether the client offered `protocol` among its subprotocols.
-[[nodiscard]] bool offers_protocol(const http::Request& request, std::string_view protocol);
+[[nodiscard]] DEGITX_API bool offers_protocol(const http::Request& request,
+                                              std::string_view protocol);
 
 // The 101 response that accepts a request with `key`, choosing `protocol` (empty: none).
-[[nodiscard]] Result<http::Response> accept_response(std::string_view key,
-                                                     std::string_view protocol = {});
+[[nodiscard]] DEGITX_API Result<http::Response> accept_response(std::string_view key,
+                                                                std::string_view protocol = {});
 
 // --- Client --------------------------------------------------------------------------------------
 
 // Adds Upgrade, Connection, Sec-WebSocket-Key and Sec-WebSocket-Version, and
 // Sec-WebSocket-Protocol when `protocols` are offered (most preferred first).
-[[nodiscard]] Status add_request_fields(http::Headers& headers, std::string_view key,
-                                        std::span<const std::string> protocols = {});
+[[nodiscard]] DEGITX_API Status add_request_fields(http::Headers& headers, std::string_view key,
+                                                   std::span<const std::string> protocols = {});
 
 // Checks the server's answer to a request sent with `key` and `protocols` (RFC 6455 §4.1):
 // 101, Upgrade and Connection, the accept value, no extension, and a subprotocol among those
 // offered. Returns the subprotocol chosen (empty if none). Errc::protocol_error otherwise; a
 // response other than 101 is Errc::permission_denied (the server refused: 401, 403, 404...).
-[[nodiscard]] Result<std::string> check_response(const http::Response& response,
-                                                 std::string_view key,
-                                                 std::span<const std::string> protocols = {});
+[[nodiscard]] DEGITX_API Result<std::string>
+check_response(const http::Response& response, std::string_view key,
+               std::span<const std::string> protocols = {});
 
 } // namespace degitx::ws

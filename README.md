@@ -69,6 +69,10 @@ If that library installs targets that link common, it also sets `DEGITX_INSTALL=
 rules are off in a subproject) and calls `find_dependency(degitx 0.1)` in its package config.
 See [ADR 0019](docs/adr/0019-install-and-package.md).
 
+common is static by default. `DEGITX_SHARED=ON` (experimental, no install rules yet) builds every
+component into one shared library, `degitx`, with the same target names; the public headers mark
+their exports with `DEGITX_API`. See [ADR 0020](docs/adr/0020-shared-library-exports.md).
+
 ## Building and testing
 
 Requirements: CMake 3.25+, Ninja, [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT`

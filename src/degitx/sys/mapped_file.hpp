@@ -15,6 +15,7 @@
 // the mapping itself may fail earlier with the OS error. Thread-safety: the bytes may be read from
 // any thread; the object is not synchronized.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -27,7 +28,7 @@ namespace degitx::sys {
 class MappedFile {
 public:
     // Paths as in file.hpp.
-    [[nodiscard]] static Result<MappedFile> open(std::string_view path);
+    [[nodiscard]] DEGITX_API static Result<MappedFile> open(std::string_view path);
 
     MappedFile() noexcept = default;
     MappedFile(MappedFile&& other) noexcept
@@ -53,7 +54,7 @@ public:
 
 private:
     MappedFile(const std::byte* data, std::size_t size) noexcept : data_(data), size_(size) {}
-    void unmap() noexcept;
+    DEGITX_API void unmap() noexcept;
 
     const std::byte* data_ = nullptr;
     std::size_t size_ = 0;

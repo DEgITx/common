@@ -27,6 +27,7 @@
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/socket_handle.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/detail/owned_socket.hpp>
 #include <degitx/net/endpoint.hpp>
@@ -51,13 +52,13 @@ public:
 
     // Takes a connected socket (made non-blocking) and prepares waits on `loop`. The socket is
     // closed if this fails.
-    [[nodiscard]] static Result<TcpSocket> adopt(async::EventLoop& loop,
-                                                 async::SocketHandle socket);
+    [[nodiscard]] DEGITX_API static Result<TcpSocket> adopt(async::EventLoop& loop,
+                                                            async::SocketHandle socket);
 
     // Connects to `endpoint` on the task's loop. Cancellable; with_timeout bounds it (an
     // unreachable host otherwise takes the OS's connect timeout, minutes on some systems). To
     // connect by name or to several addresses, use net::connect().
-    [[nodiscard]] static async::Task<Result<TcpSocket>> connect(Endpoint endpoint);
+    [[nodiscard]] DEGITX_API static async::Task<Result<TcpSocket>> connect(Endpoint endpoint);
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }
@@ -68,49 +69,50 @@ public:
 
     // Reads what is available (at least one byte), waiting for it if there is none. 0: the
     // peer ended the stream (or `buffer` is empty).
-    [[nodiscard]] async::Task<Result<std::size_t>> read_some(MutableBuffer buffer);
+    [[nodiscard]] DEGITX_API async::Task<Result<std::size_t>> read_some(MutableBuffer buffer);
     // Reads into the free space of `buffer` (prepare(min_space), then commit).
-    [[nodiscard]] async::Task<Result<std::size_t>> read_some(ReceiveBuffer& buffer,
-                                                             std::size_t min_space = kReadChunk);
+    [[nodiscard]] DEGITX_API async::Task<Result<std::size_t>>
+    read_some(ReceiveBuffer& buffer, std::size_t min_space = kReadChunk);
     // Reads exactly buffer.size() bytes; Errc::closed if the stream ends first.
-    [[nodiscard]] async::Task<Status> read_exact(MutableBuffer buffer);
+    [[nodiscard]] DEGITX_API async::Task<Status> read_exact(MutableBuffer buffer);
     // Reads without waiting.
-    [[nodiscard]] Result<IoResult> try_read_some(MutableBuffer buffer);
+    [[nodiscard]] DEGITX_API Result<IoResult> try_read_some(MutableBuffer buffer);
 
     // --- Writing --------------------------------------------------------------------------
 
     // Writes everything, waiting for the send buffer when it is full.
-    [[nodiscard]] async::Task<Status> write_all(ConstBuffer data);
-    [[nodiscard]] async::Task<Status> write_all(std::string_view text);
+    [[nodiscard]] DEGITX_API async::Task<Status> write_all(ConstBuffer data);
+    [[nodiscard]] DEGITX_API async::Task<Status> write_all(std::string_view text);
     // Writes the buffers in order with vectored calls.
-    [[nodiscard]] async::Task<Status> write_all(std::span<const ConstBuffer> buffers);
+    [[nodiscard]] DEGITX_API async::Task<Status> write_all(std::span<const ConstBuffer> buffers);
     // Writes and drains `buffer` (what is sent is popped from it).
-    [[nodiscard]] async::Task<Status> write_all(SendBuffer& buffer);
+    [[nodiscard]] DEGITX_API async::Task<Status> write_all(SendBuffer& buffer);
     // Writes what fits now (at least one byte), waiting until something fits.
-    [[nodiscard]] async::Task<Result<std::size_t>> write_some(ConstBuffer data);
+    [[nodiscard]] DEGITX_API async::Task<Result<std::size_t>> write_some(ConstBuffer data);
     // Writes without waiting.
-    [[nodiscard]] Result<IoResult> try_write_some(ConstBuffer data);
-    [[nodiscard]] Result<IoResult> try_write_vectored(std::span<const ConstBuffer> buffers);
+    [[nodiscard]] DEGITX_API Result<IoResult> try_write_some(ConstBuffer data);
+    [[nodiscard]] DEGITX_API Result<IoResult>
+    try_write_vectored(std::span<const ConstBuffer> buffers);
 
     // --- Connection -----------------------------------------------------------------------
 
     // Ends the outgoing stream (the peer reads its end); reading goes on.
-    [[nodiscard]] Status shutdown_write();
+    [[nodiscard]] DEGITX_API Status shutdown_write();
     // Closes the socket; the OS still delivers what was written (a graceful close).
     void close() noexcept { socket_.close(); }
     // Closes with a reset: unsent data is dropped and the peer sees connection_reset.
-    void close_with_reset() noexcept;
+    DEGITX_API void close_with_reset() noexcept;
 
-    [[nodiscard]] Result<Endpoint> local_endpoint() const;
-    [[nodiscard]] Result<Endpoint> peer_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Endpoint> peer_endpoint() const;
 
     // TCP_NODELAY: send small writes at once instead of coalescing them (Nagle).
-    [[nodiscard]] Status set_no_delay(bool enabled);
+    [[nodiscard]] DEGITX_API Status set_no_delay(bool enabled);
     // SO_KEEPALIVE with the OS's timing.
-    [[nodiscard]] Status set_keep_alive(bool enabled);
+    [[nodiscard]] DEGITX_API Status set_keep_alive(bool enabled);
     // SO_RCVBUF / SO_SNDBUF: the OS may round or cap the value.
-    [[nodiscard]] Status set_receive_buffer_size(int bytes);
-    [[nodiscard]] Status set_send_buffer_size(int bytes);
+    [[nodiscard]] DEGITX_API Status set_receive_buffer_size(int bytes);
+    [[nodiscard]] DEGITX_API Status set_send_buffer_size(int bytes);
 
 private:
     friend class TcpListener;
@@ -136,15 +138,15 @@ public:
     // Binds `endpoint` (port 0: any free port, see local_endpoint()) and listens; waits run on
     // `loop`. On POSIX the address is reusable while old connections linger in TIME_WAIT; on
     // Windows it is bound exclusively. Errc::address_in_use if taken.
-    [[nodiscard]] static Result<TcpListener>
+    [[nodiscard]] DEGITX_API static Result<TcpListener>
     listen(async::EventLoop& loop, const Endpoint& endpoint, const ListenOptions& options = {});
 
     // The next connection, waiting for one. The socket belongs to the listener's loop.
-    [[nodiscard]] async::Task<Result<TcpSocket>> accept();
+    [[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> accept();
     // The next pending connection, nullopt if there is none.
-    [[nodiscard]] Result<std::optional<TcpSocket>> try_accept();
+    [[nodiscard]] DEGITX_API Result<std::optional<TcpSocket>> try_accept();
 
-    [[nodiscard]] Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }

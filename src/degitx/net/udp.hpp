@@ -18,6 +18,7 @@
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/socket_handle.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/detail/owned_socket.hpp>
 #include <degitx/net/endpoint.hpp>
@@ -52,22 +53,22 @@ public:
     UdpSocket() noexcept = default;
 
     // Binds `endpoint` (port 0: any free port, see local_endpoint()); waits run on `loop`.
-    [[nodiscard]] static Result<UdpSocket> bind(async::EventLoop& loop, const Endpoint& endpoint,
-                                                const UdpOptions& options = {});
+    [[nodiscard]] DEGITX_API static Result<UdpSocket>
+    bind(async::EventLoop& loop, const Endpoint& endpoint, const UdpOptions& options = {});
 
     // Sends one datagram, waiting if the send buffer is full. A datagram is sent whole or not
     // at all; a too large one is an OS error.
-    [[nodiscard]] async::Task<Status> send_to(ConstBuffer data, Endpoint to);
-    [[nodiscard]] Result<IoResult> try_send_to(ConstBuffer data, const Endpoint& to);
+    [[nodiscard]] DEGITX_API async::Task<Status> send_to(ConstBuffer data, Endpoint to);
+    [[nodiscard]] DEGITX_API Result<IoResult> try_send_to(ConstBuffer data, const Endpoint& to);
 
     // Receives one datagram, waiting for it.
-    [[nodiscard]] async::Task<Result<Datagram>> receive_from(MutableBuffer buffer);
+    [[nodiscard]] DEGITX_API async::Task<Result<Datagram>> receive_from(MutableBuffer buffer);
     // A pending datagram, nullopt if there is none.
-    [[nodiscard]] Result<std::optional<Datagram>> try_receive_from(MutableBuffer buffer);
+    [[nodiscard]] DEGITX_API Result<std::optional<Datagram>> try_receive_from(MutableBuffer buffer);
 
-    [[nodiscard]] Result<Endpoint> local_endpoint() const;
-    [[nodiscard]] Status set_receive_buffer_size(int bytes);
-    [[nodiscard]] Status set_send_buffer_size(int bytes);
+    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] DEGITX_API Status set_receive_buffer_size(int bytes);
+    [[nodiscard]] DEGITX_API Status set_send_buffer_size(int bytes);
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }

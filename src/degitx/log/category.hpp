@@ -18,6 +18,7 @@
 // Thread-safety: everything here is thread-safe. Category levels are relaxed atomics: a level
 // change is seen by other threads promptly but without ordering against their other memory.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <algorithm>
@@ -54,10 +55,10 @@ enum class Level : std::uint8_t {
 };
 
 // "trace", "debug", "info", "warn", "error", "off".
-[[nodiscard]] std::string_view to_string(Level level) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(Level level) noexcept;
 
 // The names above, case-insensitive, plus "warning". Errc::invalid_argument otherwise.
-[[nodiscard]] Result<Level> parse_level(std::string_view text);
+[[nodiscard]] DEGITX_API Result<Level> parse_level(std::string_view text);
 
 // The level of categories that no specification names, until set_levels() changes it.
 inline constexpr Level kDefaultLevel = Level::info;
@@ -108,7 +109,7 @@ public:
     }
 
 private:
-    static void invalid_category_name() noexcept;
+    DEGITX_API static void invalid_category_name() noexcept;
 
     std::string_view name_;
     mutable std::atomic<Level> level_{kDefaultLevel};
@@ -122,7 +123,7 @@ private:
 //   "net=trace,net.tls=info"   net.tls (and net.tls.*) at info, other net.* at trace
 // Every registered category is updated, including those changed with Category::set_level.
 // Errc::invalid_argument for a malformed item, naming it; the current levels are kept then.
-[[nodiscard]] Status set_levels(std::string_view specification);
+[[nodiscard]] DEGITX_API Status set_levels(std::string_view specification);
 
 struct CategoryInfo {
     std::string_view name;
@@ -131,19 +132,19 @@ struct CategoryInfo {
 
 // The registered categories, sorted by name (duplicates appear once per declaration), for
 // diagnostics and "--log-level help". Names stay valid while their modules are loaded.
-[[nodiscard]] std::vector<CategoryInfo> categories();
+[[nodiscard]] DEGITX_API std::vector<CategoryInfo> categories();
 
 namespace detail {
 
 // Registers a category for the lifetime of this object; created by DEGITX_LOG_CATEGORY.
 class CategoryRegistration {
 public:
-    explicit CategoryRegistration(const Category& category) noexcept;
+    DEGITX_API explicit CategoryRegistration(const Category& category) noexcept;
     CategoryRegistration(const CategoryRegistration&) = delete;
     CategoryRegistration& operator=(const CategoryRegistration&) = delete;
     CategoryRegistration(CategoryRegistration&&) = delete;
     CategoryRegistration& operator=(CategoryRegistration&&) = delete;
-    ~CategoryRegistration();
+    DEGITX_API ~CategoryRegistration();
 
 private:
     friend class CategoryRegistry;

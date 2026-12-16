@@ -20,6 +20,7 @@
 // Thread-safety: a File is used by one thread at a time; the free functions use only their
 // arguments (but concurrent writers to the same path race, as with any file API).
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -45,7 +46,7 @@ enum class OpenMode : std::uint8_t {
 class File {
 public:
     // Opens or creates `path`; new files get the default permissions (0666 & ~umask on POSIX).
-    [[nodiscard]] static Result<File> open(std::string_view path, OpenMode mode);
+    [[nodiscard]] DEGITX_API static Result<File> open(std::string_view path, OpenMode mode);
 
     File() noexcept = default;
     File(File&& other) noexcept : handle_(std::exchange(other.handle_, kInvalidHandle)) {}
@@ -63,20 +64,20 @@ public:
     [[nodiscard]] bool is_open() const noexcept { return handle_ != kInvalidHandle; }
 
     // Reads up to buffer.size() bytes at the current position; 0 means the end of the file.
-    [[nodiscard]] Result<std::size_t> read(std::span<std::byte> buffer);
+    [[nodiscard]] DEGITX_API Result<std::size_t> read(std::span<std::byte> buffer);
     // Writes all of `data` (retrying short writes).
-    [[nodiscard]] Status write(std::span<const std::byte> data);
+    [[nodiscard]] DEGITX_API Status write(std::span<const std::byte> data);
     [[nodiscard]] Status write(std::string_view bytes) {
         return write(std::as_bytes(std::span(bytes)));
     }
     // Makes written data and metadata durable: FlushFileBuffers / fsync (F_FULLFSYNC on Apple,
     // where fsync does not flush the drive cache). Slow: milliseconds on most storage.
-    [[nodiscard]] Status sync();
+    [[nodiscard]] DEGITX_API Status sync();
     // The current size in bytes.
-    [[nodiscard]] Result<std::uint64_t> size() const;
+    [[nodiscard]] DEGITX_API Result<std::uint64_t> size() const;
     // Closes the file, reporting errors (writes on network file systems may fail only here).
     // The destructor closes too, ignoring errors.
-    [[nodiscard]] Status close();
+    [[nodiscard]] DEGITX_API Status close();
 
     [[nodiscard]] NativeHandle native_handle() const noexcept { return handle_; }
 
@@ -85,19 +86,19 @@ private:
     static constexpr NativeHandle kInvalidHandle = std::numeric_limits<NativeHandle>::max();
 
     explicit File(NativeHandle handle) noexcept : handle_(handle) {}
-    void close_quietly() noexcept;
+    DEGITX_API void close_quietly() noexcept;
 
     NativeHandle handle_ = kInvalidHandle;
 };
 
 // The whole file. Errc::limit_exceeded if it is larger than `max_size` bytes. Works for files
 // whose reported size is wrong (/proc, pipes): it reads until the end.
-[[nodiscard]] Result<std::string>
+[[nodiscard]] DEGITX_API Result<std::string>
 read_file(std::string_view path, std::size_t max_size = std::numeric_limits<std::size_t>::max());
 
 // Creates or truncates `path` and writes `bytes`. Not durable and not atomic: after a crash the
 // file may be empty or partial. Use write_file_atomic for state that must survive.
-[[nodiscard]] Status write_file(std::string_view path, std::string_view bytes);
+[[nodiscard]] DEGITX_API Status write_file(std::string_view path, std::string_view bytes);
 
 // Replaces `path` with `bytes` so that readers and a crash at any point see either the old or
 // the new content, never a mix:
@@ -109,15 +110,15 @@ read_file(std::string_view path, std::size_t max_size = std::numeric_limits<std:
 // An existing file's permission bits are kept (POSIX). On failure the temporary file is removed;
 // a crash may leave it behind. On Windows the replacement fails (Errc::permission_denied) while
 // another process has `path` open without FILE_SHARE_DELETE.
-[[nodiscard]] Status write_file_atomic(std::string_view path, std::string_view bytes);
+[[nodiscard]] DEGITX_API Status write_file_atomic(std::string_view path, std::string_view bytes);
 
 // Renames `from` to `to`, replacing an existing `to` atomically (same file system only).
-[[nodiscard]] Status rename_file(std::string_view from, std::string_view to);
+[[nodiscard]] DEGITX_API Status rename_file(std::string_view from, std::string_view to);
 
 // Removes a file. Errc::not_found if it does not exist.
-[[nodiscard]] Status remove_file(std::string_view path);
+[[nodiscard]] DEGITX_API Status remove_file(std::string_view path);
 
 // Creates `path` and any missing parents; success if it already exists as a directory.
-[[nodiscard]] Status create_directories(std::string_view path);
+[[nodiscard]] DEGITX_API Status create_directories(std::string_view path);
 
 } // namespace degitx::sys

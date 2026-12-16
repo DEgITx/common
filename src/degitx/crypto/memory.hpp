@@ -11,16 +11,18 @@
 //
 // Thread-safe (no shared state); no allocation.
 
+#include <degitx/core/export.hpp>
+
 #include <cstddef>
 #include <span>
 #include <type_traits>
 
 namespace degitx::crypto {
 
-void secure_zero(std::span<std::byte> data) noexcept;
+DEGITX_API void secure_zero(std::span<std::byte> data) noexcept;
 
-[[nodiscard]] bool constant_time_equal(std::span<const std::byte> a,
-                                       std::span<const std::byte> b) noexcept;
+[[nodiscard]] DEGITX_API bool constant_time_equal(std::span<const std::byte> a,
+                                                  std::span<const std::byte> b) noexcept;
 
 namespace detail {
 

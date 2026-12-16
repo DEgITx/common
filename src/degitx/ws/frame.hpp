@@ -19,6 +19,7 @@
 //
 // Thread-safety: pure functions.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <array>
@@ -83,22 +84,23 @@ struct FrameOptions {
 };
 
 // Writes the header of a frame with a payload of `size` bytes; returns its length (2..14).
-std::size_t write_header(Opcode opcode, std::uint64_t size, const FrameOptions& options,
-                         std::span<char, kMaxHeaderSize> out) noexcept;
+DEGITX_API std::size_t write_header(Opcode opcode, std::uint64_t size, const FrameOptions& options,
+                                    std::span<char, kMaxHeaderSize> out) noexcept;
 
 // XORs `data` with `key` (masking and unmasking are the same), for data that starts `offset`
 // bytes into the payload, so a payload can be masked in pieces.
-void apply_mask(std::span<char> data, const MaskKey& key, std::uint64_t offset = 0) noexcept;
+DEGITX_API void apply_mask(std::span<char> data, const MaskKey& key,
+                           std::uint64_t offset = 0) noexcept;
 
 // Appends a whole frame: the header and the payload, masked with options.mask. The caller
 // keeps control frames within kMaxControlPayload and unfragmented (checked in debug builds).
-void append_frame(std::string& out, Opcode opcode, std::string_view payload,
-                  const FrameOptions& options = {});
+DEGITX_API void append_frame(std::string& out, Opcode opcode, std::string_view payload,
+                             const FrameOptions& options = {});
 
 // Appends a close frame with `code` and `reason` (UTF-8, at most 123 bytes). Errc::invalid_argument
 // for a code that may not be sent, or a reason that is too long or not UTF-8.
-[[nodiscard]] Status append_close(std::string& out, std::uint16_t code,
-                                  std::string_view reason = {},
-                                  std::optional<MaskKey> mask = std::nullopt);
+[[nodiscard]] DEGITX_API Status append_close(std::string& out, std::uint16_t code,
+                                             std::string_view reason = {},
+                                             std::optional<MaskKey> mask = std::nullopt);
 
 } // namespace degitx::ws

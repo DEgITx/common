@@ -41,6 +41,7 @@
 //
 // Thread-safety: an object is used by one thread at a time.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
@@ -88,17 +89,17 @@ namespace detail {
 // The state machine both parsers share.
 class ParserCore {
 public:
-    ParserCore(bool requests, const ParserLimits& limits);
+    DEGITX_API ParserCore(bool requests, const ParserLimits& limits);
 
-    [[nodiscard]] Result<ParseResult> parse(std::string_view input);
-    [[nodiscard]] Result<bool> finish();
-    void reset() noexcept;
-    void set_request_method(std::string_view method) noexcept;
+    [[nodiscard]] DEGITX_API Result<ParseResult> parse(std::string_view input);
+    [[nodiscard]] DEGITX_API Result<bool> finish();
+    DEGITX_API void reset() noexcept;
+    DEGITX_API void set_request_method(std::string_view method) noexcept;
 
-    [[nodiscard]] bool idle() const noexcept;
+    [[nodiscard]] DEGITX_API bool idle() const noexcept;
     [[nodiscard]] bool keep_alive() const noexcept { return keep_alive_; }
     [[nodiscard]] bool upgraded() const noexcept { return state_ == State::upgraded; }
-    [[nodiscard]] std::optional<std::uint64_t> content_length() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::uint64_t> content_length() const noexcept;
     [[nodiscard]] bool chunked() const noexcept { return framing_ == Framing::chunked; }
     [[nodiscard]] int error_status() const noexcept { return error_status_; }
 
@@ -127,24 +128,23 @@ private:
         until_close
     };
 
-    [[nodiscard]] Result<ParseResult> step(std::string_view input);
-    [[nodiscard]] int status_for(Errc code) const noexcept;
-    [[nodiscard]] Result<ParseResult> read_head(std::string_view input);
-    [[nodiscard]] Result<ParseResult> read_chunked(std::string_view input);
-    [[nodiscard]] Status parse_head();
-    [[nodiscard]] Status parse_request_line(std::string_view line);
-    [[nodiscard]] Status parse_status_line(std::string_view line);
+    [[nodiscard]] DEGITX_API Result<ParseResult> step(std::string_view input);
+    [[nodiscard]] DEGITX_API int status_for(Errc code) const noexcept;
+    [[nodiscard]] DEGITX_API Result<ParseResult> read_head(std::string_view input);
+    [[nodiscard]] DEGITX_API Result<ParseResult> read_chunked(std::string_view input);
+    [[nodiscard]] DEGITX_API Status parse_head();
+    [[nodiscard]] DEGITX_API Status parse_request_line(std::string_view line);
+    [[nodiscard]] DEGITX_API Status parse_status_line(std::string_view line);
     // Parses the field lines of `text` from `begin` into `headers`, which takes the text.
-    [[nodiscard]] static Status parse_fields(std::string& text, std::size_t begin, Headers& headers,
-                                             bool allow_fold);
-    [[nodiscard]] Status decide_request_framing();
-    [[nodiscard]] Status decide_response_framing();
-    [[nodiscard]] Result<bool> transfer_chunked(const Headers& headers) const;
-    [[nodiscard]] Status read_content_length(const Headers& headers);
-    [[nodiscard]] Status parse_chunk_line();
-    [[nodiscard]] Status parse_trailers();
-    [[nodiscard]] ParseResult complete_message(std::size_t consumed) noexcept;
-    void start_message() noexcept;
+    [[nodiscard]] DEGITX_API static Status parse_fields(std::string& text, std::size_t begin,
+                                                        Headers& headers, bool allow_fold);
+    [[nodiscard]] DEGITX_API Status decide_request_framing();
+    [[nodiscard]] DEGITX_API Status decide_response_framing();
+    [[nodiscard]] DEGITX_API Result<bool> transfer_chunked(const Headers& headers) const;
+    [[nodiscard]] DEGITX_API Status read_content_length(const Headers& headers);
+    [[nodiscard]] DEGITX_API Status parse_chunk_line();
+    [[nodiscard]] DEGITX_API ParseResult complete_message(std::size_t consumed) noexcept;
+    DEGITX_API void start_message() noexcept;
 
     ParserLimits limits_;
     bool requests_;

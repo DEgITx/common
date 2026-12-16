@@ -11,12 +11,16 @@
 //
 // Thread-safety: now() may be called from any thread; ManualClock's setters too.
 
+#include <degitx/core/export.hpp>
+
 #include <atomic>
 #include <chrono>
 
 namespace degitx::async {
 
-class Clock {
+// Exported as a whole (<degitx/core/export.hpp>): consumers derive from it, so its vtable and
+// type_info must be shared across the library boundary.
+class DEGITX_API Clock {
 public:
     using Duration = std::chrono::steady_clock::duration;
     using TimePoint = std::chrono::steady_clock::time_point;
@@ -37,7 +41,7 @@ public:
 };
 
 // std::chrono::steady_clock. Lives for the whole process.
-[[nodiscard]] Clock& steady_clock() noexcept;
+[[nodiscard]] DEGITX_API Clock& steady_clock() noexcept;
 
 // A clock that stands still until set() or advance(). Starts at an arbitrary point well after
 // the epoch, so time_point arithmetic in tests does not underflow.

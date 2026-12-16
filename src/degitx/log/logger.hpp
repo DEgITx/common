@@ -32,6 +32,7 @@
 // remove_sink, clear_sinks or AsyncLogging (a checked failure: it would deadlock).
 
 #include <degitx/core/assert.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/log/category.hpp>
 #include <degitx/log/sink.hpp>
@@ -47,27 +48,27 @@ namespace degitx::log {
 
 // Adds a sink; adding one that is already present does nothing. Takes effect for the next
 // record.
-void add_sink(std::shared_ptr<Sink> sink);
+DEGITX_API void add_sink(std::shared_ptr<Sink> sink);
 
 // Removes a sink; false if it was not present. When this returns, the logger no longer calls the
 // sink (a delivery in progress on another thread is waited for).
-bool remove_sink(const Sink& sink);
+DEGITX_API bool remove_sink(const Sink& sink);
 
 // Removes all sinks, as above.
-void clear_sinks();
+DEGITX_API void clear_sinks();
 
 // Delivers everything logged before the call and flushes every sink. In asynchronous mode
 // it waits for the worker (without polling).
-void flush();
+DEGITX_API void flush();
 
 // As flush(), but gives up at the deadline: for crash and assertion handlers, where a stuck sink
 // or a dead worker must not hang the process. Returns true if everything was delivered and
 // flushed. Never waits for itself: called from a sink (or the worker), it skips the sinks.
-bool flush(std::chrono::milliseconds timeout);
+DEGITX_API bool flush(std::chrono::milliseconds timeout);
 
 // Records dropped since the process started: queue full in asynchronous mode, or logged from
 // inside a sink. A growing number means logging is too heavy for its sinks.
-[[nodiscard]] std::uint64_t dropped_records() noexcept;
+[[nodiscard]] DEGITX_API std::uint64_t dropped_records() noexcept;
 
 struct AsyncOptions {
     // Queue slots, rounded up to a power of two. A slot is 256 bytes (messages up to 200 bytes
@@ -84,19 +85,19 @@ class AsyncLogging {
 public:
     // Errc::invalid_state if asynchronous delivery is already running; Errc::invalid_argument for
     // a zero capacity; Errc::resource_exhausted if the thread cannot be started.
-    [[nodiscard]] static Result<AsyncLogging> start(const AsyncOptions& options = {});
+    [[nodiscard]] DEGITX_API static Result<AsyncLogging> start(const AsyncOptions& options = {});
 
     AsyncLogging() noexcept = default; // not running; for later assignment
-    AsyncLogging(AsyncLogging&& other) noexcept;
-    AsyncLogging& operator=(AsyncLogging&& other) noexcept;
+    DEGITX_API AsyncLogging(AsyncLogging&& other) noexcept;
+    DEGITX_API AsyncLogging& operator=(AsyncLogging&& other) noexcept;
     AsyncLogging(const AsyncLogging&) = delete;
     AsyncLogging& operator=(const AsyncLogging&) = delete;
-    ~AsyncLogging();
+    DEGITX_API ~AsyncLogging();
 
     [[nodiscard]] bool running() const noexcept { return running_; }
 
     // Delivers what is queued and stops, as the destructor does. Idempotent.
-    void stop() noexcept;
+    DEGITX_API void stop() noexcept;
 
 private:
     explicit AsyncLogging(bool running) noexcept : running_(running) {}
@@ -107,17 +108,17 @@ private:
 // An assertion handler for set_assert_handler(): logs the failure as an error in category
 // "degitx.assert" and flushes (one second at most) before the process aborts. Without sinks, or
 // if the flush does not complete, it also writes the standard report to stderr.
-void assert_handler(const AssertFailure& failure) noexcept;
+DEGITX_API void assert_handler(const AssertFailure& failure) noexcept;
 
 namespace detail {
 
 // Test seam: how long the asynchronous worker spins for more records before it sleeps
 // (cpu_relax rounds; the default is 256). Tests set 0 to make it sleep after every batch.
-void set_worker_spin_rounds(int rounds) noexcept;
+DEGITX_API void set_worker_spin_rounds(int rounds) noexcept;
 
 // Formats and delivers one enabled statement.
-void vwrite(const Category& category, Level level, const char* file, std::uint32_t line,
-            std::string_view format, std::format_args args) noexcept;
+DEGITX_API void vwrite(const Category& category, Level level, const char* file, std::uint32_t line,
+                       std::string_view format, std::format_args args) noexcept;
 
 template <class... Args>
 void write(const Category& category, Level level, const char* file, std::uint32_t line,

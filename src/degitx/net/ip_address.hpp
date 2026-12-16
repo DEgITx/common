@@ -20,6 +20,7 @@
 //
 // Thread-safety: a value type.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/hash.hpp>
 #include <degitx/core/result.hpp>
 
@@ -80,10 +81,10 @@ public:
 
     // Exactly 4 (IPv4) or 16 (IPv6) bytes in network order, the compact wire form; any other
     // length is Errc::invalid_argument.
-    [[nodiscard]] static Result<IpAddress> from_bytes(std::span<const std::byte> bytes);
+    [[nodiscard]] DEGITX_API static Result<IpAddress> from_bytes(std::span<const std::byte> bytes);
 
     // A numeric address (see the file comment); anything else is Errc::parse_error.
-    [[nodiscard]] static Result<IpAddress> parse(std::string_view text);
+    [[nodiscard]] DEGITX_API static Result<IpAddress> parse(std::string_view text);
 
     [[nodiscard]] constexpr IpFamily family() const noexcept { return family_; }
     [[nodiscard]] constexpr bool is_v4() const noexcept { return family_ == IpFamily::v4; }
@@ -166,8 +167,8 @@ public:
     }
 
     // The text form (see the file comment).
-    [[nodiscard]] std::string to_string() const;
-    void append_to(std::string& out) const;
+    [[nodiscard]] DEGITX_API std::string to_string() const;
+    DEGITX_API void append_to(std::string& out) const;
 
     // IPv4 before IPv6, then by bytes, then by zone.
     friend constexpr bool operator==(const IpAddress&, const IpAddress&) noexcept = default;

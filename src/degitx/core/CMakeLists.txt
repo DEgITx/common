@@ -19,6 +19,7 @@ degitx_add_component(core
         endian.hpp
         error.cpp
         error.hpp
+        export.hpp
         function_ref.hpp
         hash.hpp
         inplace_function.hpp

@@ -39,6 +39,7 @@
 // Thread-safety: like std containers (concurrent const access is safe).
 
 #include <degitx/core/assert.hpp>
+#include <degitx/core/export.hpp>
 
 #include <cmath>
 #include <concepts>
@@ -76,7 +77,7 @@ enum class Kind : std::uint8_t {
     object
 };
 
-[[nodiscard]] std::string_view to_string(Kind kind) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(Kind kind) noexcept;
 
 namespace detail {
 
@@ -130,14 +131,14 @@ public:
         payload_.float64 = static_cast<double>(value);
     }
 
-    Value(std::string_view text, const allocator_type& alloc = {});
+    DEGITX_API Value(std::string_view text, const allocator_type& alloc = {});
     Value(const char* text, const allocator_type& alloc = {}) // text must not be null
         : Value(std::string_view(text), alloc) {}
     template <detail::StringLike S>
     Value(const S& text, const allocator_type& alloc = {}) : Value(std::string_view(text), alloc) {}
 
-    Value(Array array, const allocator_type& alloc = {});
-    Value(Object object, const allocator_type& alloc = {});
+    DEGITX_API Value(Array array, const allocator_type& alloc = {});
+    DEGITX_API Value(Object object, const allocator_type& alloc = {});
 
     // Literals, as in nlohmann/json: a list whose elements are all two-element arrays starting
     // with a string is an object, any other list is an array.
@@ -145,16 +146,16 @@ public:
     //   json::Value list = {1, "two", nullptr};                // [1,"two",null]
     // Braces always mean a list: Value{5} is [5], write Value(5) or `= 5` for a scalar. When the
     // guess is wrong ({{"a", 1}} meant as an array of pairs), say it with json::array().
-    Value(std::initializer_list<Value> elements, const allocator_type& alloc = {});
+    DEGITX_API Value(std::initializer_list<Value> elements, const allocator_type& alloc = {});
 
     Value(const Value& other) : Value(other, allocator_type{}) {}
-    Value(const Value& other, const allocator_type& alloc);
-    Value(Value&& other) noexcept;
-    Value(Value&& other, const allocator_type& alloc);
-    Value& operator=(const Value& other);
+    DEGITX_API Value(const Value& other, const allocator_type& alloc);
+    DEGITX_API Value(Value&& other) noexcept;
+    DEGITX_API Value(Value&& other, const allocator_type& alloc);
+    DEGITX_API Value& operator=(const Value& other);
     // Not noexcept: between different memory resources a move copies (std::pmr semantics).
     // NOLINTNEXTLINE(cppcoreguidelines-noexcept-move-operations,performance-noexcept-move-constructor)
-    Value& operator=(Value&& other);
+    DEGITX_API Value& operator=(Value&& other);
     ~Value() { destroy(); }
 
     [[nodiscard]] allocator_type get_allocator() const noexcept { return alloc_; }
@@ -174,29 +175,29 @@ public:
     [[nodiscard]] bool is_object() const noexcept { return kind_ == Kind::object; }
 
     // --- Checked-free access: empty for another kind ----------------------------------------
-    [[nodiscard]] std::optional<bool> get_bool() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<bool> get_bool() const noexcept;
     // Integers that fit the type; doubles are not converted.
-    [[nodiscard]] std::optional<std::int64_t> get_int64() const noexcept;
-    [[nodiscard]] std::optional<std::uint64_t> get_uint64() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::int64_t> get_int64() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::uint64_t> get_uint64() const noexcept;
     // Any number (integers are converted, possibly rounded above 2^53).
-    [[nodiscard]] std::optional<double> get_double() const noexcept;
-    [[nodiscard]] std::optional<std::string_view> get_string() const noexcept;
-    [[nodiscard]] const Array* get_array() const noexcept;
-    [[nodiscard]] Array* get_array() noexcept;
-    [[nodiscard]] const Object* get_object() const noexcept;
-    [[nodiscard]] Object* get_object() noexcept;
+    [[nodiscard]] DEGITX_API std::optional<double> get_double() const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::string_view> get_string() const noexcept;
+    [[nodiscard]] DEGITX_API const Array* get_array() const noexcept;
+    [[nodiscard]] DEGITX_API Array* get_array() noexcept;
+    [[nodiscard]] DEGITX_API const Object* get_object() const noexcept;
+    [[nodiscard]] DEGITX_API Object* get_object() noexcept;
 
     // --- Checked access: DEGITX_CHECK failure for another kind -------------------------------
-    [[nodiscard]] bool as_bool() const;
-    [[nodiscard]] std::int64_t as_int64() const;   // int64 kind only
-    [[nodiscard]] std::uint64_t as_uint64() const; // non-negative integers
-    [[nodiscard]] double as_double() const;        // any number
-    [[nodiscard]] const String& as_string() const;
-    [[nodiscard]] String& as_string();
-    [[nodiscard]] const Array& as_array() const;
-    [[nodiscard]] Array& as_array();
-    [[nodiscard]] const Object& as_object() const;
-    [[nodiscard]] Object& as_object();
+    [[nodiscard]] DEGITX_API bool as_bool() const;
+    [[nodiscard]] DEGITX_API std::int64_t as_int64() const;   // int64 kind only
+    [[nodiscard]] DEGITX_API std::uint64_t as_uint64() const; // non-negative integers
+    [[nodiscard]] DEGITX_API double as_double() const;        // any number
+    [[nodiscard]] DEGITX_API const String& as_string() const;
+    [[nodiscard]] DEGITX_API String& as_string();
+    [[nodiscard]] DEGITX_API const Array& as_array() const;
+    [[nodiscard]] DEGITX_API Array& as_array();
+    [[nodiscard]] DEGITX_API const Object& as_object() const;
+    [[nodiscard]] DEGITX_API Object& as_object();
 
     // --- Typed access: empty for another kind or out of range -------------------------------
     // T is bool; any integer type (range-checked: an int8_t from 300 is empty; doubles are not
@@ -219,7 +220,7 @@ public:
     // --- Total lookup: never fails, so lookups chain ------------------------------------------
     // The member / element, or a null value when it is absent or this is not an object / array:
     //   doc.get("items").get(0).get("title").get<std::string_view>()   // optional
-    [[nodiscard]] const Value& get(std::string_view key) const noexcept;
+    [[nodiscard]] DEGITX_API const Value& get(std::string_view key) const noexcept;
     template <detail::NumberInteger I>
     [[nodiscard]] const Value& get(I index) const noexcept;
     [[nodiscard]] bool contains(std::string_view key) const noexcept {
@@ -240,15 +241,15 @@ public:
 
     // --- Containers ------------------------------------------------------------------------------
     // The member `key` of an object; nullptr if absent or this is not an object.
-    [[nodiscard]] const Value* find(std::string_view key) const noexcept;
-    [[nodiscard]] Value* find(std::string_view key) noexcept;
+    [[nodiscard]] DEGITX_API const Value* find(std::string_view key) const noexcept;
+    [[nodiscard]] DEGITX_API Value* find(std::string_view key) noexcept;
     // Writing builds structure the way nlohmann/json does: a null becomes an object on
     // operator[](key) and an array on operator[](index) / push_back, so
     //   json::Value doc;  doc["user"]["name"] = "x";  doc["tags"].push_back("a");
     // works. Other kinds never change: operator[](key) on a number is a checked failure.
 
     // The member `key`, inserted as null if absent. A null becomes an object first.
-    Value& operator[](std::string_view key);
+    DEGITX_API Value& operator[](std::string_view key);
     // Element `index`; an array grows with nulls to reach it, a null becomes an array first.
     // Checked: not another kind, index >= 0.
     template <detail::NumberInteger I>
@@ -263,36 +264,40 @@ public:
         return get(index);
     }
     // Appends to an array; a null becomes an array first. Checked: not another kind.
-    Value& push_back(Value value);
+    DEGITX_API Value& push_back(Value value);
     // Removes the member `key` of an object; false if absent or this is not an object.
-    bool erase(std::string_view key);
+    DEGITX_API bool erase(std::string_view key);
 
     // Members of an object / elements of an array, empty for any other kind, so iteration needs
     // no kind check:  for (const auto& [key, value] : doc.get("headers").items()) ...
-    [[nodiscard]] std::span<const Member> items() const noexcept;
-    [[nodiscard]] std::span<Member> items() noexcept;
-    [[nodiscard]] std::span<const Value> elements() const noexcept;
-    [[nodiscard]] std::span<Value> elements() noexcept;
+    [[nodiscard]] DEGITX_API std::span<const Member> items() const noexcept;
+    [[nodiscard]] DEGITX_API std::span<Member> items() noexcept;
+    [[nodiscard]] DEGITX_API std::span<const Value> elements() const noexcept;
+    [[nodiscard]] DEGITX_API std::span<Value> elements() noexcept;
     // Elements of an array, members of an object, 0 otherwise.
-    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t size() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
 
-    friend bool operator==(const Value& a, const Value& b) noexcept;
+    friend bool operator==(const Value& a, const Value& b) noexcept { return a.equals(b); }
 
 private:
+    // Out of line behind an inline friend, so the operator needs no export of its own
+    // (<degitx/core/export.hpp>).
+    [[nodiscard]] DEGITX_API bool equals(const Value& rhs) const noexcept;
+
     template <detail::NumberInteger I>
     static std::size_t checked_index(I index) {
         DEGITX_CHECK_MSG(std::in_range<std::size_t>(index), "json array index {} is negative",
                          index);
         return static_cast<std::size_t>(index);
     }
-    [[nodiscard]] Value& element_or_grow(std::size_t index);
+    [[nodiscard]] DEGITX_API Value& element_or_grow(std::size_t index);
     // The shared immutable null returned by total lookups.
-    [[nodiscard]] static const Value& null_value() noexcept;
+    [[nodiscard]] DEGITX_API static const Value& null_value() noexcept;
 
-    void destroy() noexcept;
-    void copy_payload(const Value& other); // other's payload into this, using alloc_
-    void steal(Value& other) noexcept;     // takes other's payload, leaves it null
+    DEGITX_API void destroy() noexcept;
+    DEGITX_API void copy_payload(const Value& other); // other's payload into this, using alloc_
+    DEGITX_API void steal(Value& other) noexcept;     // takes other's payload, leaves it null
 
     allocator_type alloc_;
     Kind kind_ = Kind::null;
@@ -409,12 +414,12 @@ public:
     Object() noexcept = default;
     explicit Object(const allocator_type& alloc) noexcept : members_(alloc), index_(alloc) {}
     Object(const Object& other) : Object(other, allocator_type{}) {}
-    Object(const Object& other, const allocator_type& alloc);
+    DEGITX_API Object(const Object& other, const allocator_type& alloc);
     Object(Object&& other) noexcept = default;
-    Object(Object&& other, const allocator_type& alloc);
-    Object& operator=(const Object& other);
+    DEGITX_API Object(Object&& other, const allocator_type& alloc);
+    DEGITX_API Object& operator=(const Object& other);
     // NOLINTNEXTLINE(cppcoreguidelines-noexcept-move-operations,performance-noexcept-move-constructor)
-    Object& operator=(Object&& other); // may copy between memory resources
+    DEGITX_API Object& operator=(Object&& other); // may copy between memory resources
     ~Object() = default;
 
     [[nodiscard]] allocator_type get_allocator() const noexcept { return members_.get_allocator(); }
@@ -426,33 +431,35 @@ public:
     [[nodiscard]] const_iterator begin() const noexcept { return members_.begin(); }
     [[nodiscard]] const_iterator end() const noexcept { return members_.end(); }
 
-    [[nodiscard]] const Value* find(std::string_view key) const noexcept;
-    [[nodiscard]] Value* find(std::string_view key) noexcept;
+    [[nodiscard]] DEGITX_API const Value* find(std::string_view key) const noexcept;
+    [[nodiscard]] DEGITX_API Value* find(std::string_view key) noexcept;
     [[nodiscard]] bool contains(std::string_view key) const noexcept {
         return find(key) != nullptr;
     }
 
     // The value of `key`, inserted as null if absent.
-    Value& operator[](std::string_view key);
+    DEGITX_API Value& operator[](std::string_view key);
     // Inserts if absent. Returns the member's value and whether it was inserted.
-    std::pair<Value&, bool> insert(std::string_view key, Value value);
+    DEGITX_API std::pair<Value&, bool> insert(std::string_view key, Value value);
     // Inserts, or replaces the value of an existing member (keeping its position).
-    Value& insert_or_assign(std::string_view key, Value value);
+    DEGITX_API Value& insert_or_assign(std::string_view key, Value value);
     // Removes the member `key`, preserving the order of the others. O(size).
-    bool erase(std::string_view key);
+    DEGITX_API bool erase(std::string_view key);
 
     void reserve(std::size_t members) { members_.reserve(members); }
-    void clear() noexcept;
+    DEGITX_API void clear() noexcept;
 
-    friend bool operator==(const Object& a, const Object& b) noexcept;
+    friend bool operator==(const Object& a, const Object& b) noexcept { return a.equals(b); }
 
 private:
+    [[nodiscard]] DEGITX_API bool equals(const Object& rhs) const noexcept;
+
     static constexpr std::size_t kNotFound = std::numeric_limits<std::size_t>::max();
 
-    [[nodiscard]] std::size_t find_position(std::string_view key) const noexcept;
-    Value& append(std::string_view key, Value value); // key known to be absent
-    void rebuild_index();
-    void index_position(std::size_t position) noexcept;
+    [[nodiscard]] DEGITX_API std::size_t find_position(std::string_view key) const noexcept;
+    DEGITX_API Value& append(std::string_view key, Value value); // key known to be absent
+    DEGITX_API void rebuild_index();
+    DEGITX_API void index_position(std::size_t position) noexcept;
 
     std::pmr::vector<Member> members_;
     // Open addressing over member positions + 1 (0 = empty slot); empty below the threshold.
@@ -460,13 +467,14 @@ private:
 };
 
 // An array value from a list of elements: json::array({1, "two", nullptr}).
-[[nodiscard]] Value array(std::initializer_list<Value> elements = {},
-                          const Value::allocator_type& alloc = {});
+[[nodiscard]] DEGITX_API Value array(std::initializer_list<Value> elements = {},
+                                     const Value::allocator_type& alloc = {});
 
 // An object value from key/value pairs; a repeated key keeps the last value:
 // json::object({{"id", 7}, {"name", "x"}}).
-[[nodiscard]] Value object(std::initializer_list<std::pair<std::string_view, Value>> members = {},
-                           const Value::allocator_type& alloc = {});
+[[nodiscard]] DEGITX_API Value
+object(std::initializer_list<std::pair<std::string_view, Value>> members = {},
+       const Value::allocator_type& alloc = {});
 
 } // namespace degitx::json
 

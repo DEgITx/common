@@ -20,6 +20,7 @@
 // mode: code after a failed check never runs. Tests verify failures with death tests.
 
 #include <degitx/core/compiler.hpp>
+#include <degitx/core/export.hpp>
 
 #include <cstdint>
 #include <format>
@@ -44,7 +45,7 @@ enum class AssertKind : std::uint8_t {
     unreachable, // DEGITX_UNREACHABLE
 };
 
-[[nodiscard]] std::string_view to_string(AssertKind kind) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(AssertKind kind) noexcept;
 
 // What failed and where. The views are valid only during the handler call.
 struct AssertFailure {
@@ -61,15 +62,15 @@ using AssertHandler = void (*)(const AssertFailure& failure) noexcept;
 
 // Installs `handler` process-wide and returns the previous one. nullptr restores the default
 // handler, which writes the failure to stderr. Thread-safe.
-AssertHandler set_assert_handler(AssertHandler handler) noexcept;
+DEGITX_API AssertHandler set_assert_handler(AssertHandler handler) noexcept;
 
 // Writes the standard one-line report of `failure` to stderr and flushes it. Usable by custom
 // handlers that only add behaviour.
-void write_assert_failure(const AssertFailure& failure) noexcept;
+DEGITX_API void write_assert_failure(const AssertFailure& failure) noexcept;
 
 namespace detail {
 
-[[noreturn]] DEGITX_COLD DEGITX_NOINLINE void
+[[noreturn]] DEGITX_API DEGITX_COLD DEGITX_NOINLINE void
 assert_failed(AssertKind kind, std::string_view expression, std::string_view message,
               const std::source_location& location) noexcept;
 

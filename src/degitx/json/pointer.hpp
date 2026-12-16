@@ -10,6 +10,7 @@
 // nullptr when the path does not exist or the pointer is malformed; validate_pointer()
 // distinguishes the two, e.g. when loading configuration.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/json/value.hpp>
 
@@ -17,10 +18,10 @@
 
 namespace degitx::json {
 
-[[nodiscard]] const Value* find_pointer(const Value& root, std::string_view pointer);
-[[nodiscard]] Value* find_pointer(Value& root, std::string_view pointer);
+[[nodiscard]] DEGITX_API const Value* find_pointer(const Value& root, std::string_view pointer);
+[[nodiscard]] DEGITX_API Value* find_pointer(Value& root, std::string_view pointer);
 
 // Errc::invalid_argument for a malformed pointer (not starting with '/', a bad '~' escape).
-[[nodiscard]] Status validate_pointer(std::string_view pointer);
+[[nodiscard]] DEGITX_API Status validate_pointer(std::string_view pointer);
 
 } // namespace degitx::json

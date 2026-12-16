@@ -1,6 +1,7 @@
 #pragma once
 
 #include <degitx/config.hpp>
+#include <degitx/core/export.hpp>
 
 #include <compare>
 #include <string_view>
@@ -24,9 +25,9 @@ inline constexpr Version kVersion{
 
 // Version of the compiled library. Differs from kVersion only when headers and the linked
 // library come from different builds, which is a packaging error worth detecting at startup.
-[[nodiscard]] Version library_version() noexcept;
+[[nodiscard]] DEGITX_API Version library_version() noexcept;
 
 // "MAJOR.MINOR.PATCH" of the compiled library.
-[[nodiscard]] std::string_view library_version_string() noexcept;
+[[nodiscard]] DEGITX_API std::string_view library_version_string() noexcept;
 
 } // namespace degitx

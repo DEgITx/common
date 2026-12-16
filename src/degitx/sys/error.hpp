@@ -11,9 +11,10 @@
 // later OS or C library call may overwrite the value. Thread-safety: both are per thread.
 
 #include <degitx/core/error.hpp>
+#include <degitx/core/export.hpp>
 
 namespace degitx::sys {
 
-[[nodiscard]] Error last_os_error() noexcept;
+[[nodiscard]] DEGITX_API Error last_os_error() noexcept;
 
 } // namespace degitx::sys

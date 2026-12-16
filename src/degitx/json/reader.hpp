@@ -34,6 +34,7 @@
 // Thread-safety: parse_sax uses only its arguments.
 
 #include <degitx/core/compiler.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/core/small_vector.hpp>
 
@@ -97,7 +98,7 @@ namespace detail {
 // The non-template half of the parser: scanning, string decoding, numbers, errors.
 class Scanner {
 public:
-    Scanner(std::string_view text, const ParseOptions& options) noexcept;
+    DEGITX_API Scanner(std::string_view text, const ParseOptions& options) noexcept;
 
     [[nodiscard]] bool at_end() const noexcept { return p_ == end_; }
     // Remembers the start of the current token, where handler errors are reported.
@@ -123,7 +124,7 @@ public:
     }
 
     // p at '"'. Decodes the string; the view is valid until the next call.
-    [[nodiscard]] bool read_string(std::string_view& out);
+    [[nodiscard]] DEGITX_API bool read_string(std::string_view& out);
 
     enum class NumberKind : std::uint8_t {
         int64,
@@ -137,25 +138,25 @@ public:
         double d = 0;
     };
     // p at '-' or a digit.
-    [[nodiscard]] bool read_number(Number& out) noexcept;
+    [[nodiscard]] DEGITX_API bool read_number(Number& out) noexcept;
 
     // p at the first letter of a literal; matches `literal` exactly.
-    [[nodiscard]] bool read_literal(std::string_view literal) noexcept;
+    [[nodiscard]] DEGITX_API bool read_literal(std::string_view literal) noexcept;
 
     // Records an error at the current position (the first error wins). Returns false.
-    bool fail(const char* what) noexcept;
-    bool fail_limit(const char* what) noexcept;
-    bool fail_at(const char* position, const char* what) noexcept;
+    DEGITX_API bool fail(const char* what) noexcept;
+    DEGITX_API bool fail_limit(const char* what) noexcept;
+    DEGITX_API bool fail_at(const char* position, const char* what) noexcept;
 
-    [[nodiscard]] Error error() const;
-    [[nodiscard]] Error handler_error(std::string_view reason) const;
-    [[nodiscard]] Error cancelled() const;
-    [[nodiscard]] static Error size_error(std::size_t size, std::size_t limit);
+    [[nodiscard]] DEGITX_API Error error() const;
+    [[nodiscard]] DEGITX_API Error handler_error(std::string_view reason) const;
+    [[nodiscard]] DEGITX_API Error cancelled() const;
+    [[nodiscard]] DEGITX_API static Error size_error(std::size_t size, std::size_t limit);
 
 private:
-    [[nodiscard]] bool skip_comment() noexcept;
-    [[nodiscard]] bool decode_escapes(const char* start, std::string_view& out);
-    [[nodiscard]] std::string position_text(const char* position) const;
+    [[nodiscard]] DEGITX_API bool skip_comment() noexcept;
+    [[nodiscard]] DEGITX_API bool decode_escapes(const char* start, std::string_view& out);
+    [[nodiscard]] DEGITX_API std::string position_text(const char* position) const;
 
     const char* begin_;
     const char* p_;

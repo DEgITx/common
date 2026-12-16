@@ -72,6 +72,7 @@
 // Writing and reading recurse over nesting; parsed input is bounded by ParseOptions::max_depth.
 // Thread-safety: the functions use only their arguments.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/function_ref.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/core/small_vector.hpp>
@@ -165,14 +166,14 @@ public:
     }
 
     // Errc::parse_error "<path>: <what>", or just "<what>" at the root.
-    [[nodiscard]] Error error(std::string_view what) const;
+    [[nodiscard]] DEGITX_API Error error(std::string_view what) const;
     // The same for member `key` of the current value (missing and unknown fields).
-    [[nodiscard]] Error member_error(std::string_view key, std::string_view what) const;
+    [[nodiscard]] DEGITX_API Error member_error(std::string_view key, std::string_view what) const;
     // "expected <expected>, got <got>"; got is shown as null, true, a number, a string (the
     // first 32 bytes), "array" or "object".
-    [[nodiscard]] Error type_error(std::string_view expected, const Value& got) const;
+    [[nodiscard]] DEGITX_API Error type_error(std::string_view expected, const Value& got) const;
     // The current path, e.g. items[3].title; empty at the root.
-    [[nodiscard]] std::string path() const;
+    [[nodiscard]] DEGITX_API std::string path() const;
 
 private:
     struct Segment {
@@ -181,7 +182,7 @@ private:
         bool is_index = false;
     };
 
-    void append_path(std::string& out) const;
+    DEGITX_API void append_path(std::string& out) const;
 
     DecodeOptions options_;
     SmallVector<Segment, 16> path_;
@@ -243,18 +244,19 @@ inline constexpr bool kIsOptional<std::optional<T>> = true;
 
 // "expected integer in [min, max], got 300" for an integer out of range, "expected integer,
 // got ..." for anything else (and for the full int64 range).
-[[nodiscard]] Error integer_error(const Decoder& decoder, const Value& got, std::int64_t min,
-                                  std::uint64_t max);
+[[nodiscard]] DEGITX_API Error integer_error(const Decoder& decoder, const Value& got,
+                                             std::int64_t min, std::uint64_t max);
 // "expected one of "a", "b", got ...".
-[[nodiscard]] Error enum_error(const Decoder& decoder, const Value& got,
-                               std::span<const std::string_view> names);
+[[nodiscard]] DEGITX_API Error enum_error(const Decoder& decoder, const Value& got,
+                                          std::span<const std::string_view> names);
 
 // Parses `text` into a temporary arena (a stack buffer first) and passes the document to `use`.
-[[nodiscard]] Status with_document(std::string_view text, const ParseOptions& options,
-                                   FunctionRef<Status(const Value&)> use);
+[[nodiscard]] DEGITX_API Status with_document(std::string_view text, const ParseOptions& options,
+                                              FunctionRef<Status(const Value&)> use);
 
 // Parses text this library wrote; a failure is a bug (checked).
-[[nodiscard]] Value parse_written(std::string_view text, const Value::allocator_type& alloc);
+[[nodiscard]] DEGITX_API Value parse_written(std::string_view text,
+                                             const Value::allocator_type& alloc);
 
 } // namespace detail
 
@@ -263,7 +265,7 @@ inline constexpr bool kIsOptional<std::optional<T>> = true;
 template <>
 struct Codec<bool> {
     static void write(Writer& out, bool value) { out.value(value); }
-    static Status read(const Value& in, bool& out, Decoder& decoder);
+    DEGITX_API static Status read(const Value& in, bool& out, Decoder& decoder);
 };
 
 template <detail::NumberInteger T>
@@ -326,8 +328,8 @@ struct Codec<Value> {
 
 template <>
 struct Codec<UtcTime> {
-    static void write(Writer& out, UtcTime value);
-    static Status read(const Value& in, UtcTime& out, Decoder& decoder);
+    DEGITX_API static void write(Writer& out, UtcTime value);
+    DEGITX_API static Status read(const Value& in, UtcTime& out, Decoder& decoder);
 };
 
 template <class T>

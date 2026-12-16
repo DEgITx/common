@@ -13,6 +13,7 @@
 // these strings to the W functions directly.
 // Pure functions; thread-safe as long as the caller does not modify the input concurrently.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <string>
@@ -20,8 +21,8 @@
 
 namespace degitx {
 
-[[nodiscard]] Result<std::u16string> utf8_to_utf16(std::string_view text);
-[[nodiscard]] Result<std::string> utf16_to_utf8(std::u16string_view text);
-[[nodiscard]] std::string utf16_to_utf8_lossy(std::u16string_view text);
+[[nodiscard]] DEGITX_API Result<std::u16string> utf8_to_utf16(std::string_view text);
+[[nodiscard]] DEGITX_API Result<std::string> utf16_to_utf8(std::u16string_view text);
+[[nodiscard]] DEGITX_API std::string utf16_to_utf8_lossy(std::u16string_view text);
 
 } // namespace degitx

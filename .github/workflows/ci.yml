@@ -37,12 +37,14 @@ jobs:
         include:
           # Preset names must match CMakePresets.json.
           - { preset: windows-msvc-debug,      os: windows-2022 }
+          - { preset: windows-msvc-shared-debug, os: windows-2022 }
           - { preset: windows-msvc-release,    os: windows-2022 }
           - { preset: windows-msvc-asan,       os: windows-2022 }
           - { preset: windows-clangcl-release, os: windows-2022 }
           - { preset: windows-msvc-x86-debug,   os: windows-2022, msvc_arch: amd64_x86 }
           - { preset: windows-msvc-x86-release, os: windows-2022, msvc_arch: amd64_x86 }
           - { preset: linux-gcc-debug,         os: ubuntu-24.04 }
+          - { preset: linux-gcc-shared-debug,  os: ubuntu-24.04 }
           - { preset: linux-gcc-release,       os: ubuntu-24.04 }
           - { preset: linux-clang-debug,       os: ubuntu-24.04 }
           - { preset: linux-clang-asan,        os: ubuntu-24.04 }

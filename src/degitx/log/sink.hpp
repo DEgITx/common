@@ -13,6 +13,7 @@
 // invalid UTF-8 becomes U+FFFD. A record therefore always takes exactly one line, and a message
 // cannot forge other records or send escape sequences to a terminal.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/time.hpp>
 #include <degitx/log/category.hpp>
 
@@ -67,15 +68,15 @@ struct LineFormat {
 };
 
 // Appends one record as a line: [time] [level] [thread] category: message [source] "\n".
-void append_line(std::string& out, const Record& record, const LineFormat& format = {});
+DEGITX_API void append_line(std::string& out, const Record& record, const LineFormat& format = {});
 
 // Appends `message` escaped as described at the top of this file (no newline).
-void append_escaped(std::string& out, std::string_view message);
+DEGITX_API void append_escaped(std::string& out, std::string_view message);
 
 // Appends "YYYY-MM-DDTHH:MM:SS.mmmZ" (24 characters).
-void append_timestamp(std::string& out, UtcTime time);
+DEGITX_API void append_timestamp(std::string& out, UtcTime time);
 
 // "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF".
-[[nodiscard]] std::string_view level_label(Level level) noexcept;
+[[nodiscard]] DEGITX_API std::string_view level_label(Level level) noexcept;
 
 } // namespace degitx::log

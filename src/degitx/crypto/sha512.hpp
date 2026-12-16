@@ -5,6 +5,8 @@
 // Faster than SHA-256 on 64-bit CPUs without SHA instructions (80 rounds over 128-byte blocks
 // of 64-bit words); the digest is 64 bytes.
 
+#include <degitx/core/export.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,16 +23,16 @@ public:
 
     Sha512() noexcept = default;
 
-    void update(std::span<const std::byte> data) noexcept;
+    DEGITX_API void update(std::span<const std::byte> data) noexcept;
     void update(std::string_view data) noexcept {
         update(std::as_bytes(std::span{data.data(), data.size()}));
     }
 
-    [[nodiscard]] Digest finish() noexcept;
+    [[nodiscard]] DEGITX_API Digest finish() noexcept;
 
     void reset() noexcept { *this = Sha512{}; }
 
-    [[nodiscard]] static Digest hash(std::span<const std::byte> data) noexcept;
+    [[nodiscard]] DEGITX_API static Digest hash(std::span<const std::byte> data) noexcept;
     [[nodiscard]] static Digest hash(std::string_view data) noexcept {
         return hash(std::as_bytes(std::span{data.data(), data.size()}));
     }

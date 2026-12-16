@@ -26,6 +26,7 @@
 // Thread-safety: Inflater and Deflater are used by one thread at a time; distinct objects are
 // independent. The free functions are thread-safe.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -60,91 +61,92 @@ struct CompressOptions {
     int window_bits = 15;         // 9..15; smaller windows use less memory and compress worse
 };
 
+// One-shot forms of Inflater and Deflater below. Declared before the classes, which befriend
+// them.
+[[nodiscard]] DEGITX_API Result<std::string> decompress(std::span<const std::byte> input,
+                                                        const DecompressOptions& options = {});
+[[nodiscard]] DEGITX_API Result<std::string> decompress(std::string_view input,
+                                                        const DecompressOptions& options = {});
+[[nodiscard]] DEGITX_API Result<std::string> compress(std::span<const std::byte> input,
+                                                      const CompressOptions& options = {});
+[[nodiscard]] DEGITX_API Result<std::string> compress(std::string_view input,
+                                                      const CompressOptions& options = {});
+
 // Streaming decompression. A gzip input may hold several members one after another (as
 // `cat a.gz b.gz` makes); their outputs are concatenated. Any other data after the end of the
 // stream is Errc::data_corrupted.
 class Inflater {
 public:
-    [[nodiscard]] static Result<Inflater> create(const DecompressOptions& options = {});
+    [[nodiscard]] DEGITX_API static Result<Inflater> create(const DecompressOptions& options = {});
 
-    Inflater(Inflater&& other) noexcept;
-    Inflater& operator=(Inflater&& other) noexcept;
+    DEGITX_API Inflater(Inflater&& other) noexcept;
+    DEGITX_API Inflater& operator=(Inflater&& other) noexcept;
     Inflater(const Inflater&) = delete;
     Inflater& operator=(const Inflater&) = delete;
-    ~Inflater();
+    DEGITX_API ~Inflater();
 
     // Decompresses all of `input`, appending the output to `out`.
-    [[nodiscard]] Status write(std::span<const std::byte> input, std::string& out);
-    [[nodiscard]] Status write(std::string_view input, std::string& out);
+    [[nodiscard]] DEGITX_API Status write(std::span<const std::byte> input, std::string& out);
+    [[nodiscard]] DEGITX_API Status write(std::string_view input, std::string& out);
 
     // At the end of the input: Errc::data_corrupted if the stream is incomplete (truncated
     // data, or no data at all).
-    [[nodiscard]] Status finish();
+    [[nodiscard]] DEGITX_API Status finish();
 
     // The end of the stream was seen (for gzip: the end of the last member so far).
-    [[nodiscard]] bool done() const noexcept;
+    [[nodiscard]] DEGITX_API bool done() const noexcept;
     // Bytes produced since creation or reset().
-    [[nodiscard]] std::uint64_t total_out() const noexcept;
+    [[nodiscard]] DEGITX_API std::uint64_t total_out() const noexcept;
 
     // Starts a new stream with the same options; clears an error.
-    void reset();
+    DEGITX_API void reset();
 
 private:
-    friend Result<std::string> decompress(std::span<const std::byte> input,
-                                          const DecompressOptions& options);
+    friend DEGITX_API_FRIEND Result<std::string> decompress(std::span<const std::byte> input,
+                                                            const DecompressOptions& options);
 
     struct State;
-    explicit Inflater(std::unique_ptr<State> state) noexcept;
+    DEGITX_API explicit Inflater(std::unique_ptr<State> state) noexcept;
     std::unique_ptr<State> state_;
 };
 
 // Streaming compression.
 class Deflater {
 public:
-    [[nodiscard]] static Result<Deflater> create(const CompressOptions& options = {});
+    [[nodiscard]] DEGITX_API static Result<Deflater> create(const CompressOptions& options = {});
 
-    Deflater(Deflater&& other) noexcept;
-    Deflater& operator=(Deflater&& other) noexcept;
+    DEGITX_API Deflater(Deflater&& other) noexcept;
+    DEGITX_API Deflater& operator=(Deflater&& other) noexcept;
     Deflater(const Deflater&) = delete;
     Deflater& operator=(const Deflater&) = delete;
-    ~Deflater();
+    DEGITX_API ~Deflater();
 
     // Compresses `input`, appending whatever output is ready to `out` (zlib holds back data
     // until it has enough to compress well).
-    [[nodiscard]] Status write(std::span<const std::byte> input, std::string& out);
-    [[nodiscard]] Status write(std::string_view input, std::string& out);
+    [[nodiscard]] DEGITX_API Status write(std::span<const std::byte> input, std::string& out);
+    [[nodiscard]] DEGITX_API Status write(std::string_view input, std::string& out);
 
     // Appends everything written so far, ending on a byte boundary with an empty stored block
     // (00 00 FF FF), so the receiver can decompress it now. Costs a few bytes and some ratio;
     // for message protocols (WebSocket) and interactive streams.
-    [[nodiscard]] Status flush(std::string& out);
+    [[nodiscard]] DEGITX_API Status flush(std::string& out);
 
     // Appends the rest and the format's trailer. Afterwards only reset() is allowed.
-    [[nodiscard]] Status finish(std::string& out);
+    [[nodiscard]] DEGITX_API Status finish(std::string& out);
 
     // Bytes taken since creation or reset().
-    [[nodiscard]] std::uint64_t total_in() const noexcept;
+    [[nodiscard]] DEGITX_API std::uint64_t total_in() const noexcept;
 
     // Starts a new stream with the same options; clears an error.
-    void reset();
+    DEGITX_API void reset();
 
 private:
-    friend Result<std::string> compress(std::span<const std::byte> input,
-                                        const CompressOptions& options);
+    friend DEGITX_API_FRIEND Result<std::string> compress(std::span<const std::byte> input,
+                                                          const CompressOptions& options);
 
     struct State;
-    explicit Deflater(std::unique_ptr<State> state) noexcept;
+    DEGITX_API explicit Deflater(std::unique_ptr<State> state) noexcept;
     std::unique_ptr<State> state_;
 };
-
-// One-shot forms of the above.
-[[nodiscard]] Result<std::string> decompress(std::span<const std::byte> input,
-                                             const DecompressOptions& options = {});
-[[nodiscard]] Result<std::string> decompress(std::string_view input,
-                                             const DecompressOptions& options = {});
-[[nodiscard]] Result<std::string> compress(std::span<const std::byte> input,
-                                           const CompressOptions& options = {});
-[[nodiscard]] Result<std::string> compress(std::string_view input,
-                                           const CompressOptions& options = {});
 
 } // namespace degitx::compress

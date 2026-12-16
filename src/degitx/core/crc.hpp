@@ -13,6 +13,8 @@
 // ARMv8 CRC32 for both on arm64), detected once at run time; slicing-by-8 tables otherwise.
 // Thread-safe; no allocation.
 
+#include <degitx/core/export.hpp>
+
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -22,8 +24,10 @@
 
 namespace degitx {
 
-[[nodiscard]] std::uint32_t crc32(std::span<const std::byte> data, std::uint32_t crc = 0) noexcept;
-[[nodiscard]] std::uint32_t crc32c(std::span<const std::byte> data, std::uint32_t crc = 0) noexcept;
+[[nodiscard]] DEGITX_API std::uint32_t crc32(std::span<const std::byte> data,
+                                             std::uint32_t crc = 0) noexcept;
+[[nodiscard]] DEGITX_API std::uint32_t crc32c(std::span<const std::byte> data,
+                                              std::uint32_t crc = 0) noexcept;
 
 [[nodiscard]] inline std::uint32_t crc32(std::string_view data, std::uint32_t crc = 0) noexcept {
     return crc32(std::as_bytes(std::span{data.data(), data.size()}), crc);
@@ -44,14 +48,14 @@ std::uint32_t crc32c(Pointer, Integer) = delete;
 namespace detail {
 
 // The table-driven implementations, always available; exposed for tests and benchmarks.
-[[nodiscard]] std::uint32_t crc32_portable(std::span<const std::byte> data,
-                                           std::uint32_t crc) noexcept;
-[[nodiscard]] std::uint32_t crc32c_portable(std::span<const std::byte> data,
-                                            std::uint32_t crc) noexcept;
+[[nodiscard]] DEGITX_API std::uint32_t crc32_portable(std::span<const std::byte> data,
+                                                      std::uint32_t crc) noexcept;
+[[nodiscard]] DEGITX_API std::uint32_t crc32c_portable(std::span<const std::byte> data,
+                                                       std::uint32_t crc) noexcept;
 
 // Whether crc32 / crc32c use hardware instructions on this machine.
-[[nodiscard]] bool crc32_is_hardware() noexcept;
-[[nodiscard]] bool crc32c_is_hardware() noexcept;
+[[nodiscard]] DEGITX_API bool crc32_is_hardware() noexcept;
+[[nodiscard]] DEGITX_API bool crc32c_is_hardware() noexcept;
 
 } // namespace detail
 } // namespace degitx

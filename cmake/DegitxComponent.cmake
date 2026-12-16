@@ -16,6 +16,13 @@ include_guard(GLOBAL)
 # Creates the static library degitx_<name> with alias degitx::<name>. The include root is
 # src/ (plus the generated-header directory), so code includes <degitx/<name>/<file>.hpp>.
 #
+# With DEGITX_SHARED (ADR 0020), degitx_<name> is an object library instead: src/CMakeLists.txt
+# links every component's objects into the one shared library degitx_shared, and degitx::<name>
+# is an interface target that links it, so tests and consumers use the library's exports, never
+# a second copy of its objects. Inside src/, components therefore refer to each other as
+# degitx_<name> (the object library), not degitx::<name>: dependencies given as degitx::<name>
+# here are mapped to it.
+#
 # The public headers (every *.hpp of the lists except platform/ and PRIVATE_HEADERS) form the
 # target's HEADERS file set, which is what install() copies (ADR 0019). PRIVATE_HEADERS is for a
 # header outside platform/ that a public one must never reach, such as one that includes a
@@ -58,15 +65,31 @@ function(degitx_add_component name)
     endforeach()
 
     set(target degitx_${name})
-    add_library(${target} STATIC ${other_sources})
-    add_library(degitx::${name} ALIAS ${target})
-    set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
+    if(DEGITX_SHARED)
+        add_library(${target} OBJECT ${other_sources})
+        # <degitx/core/export.hpp>: export, not import, while compiling the library itself. On
+        # ELF and Mach-O only what is marked DEGITX_API is visible, as on Windows.
+        target_compile_definitions(${target} PRIVATE DEGITX_BUILDING_LIBRARY)
+        set_target_properties(${target} PROPERTIES
+            POSITION_INDEPENDENT_CODE ON
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON)
+        add_library(${target}_interface INTERFACE)
+        target_link_libraries(${target}_interface INTERFACE degitx_shared)
+        add_library(degitx::${name} ALIAS ${target}_interface)
+    else()
+        add_library(${target} STATIC ${other_sources})
+        add_library(degitx::${name} ALIAS ${target})
+        set_target_properties(${target} PROPERTIES EXPORT_NAME ${name})
+    endif()
     # The base directories are the include root in the build tree, privately and for consumers;
     # the installed package puts the file set under <prefix>/include instead.
     target_sources(${target} PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src" "${DEGITX_GENERATED_DIR}"
         FILES ${public_headers})
+    list(TRANSFORM ARG_PUBLIC_DEPS REPLACE "^degitx::" "degitx_")
+    list(TRANSFORM ARG_PRIVATE_DEPS REPLACE "^degitx::" "degitx_")
     target_link_libraries(${target} PUBLIC ${ARG_PUBLIC_DEPS} PRIVATE ${ARG_PRIVATE_DEPS})
     degitx_target_options(${target} LIBRARY)
 

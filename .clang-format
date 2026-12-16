@@ -2,6 +2,8 @@
 Language: Cpp
 BasedOnStyle: LLVM
 Standard: c++20
+# Export macros of <degitx/core/export.hpp> are attributes, not identifiers.
+AttributeMacros: [DEGITX_API, DEGITX_API_FRIEND]
 ColumnLimit: 100
 IndentWidth: 4
 AccessModifierOffset: -4

@@ -407,7 +407,9 @@ bool numbers_equal(const Value& a, const Value& b) noexcept {
 
 } // namespace
 
-bool operator==(const Value& a, const Value& b) noexcept {
+bool Value::equals(const Value& rhs) const noexcept {
+    const Value& a = *this;
+    const Value& b = rhs;
     if (a.is_number() && b.is_number()) {
         return numbers_equal(a, b);
     }
@@ -561,7 +563,9 @@ void Object::clear() noexcept {
     index_.clear();
 }
 
-bool operator==(const Object& a, const Object& b) noexcept {
+bool Object::equals(const Object& rhs) const noexcept {
+    const Object& a = *this;
+    const Object& b = rhs;
     if (a.size() != b.size()) {
         return false;
     }

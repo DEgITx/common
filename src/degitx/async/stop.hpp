@@ -19,6 +19,8 @@
 // cannot outlive the scope or the operation whose source they use). Every callback must be
 // destroyed before its source (DEGITX_CHECK).
 
+#include <degitx/core/export.hpp>
+
 #include <concepts>
 #include <type_traits>
 #include <utility>
@@ -45,10 +47,10 @@ public:
 
     // Registers with the token's source. If stop was already requested, calls fn(context) now
     // and stays detached. A token without a source never calls it.
-    void attach(StopToken token, Fn fn, void* context) noexcept;
+    DEGITX_API void attach(StopToken token, Fn fn, void* context) noexcept;
 
     // Unregisters; does nothing if not attached (or already called).
-    void detach() noexcept;
+    DEGITX_API void detach() noexcept;
 
     [[nodiscard]] bool attached() const noexcept { return source_ != nullptr; }
 
@@ -95,12 +97,12 @@ public:
     StopSource(StopSource&&) = delete;
     StopSource& operator=(StopSource&&) = delete;
     // Every callback registered with it must be gone (DEGITX_CHECK).
-    ~StopSource();
+    DEGITX_API ~StopSource();
 
     // Requests stop and calls the registered callbacks, in no particular order, before
     // returning. True if this call made the request, false if it had been made before. The
     // source must outlive the call (callbacks must not destroy it).
-    bool request_stop() noexcept;
+    DEGITX_API bool request_stop() noexcept;
 
     [[nodiscard]] bool stop_requested() const noexcept { return requested_; }
     [[nodiscard]] StopToken token() noexcept { return StopToken(this); }

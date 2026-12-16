@@ -168,6 +168,10 @@ contains only shipped code and test-only dependencies never leak into component 
 - Each component is a static library target `degitx_<component>` with alias
   `degitx::<component>`. `degitx::common` is an INTERFACE target linking every enabled
   component.
+- Shared build (ADR 0020, experimental `DEGITX_SHARED`): every component goes into one shared
+  library `degitx`, and `degitx::<component>` links it. Public headers mark each function
+  defined out of line with `DEGITX_API` (`<degitx/core/export.hpp>`; empty in a static build).
+  Inside `src/`, components link each other by target name `degitx_<component>`.
 - Test executables: `degitx_test_<component>`; benchmarks: `degitx_bench_<component>`;
   fuzz targets: `degitx_fuzz_<target>`.
 - Generated headers go to the build tree (`<build>/generated/degitx/config.hpp`), never to `src/`.

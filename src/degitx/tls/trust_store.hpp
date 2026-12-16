@@ -22,6 +22,7 @@
 // A store is a list of parsed certificates; copies share them (reference-counted). Not
 // thread-safe to modify; a store that is only read may be used from any thread.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -37,25 +38,25 @@ class TrustStore {
 public:
     // Empty: trusts nothing.
     TrustStore() noexcept = default;
-    TrustStore(const TrustStore& other);
-    TrustStore& operator=(const TrustStore& other);
-    TrustStore(TrustStore&& other) noexcept;
-    TrustStore& operator=(TrustStore&& other) noexcept;
-    ~TrustStore();
+    DEGITX_API TrustStore(const TrustStore& other);
+    DEGITX_API TrustStore& operator=(const TrustStore& other);
+    DEGITX_API TrustStore(TrustStore&& other) noexcept;
+    DEGITX_API TrustStore& operator=(TrustStore&& other) noexcept;
+    DEGITX_API ~TrustStore();
 
     // The operating system's roots (see above). Errc::not_found if none could be found.
-    [[nodiscard]] static Result<TrustStore> system();
+    [[nodiscard]] DEGITX_API static Result<TrustStore> system();
 
     // The certificates of a PEM text (see add_pem).
-    [[nodiscard]] static Result<TrustStore> from_pem(std::string_view pem);
+    [[nodiscard]] DEGITX_API static Result<TrustStore> from_pem(std::string_view pem);
 
     // Adds every "CERTIFICATE" block of a PEM text; text around the blocks is ignored.
     // Errc::parse_error if there is no certificate or a block is malformed; then nothing is
     // added.
-    [[nodiscard]] Status add_pem(std::string_view pem);
+    [[nodiscard]] DEGITX_API Status add_pem(std::string_view pem);
 
     // Adds one DER-encoded certificate. Errc::parse_error if it is malformed.
-    [[nodiscard]] Status add_der(std::span<const std::byte> der);
+    [[nodiscard]] DEGITX_API Status add_der(std::span<const std::byte> der);
 
     [[nodiscard]] std::size_t size() const noexcept { return certificates_.size(); }
     [[nodiscard]] bool empty() const noexcept { return certificates_.empty(); }
@@ -64,7 +65,7 @@ public:
     [[nodiscard]] std::span<x509_st* const> certificates() const noexcept { return certificates_; }
 
 private:
-    void clear() noexcept;
+    DEGITX_API void clear() noexcept;
 
     std::vector<x509_st*> certificates_;
 };

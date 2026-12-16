@@ -23,6 +23,7 @@
 
 #include <degitx/async/detail/wait_queue.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <coroutine>
@@ -36,10 +37,11 @@ namespace detail {
 
 // Suspends a task in `queue` unless it is already cancelled (then returns false and the
 // waiter's state is cancelled). Cancellation removes it from the queue and resumes it.
-[[nodiscard]] bool suspend_local(Waiter& waiter, WaitQueue& queue, const PromiseBase& promise,
-                                 std::coroutine_handle<> awaiting) noexcept;
+[[nodiscard]] DEGITX_API bool suspend_local(Waiter& waiter, WaitQueue& queue,
+                                            const PromiseBase& promise,
+                                            std::coroutine_handle<> awaiting) noexcept;
 // Resumes a waiter taken from its queue, as woken.
-void wake_local(Waiter& waiter) noexcept;
+DEGITX_API void wake_local(Waiter& waiter) noexcept;
 
 [[nodiscard]] inline Status local_status(const Waiter& waiter) noexcept {
     return waiter.state == WaitState::cancelled ? Status(Errc::cancelled) : Status();
@@ -72,10 +74,10 @@ public:
     Event& operator=(const Event&) = delete;
     Event(Event&&) = delete;
     Event& operator=(Event&&) = delete;
-    ~Event();
+    DEGITX_API ~Event();
 
     // Sets the event and wakes every waiting task.
-    void set() noexcept;
+    DEGITX_API void set() noexcept;
     void reset() noexcept { set_ = false; }
     [[nodiscard]] bool is_set() const noexcept { return set_; }
 
@@ -112,14 +114,14 @@ public:
     Semaphore& operator=(const Semaphore&) = delete;
     Semaphore(Semaphore&&) = delete;
     Semaphore& operator=(Semaphore&&) = delete;
-    ~Semaphore();
+    DEGITX_API ~Semaphore();
 
     // co_await: Status; takes one permit (waiting for one if none is free).
     [[nodiscard]] AcquireAwaiter acquire() noexcept { return AcquireAwaiter(*this); }
     // Takes a permit if one is free and no task waits.
-    [[nodiscard]] bool try_acquire() noexcept;
+    [[nodiscard]] DEGITX_API bool try_acquire() noexcept;
     // Returns `count` permits, waking as many waiting tasks.
-    void release(std::size_t count = 1) noexcept;
+    DEGITX_API void release(std::size_t count = 1) noexcept;
 
     [[nodiscard]] std::size_t available() const noexcept { return permits_; }
 
@@ -189,18 +191,18 @@ public:
     Mutex(Mutex&&) = delete;
     Mutex& operator=(Mutex&&) = delete;
     // Must be unlocked, with no waiting task.
-    ~Mutex();
+    DEGITX_API ~Mutex();
 
     // co_await: Result<Guard>; waits for the mutex if it is locked.
     [[nodiscard]] LockAwaiter lock() noexcept { return LockAwaiter(*this); }
     // The mutex if it is free and no task waits.
-    [[nodiscard]] std::optional<Guard> try_lock() noexcept;
+    [[nodiscard]] DEGITX_API std::optional<Guard> try_lock() noexcept;
 
     [[nodiscard]] bool locked() const noexcept { return locked_; }
 
 private:
-    [[nodiscard]] bool try_take() noexcept;
-    void unlock() noexcept;
+    [[nodiscard]] DEGITX_API bool try_take() noexcept;
+    DEGITX_API void unlock() noexcept;
 
     detail::WaitQueue waiters_;
     bool locked_ = false;

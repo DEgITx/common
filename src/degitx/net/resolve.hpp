@@ -21,6 +21,7 @@
 
 #include <degitx/async/task.hpp>
 #include <degitx/async/thread_pool.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/ip_address.hpp>
 
@@ -35,12 +36,12 @@ struct ResolveOptions {
     std::optional<IpFamily> family = std::nullopt;
 };
 
-[[nodiscard]] async::Task<Result<std::vector<IpAddress>>>
+[[nodiscard]] DEGITX_API async::Task<Result<std::vector<IpAddress>>>
 resolve(async::ThreadPool& pool, std::string_view host, ResolveOptions options = {});
 
 // The blocking call behind resolve(), for threads that may block. Numeric addresses are parsed
 // without the resolver.
-[[nodiscard]] Result<std::vector<IpAddress>> resolve_blocking(std::string_view host,
-                                                              ResolveOptions options = {});
+[[nodiscard]] DEGITX_API Result<std::vector<IpAddress>>
+resolve_blocking(std::string_view host, ResolveOptions options = {});
 
 } // namespace degitx::net

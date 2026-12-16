@@ -29,6 +29,7 @@
 #include <degitx/async/socket_handle.hpp>
 #include <degitx/async/stop.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <coroutine>
@@ -57,14 +58,14 @@ public:
             return begin_wait(detail::promise_of(awaiting), awaiting);
         }
         // The events that ended the wait, Errc::cancelled, or the OS error of the registration.
-        [[nodiscard]] Result<IoEvents> await_resume() noexcept;
+        [[nodiscard]] DEGITX_API Result<IoEvents> await_resume() noexcept;
 
     private:
         friend class Readiness;
         friend struct State;
 
-        [[nodiscard]] bool begin_wait(const detail::PromiseBase& promise,
-                                      std::coroutine_handle<> awaiting);
+        [[nodiscard]] DEGITX_API bool begin_wait(const detail::PromiseBase& promise,
+                                                 std::coroutine_handle<> awaiting);
 
         State* state_;
         Interest direction_;
@@ -75,30 +76,30 @@ public:
         detail::StopRegistration stop_;
     };
 
-    Readiness() noexcept;
-    Readiness(Readiness&& other) noexcept;
-    Readiness& operator=(Readiness&& other) noexcept;
+    DEGITX_API Readiness() noexcept;
+    DEGITX_API Readiness(Readiness&& other) noexcept;
+    DEGITX_API Readiness& operator=(Readiness&& other) noexcept;
     Readiness(const Readiness&) = delete;
     Readiness& operator=(const Readiness&) = delete;
-    ~Readiness();
+    DEGITX_API ~Readiness();
 
     // Prepares waits for `socket` (non-blocking) on `loop`: loop.watch() errors. One Readiness
     // (or Watch) per socket and loop.
-    [[nodiscard]] static Result<Readiness> create(EventLoop& loop, SocketHandle socket);
+    [[nodiscard]] DEGITX_API static Result<Readiness> create(EventLoop& loop, SocketHandle socket);
 
     // co_await: Result<IoEvents>. `direction` is Interest::read or Interest::write.
-    [[nodiscard]] WaitAwaiter wait(Interest direction) noexcept;
+    [[nodiscard]] DEGITX_API WaitAwaiter wait(Interest direction) noexcept;
     [[nodiscard]] WaitAwaiter readable() noexcept { return wait(Interest::read); }
     [[nodiscard]] WaitAwaiter writable() noexcept { return wait(Interest::write); }
 
     // Unregisters the socket; no task may wait.
-    void reset() noexcept;
+    DEGITX_API void reset() noexcept;
 
     [[nodiscard]] bool active() const noexcept { return state_ != nullptr; }
-    [[nodiscard]] SocketHandle socket() const noexcept;
+    [[nodiscard]] DEGITX_API SocketHandle socket() const noexcept;
 
 private:
-    explicit Readiness(std::unique_ptr<State> state) noexcept;
+    DEGITX_API explicit Readiness(std::unique_ptr<State> state) noexcept;
 
     std::unique_ptr<State> state_;
 };

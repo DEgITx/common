@@ -21,6 +21,8 @@
 //
 // Pure functions; thread-safe as long as the caller does not modify the text concurrently.
 
+#include <degitx/core/export.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -147,7 +149,7 @@ inline bool utf8_append(std::string& out, char32_t code_point) {
     return size != 0;
 }
 
-[[nodiscard]] std::size_t utf8_valid_prefix(std::string_view text) noexcept;
+[[nodiscard]] DEGITX_API std::size_t utf8_valid_prefix(std::string_view text) noexcept;
 
 [[nodiscard]] inline bool utf8_is_valid(std::string_view text) noexcept {
     return utf8_valid_prefix(text) == text.size();
@@ -163,7 +165,7 @@ inline bool utf8_append(std::string& out, char32_t code_point) {
 class Utf8Validator {
 public:
     // false once the text fed so far cannot begin valid UTF-8; then false until reset().
-    [[nodiscard]] bool feed(std::string_view piece) noexcept;
+    [[nodiscard]] DEGITX_API bool feed(std::string_view piece) noexcept;
     // The text fed so far is valid and ends at a code point boundary.
     [[nodiscard]] bool complete() const noexcept { return valid_ && pending_size_ == 0; }
     // No invalid byte so far (the end may still be inside a code point).
@@ -176,7 +178,7 @@ public:
 private:
     // Keeps `rest` (what follows the valid prefix of a piece) if it is the start of a code point
     // that the next piece may complete; false if it is invalid already.
-    [[nodiscard]] bool keep_incomplete(std::string_view rest) noexcept;
+    [[nodiscard]] DEGITX_API bool keep_incomplete(std::string_view rest) noexcept;
 
     std::array<char, kUtf8MaxSequenceSize> pending_{};
     std::uint8_t pending_size_ = 0;
@@ -185,7 +187,7 @@ private:
 
 // Appends `text` with every maximal invalid subpart replaced by U+FFFD (EF BF BD). Valid text
 // is appended unchanged.
-void utf8_append_sanitized(std::string& out, std::string_view text);
+DEGITX_API void utf8_append_sanitized(std::string& out, std::string_view text);
 
 [[nodiscard]] inline std::string utf8_sanitize(std::string_view text) {
     std::string result;

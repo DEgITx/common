@@ -15,6 +15,7 @@
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/stop.hpp>
 #include <degitx/async/task.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <coroutine>
@@ -44,7 +45,8 @@ public:
     [[nodiscard]] Status await_resume() const noexcept { return status_; }
 
 private:
-    [[nodiscard]] bool start(const PromiseBase& promise, std::coroutine_handle<> awaiting);
+    [[nodiscard]] DEGITX_API bool start(const PromiseBase& promise,
+                                        std::coroutine_handle<> awaiting);
 
     Clock::Duration delay_;
     Clock::TimePoint deadline_;

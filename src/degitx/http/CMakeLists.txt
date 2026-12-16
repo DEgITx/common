@@ -21,9 +21,11 @@ degitx_add_component(http
 
 # Optional: https for the client (its options hold a tls::Context, hence public), and
 # decompression of response bodies.
+# By target name, as degitx_add_component() does (degitx::<name> is the shared library in a
+# DEGITX_SHARED build).
 if(TARGET degitx_tls)
-    target_link_libraries(degitx_http PUBLIC degitx::tls)
+    target_link_libraries(degitx_http PUBLIC degitx_tls)
 endif()
 if(TARGET degitx_compress)
-    target_link_libraries(degitx_http PRIVATE degitx::compress)
+    target_link_libraries(degitx_http PRIVATE degitx_compress)
 endif()

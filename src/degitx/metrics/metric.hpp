@@ -17,6 +17,8 @@
 // Thread-safety: every operation of every metric is thread-safe. Reads are not ordered against
 // other memory, and a histogram's sum may lag its counts by the observations in progress.
 
+#include <degitx/core/export.hpp>
+
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -88,16 +90,17 @@ inline constexpr std::array<double, 11> kDefaultBuckets{0.005, 0.01, 0.025, 0.05
 
 // True if `bounds` can be histogram buckets: every bound finite and greater than the one before.
 // An empty list is valid (only the implicit +Inf bucket).
-[[nodiscard]] bool valid_buckets(std::span<const double> bounds) noexcept;
+[[nodiscard]] DEGITX_API bool valid_buckets(std::span<const double> bounds) noexcept;
 
 // `count` bounds: start, start + width, start + 2 * width, ... `width` > 0 and `count` > 0, and
 // all bounds must be finite; DEGITX_CHECK otherwise (bucket layouts are written in code).
-[[nodiscard]] std::vector<double> linear_buckets(double start, double width, std::size_t count);
+[[nodiscard]] DEGITX_API std::vector<double> linear_buckets(double start, double width,
+                                                            std::size_t count);
 
 // `count` bounds: start, start * factor, start * factor^2, ... `start` > 0, `factor` > 1 and
 // `count` > 0, and all bounds must be finite; DEGITX_CHECK otherwise.
-[[nodiscard]] std::vector<double> exponential_buckets(double start, double factor,
-                                                      std::size_t count);
+[[nodiscard]] DEGITX_API std::vector<double> exponential_buckets(double start, double factor,
+                                                                 std::size_t count);
 
 // The state of a histogram at one moment.
 struct HistogramSnapshot {
@@ -114,14 +117,14 @@ struct HistogramSnapshot {
 class Histogram {
 public:
     // Copies `bounds`, which must be valid (valid_buckets); DEGITX_CHECK otherwise.
-    explicit Histogram(std::span<const double> bounds = kDefaultBuckets);
+    DEGITX_API explicit Histogram(std::span<const double> bounds = kDefaultBuckets);
     Histogram(const Histogram&) = delete;
     Histogram& operator=(const Histogram&) = delete;
     Histogram(Histogram&&) = delete;
     Histogram& operator=(Histogram&&) = delete;
-    ~Histogram();
+    DEGITX_API ~Histogram();
 
-    void observe(double value) noexcept;
+    DEGITX_API void observe(double value) noexcept;
 
     // A duration, observed in seconds: latency.observe(stopwatch.elapsed()).
     template <class Rep, class Period>
@@ -134,7 +137,7 @@ public:
     // Bucket counts are read one by one while other threads may observe, so the snapshot is
     // not one instant, but it is always consistent with itself: cumulative counts never
     // decrease and count is the +Inf bucket.
-    [[nodiscard]] HistogramSnapshot snapshot() const;
+    [[nodiscard]] DEGITX_API HistogramSnapshot snapshot() const;
 
 private:
     std::vector<double> bounds_;

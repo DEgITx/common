@@ -15,6 +15,10 @@ option(DEGITX_CLANG_TIDY "Run clang-tidy on library components while building" O
 # that embeds common and installs targets linking it turns this on, because its export set then
 # references common's targets.
 option(DEGITX_INSTALL "Generate install rules and the degitx CMake package" ${PROJECT_IS_TOP_LEVEL})
+# Experimental (ADR 0020): every component in one shared library, degitx, instead of one static
+# library each. It proves the DEGITX_API markup of the headers (<degitx/core/export.hpp>); it has
+# no install rules yet.
+option(DEGITX_SHARED "Build common as one shared library (experimental)" OFF)
 
 set(DEGITX_SANITIZE "" CACHE STRING
     "Sanitizers for all degitx targets: a list of address, undefined, thread")
@@ -28,6 +32,10 @@ option(DEGITX_WITH_SQLITE "Build the sqlite component (requires SQLite with FTS5
 
 if(DEGITX_BUILD_FUZZ AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "DEGITX_BUILD_FUZZ requires Clang (libFuzzer)")
+endif()
+
+if(DEGITX_SHARED AND DEGITX_INSTALL)
+    message(FATAL_ERROR "DEGITX_SHARED has no install rules yet: configure with -DDEGITX_INSTALL=OFF")
 endif()
 
 if("thread" IN_LIST DEGITX_SANITIZE AND "address" IN_LIST DEGITX_SANITIZE)

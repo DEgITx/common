@@ -25,6 +25,7 @@
 // values) is a debug assertion: the Writer does not validate structure in release builds.
 // A Writer appends to the string it was given and must not outlive it. Not thread-safe.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/small_vector.hpp>
 #include <degitx/json/value.hpp>
 
@@ -52,13 +53,13 @@ public:
     explicit Writer(std::string& out, const WriteOptions& options = {}) noexcept
         : out_(&out), options_(options) {}
 
-    void begin_object();
-    void end_object();
-    void begin_array();
-    void end_array();
-    void key(std::string_view name);
+    DEGITX_API void begin_object();
+    DEGITX_API void end_object();
+    DEGITX_API void begin_array();
+    DEGITX_API void end_array();
+    DEGITX_API void key(std::string_view name);
 
-    void null();
+    DEGITX_API void null();
     template <std::same_as<bool> B>
     void value(B b) {
         before_value();
@@ -76,14 +77,14 @@ public:
     void value(F number) {
         write_double(static_cast<double>(number));
     }
-    void value(std::string_view text);
+    DEGITX_API void value(std::string_view text);
     void value(const char* text) { value(std::string_view(text)); }
     template <detail::StringLike S>
     void value(const S& text) {
         value(std::string_view(text));
     }
     // A whole document or subtree.
-    void value(const Value& node);
+    DEGITX_API void value(const Value& node);
 
     // Whether one complete top-level value has been written.
     [[nodiscard]] bool complete() const noexcept { return done_ && open_.empty(); }
@@ -94,13 +95,13 @@ private:
         bool empty;
     };
 
-    void before_value();
-    void open(bool object);
-    void close(bool object);
-    void newline_and_indent();
-    void write_int64(std::int64_t number);
-    void write_uint64(std::uint64_t number);
-    void write_double(double number);
+    DEGITX_API void before_value();
+    DEGITX_API void open(bool object);
+    DEGITX_API void close(bool object);
+    DEGITX_API void newline_and_indent();
+    DEGITX_API void write_int64(std::int64_t number);
+    DEGITX_API void write_uint64(std::uint64_t number);
+    DEGITX_API void write_double(double number);
 
     std::string* out_;
     WriteOptions options_;
@@ -110,12 +111,13 @@ private:
 };
 
 // Appends `text` as a JSON string literal (with quotes) to `out`.
-void append_string(std::string& out, std::string_view text, const WriteOptions& options = {});
+DEGITX_API void append_string(std::string& out, std::string_view text,
+                              const WriteOptions& options = {});
 
 // The JSON text of `value`.
-[[nodiscard]] std::string write(const Value& value, const WriteOptions& options = {});
+[[nodiscard]] DEGITX_API std::string write(const Value& value, const WriteOptions& options = {});
 // Appends the JSON text of `value` to `out`.
-void write(std::string& out, const Value& value, const WriteOptions& options = {});
+DEGITX_API void write(std::string& out, const Value& value, const WriteOptions& options = {});
 
 } // namespace degitx::json
 

@@ -27,6 +27,7 @@
 // component (no separators, not "." or ".."): Errc::invalid_argument otherwise.
 // Thread-safety: safe as long as nothing modifies the environment.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstdint>
@@ -42,11 +43,11 @@ enum class AppDir : std::uint8_t {
     logs
 };
 
-[[nodiscard]] Result<std::string> app_dir(AppDir dir, std::string_view app);
+[[nodiscard]] DEGITX_API Result<std::string> app_dir(AppDir dir, std::string_view app);
 
 // The directory for temporary files: GetTempPath2W on Windows, $TMPDIR or /tmp on Linux,
 // the per-user temporary directory on Apple ($TMPDIR, confstr). On Android: $TMPDIR, else
 // Errc::unsupported (apps use Context.getCacheDir()).
-[[nodiscard]] Result<std::string> temp_dir();
+[[nodiscard]] DEGITX_API Result<std::string> temp_dir();
 
 } // namespace degitx::sys

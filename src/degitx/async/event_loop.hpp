@@ -34,6 +34,7 @@
 #include <degitx/async/detail/poll_event.hpp>
 #include <degitx/async/detail/timer_heap.hpp>
 #include <degitx/async/socket_handle.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/inplace_function.hpp>
 #include <degitx/core/result.hpp>
 
@@ -126,22 +127,22 @@ class Poller;
 class Watch {
 public:
     Watch() noexcept = default;
-    Watch(Watch&& other) noexcept;
-    Watch& operator=(Watch&& other) noexcept;
+    DEGITX_API Watch(Watch&& other) noexcept;
+    DEGITX_API Watch& operator=(Watch&& other) noexcept;
     Watch(const Watch&) = delete;
     Watch& operator=(const Watch&) = delete;
     ~Watch() { reset(); }
 
     // Changes what the socket is watched for; takes effect for the next wait. Fails only if the
     // OS refuses the registration (the old interest is kept then).
-    [[nodiscard]] Status set_interest(Interest interest);
-    [[nodiscard]] Interest interest() const noexcept;
+    [[nodiscard]] DEGITX_API Status set_interest(Interest interest);
+    [[nodiscard]] DEGITX_API Interest interest() const noexcept;
 
     // Stops watching. The callback is destroyed (after it returns, if it is running).
-    void reset() noexcept;
+    DEGITX_API void reset() noexcept;
 
     [[nodiscard]] bool active() const noexcept { return loop_ != nullptr; }
-    [[nodiscard]] SocketHandle socket() const noexcept;
+    [[nodiscard]] DEGITX_API SocketHandle socket() const noexcept;
 
 private:
     friend class EventLoop;
@@ -157,24 +158,24 @@ private:
 class Timer {
 public:
     Timer() noexcept = default;
-    Timer(Timer&& other) noexcept;
-    Timer& operator=(Timer&& other) noexcept;
+    DEGITX_API Timer(Timer&& other) noexcept;
+    DEGITX_API Timer& operator=(Timer&& other) noexcept;
     Timer(const Timer&) = delete;
     Timer& operator=(const Timer&) = delete;
     ~Timer() { release(); }
 
     // Schedules the callback after `delay` / at `deadline`, replacing any pending schedule.
-    void reset(Clock::Duration delay) noexcept;
-    void reset_at(Clock::TimePoint deadline) noexcept;
+    DEGITX_API void reset(Clock::Duration delay) noexcept;
+    DEGITX_API void reset_at(Clock::TimePoint deadline) noexcept;
 
     // Unschedules the timer; the callback is kept for reset().
-    void cancel() noexcept;
+    DEGITX_API void cancel() noexcept;
 
     // Whether the timer is scheduled and has not fired yet.
-    [[nodiscard]] bool pending() const noexcept;
+    [[nodiscard]] DEGITX_API bool pending() const noexcept;
 
     // Cancels the timer and destroys the callback (after it returns, if it is running).
-    void release() noexcept;
+    DEGITX_API void release() noexcept;
 
     [[nodiscard]] bool active() const noexcept { return loop_ != nullptr; }
 
@@ -196,7 +197,7 @@ public:
 
     // Errc::unsupported for a backend this platform lacks; OS errors if the poller cannot be
     // created (descriptor limits).
-    [[nodiscard]] static Result<std::unique_ptr<EventLoop>>
+    [[nodiscard]] DEGITX_API static Result<std::unique_ptr<EventLoop>>
     create(const EventLoopOptions& options = {});
 
     EventLoop(const EventLoop&) = delete;
@@ -204,55 +205,57 @@ public:
     EventLoop(EventLoop&&) = delete;
     EventLoop& operator=(EventLoop&&) = delete;
     // For create() only (the tag is private).
-    EventLoop(PrivateTag tag, const EventLoopOptions& options,
-              std::unique_ptr<detail::Poller> poller);
+    DEGITX_API EventLoop(PrivateTag tag, const EventLoopOptions& options,
+                         std::unique_ptr<detail::Poller> poller);
 
     // Every Watch and Timer must be gone (DEGITX_CHECK). Tasks still queued are destroyed
     // without running.
-    ~EventLoop();
+    DEGITX_API ~EventLoop();
 
     // Runs iterations until stop(). A stop() that came before run() makes it return at once;
     // each stop() ends one run(). Fails if waiting for events fails.
-    [[nodiscard]] Status run();
+    [[nodiscard]] DEGITX_API Status run();
 
     // One iteration: waits up to `max_wait` (kWaitForever: until something happens; 0: not at
     // all) for I/O, the next timer or a posted task, then runs the I/O callbacks, due timers,
     // posted tasks and deferred tasks. Returns the number of callbacks and tasks run.
-    [[nodiscard]] Result<std::size_t> run_once(std::chrono::nanoseconds max_wait = kWaitForever);
+    [[nodiscard]] DEGITX_API Result<std::size_t>
+    run_once(std::chrono::nanoseconds max_wait = kWaitForever);
 
     // Makes run() return after the current iteration. Thread-safe; the loop may be destroyed once
     // run() returns, even while another thread is still inside stop() (the destructor waits).
-    void stop() noexcept;
+    DEGITX_API void stop() noexcept;
 
     // Runs `task` on the loop thread at the next iteration, waking the loop if it waits. Thread-
     // safe; tasks from one thread run in the order posted. Wake-ups are coalesced: a burst of
     // posts costs one system call. The task cannot start before post() is done with the loop,
     // so the task may destroy it (say, by resuming a coroutine that owns it).
-    void post(Task task);
+    DEGITX_API void post(Task task);
 
     // Runs `task` on the loop thread after the current callback and before the next wait, without
     // a system call. Loop-thread only.
-    void defer(Task task);
+    DEGITX_API void defer(Task task);
 
     // Watches `socket` (non-blocking) for `interest`; `callback` runs with the events while it
     // stays ready. A socket can have one watch per loop. Errors from the OS registration
     // (Windows: not a socket).
-    [[nodiscard]] Result<Watch> watch(SocketHandle socket, Interest interest, IoCallback callback);
+    [[nodiscard]] DEGITX_API Result<Watch> watch(SocketHandle socket, Interest interest,
+                                                 IoCallback callback);
 
     // A timer firing after `delay` / at `deadline` (by clock()).
-    [[nodiscard]] Timer add_timer(Clock::Duration delay, TimerCallback callback);
-    [[nodiscard]] Timer add_timer_at(Clock::TimePoint deadline, TimerCallback callback);
+    [[nodiscard]] DEGITX_API Timer add_timer(Clock::Duration delay, TimerCallback callback);
+    [[nodiscard]] DEGITX_API Timer add_timer_at(Clock::TimePoint deadline, TimerCallback callback);
 
     [[nodiscard]] Clock& clock() const noexcept { return *clock_; }
 
     // True on the thread inside run() / run_once(), and on any thread while none is.
-    [[nodiscard]] bool in_loop_thread() const noexcept;
+    [[nodiscard]] DEGITX_API bool in_loop_thread() const noexcept;
 
     // The loop whose run() / run_once() is executing on the calling thread, or nullptr.
-    [[nodiscard]] static EventLoop* current() noexcept;
+    [[nodiscard]] DEGITX_API static EventLoop* current() noexcept;
 
     // "epoll", "kqueue", "afd", "poll".
-    [[nodiscard]] std::string_view backend_name() const noexcept;
+    [[nodiscard]] DEGITX_API std::string_view backend_name() const noexcept;
 
 private:
     friend class Watch;
@@ -277,24 +280,25 @@ private:
         bool release_pending = false;
     };
 
-    [[nodiscard]] std::uint64_t token(std::uint32_t slot) const noexcept;
-    [[nodiscard]] Status update_registration(WatchSlot& slot, std::uint32_t index,
-                                             Interest interest);
-    void release_watch(std::uint32_t index) noexcept;
-    void free_watch(std::uint32_t index) noexcept;
-    void schedule_timer(std::uint32_t index, Clock::TimePoint deadline) noexcept;
-    void release_timer(std::uint32_t index) noexcept;
-    void free_timer(std::uint32_t index) noexcept;
-    [[nodiscard]] std::uint32_t allocate_timer(TimerCallback callback);
+    [[nodiscard]] DEGITX_API std::uint64_t token(std::uint32_t slot) const noexcept;
+    [[nodiscard]] DEGITX_API Status update_registration(WatchSlot& slot, std::uint32_t index,
+                                                        Interest interest);
+    DEGITX_API void release_watch(std::uint32_t index) noexcept;
+    DEGITX_API void free_watch(std::uint32_t index) noexcept;
+    DEGITX_API void schedule_timer(std::uint32_t index, Clock::TimePoint deadline) noexcept;
+    DEGITX_API void release_timer(std::uint32_t index) noexcept;
+    DEGITX_API void free_timer(std::uint32_t index) noexcept;
+    [[nodiscard]] DEGITX_API std::uint32_t allocate_timer(TimerCallback callback);
 
-    [[nodiscard]] std::size_t dispatch_io(std::size_t count);
-    [[nodiscard]] std::size_t run_timers();
-    [[nodiscard]] std::size_t run_posted();
-    [[nodiscard]] std::size_t run_deferred();
-    [[nodiscard]] std::chrono::nanoseconds wait_time(std::chrono::nanoseconds max_wait) const;
-    void assert_loop_thread() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t dispatch_io(std::size_t count);
+    [[nodiscard]] DEGITX_API std::size_t run_timers();
+    [[nodiscard]] DEGITX_API std::size_t run_posted();
+    [[nodiscard]] DEGITX_API std::size_t run_deferred();
+    [[nodiscard]] DEGITX_API std::chrono::nanoseconds
+    wait_time(std::chrono::nanoseconds max_wait) const;
+    DEGITX_API void assert_loop_thread() const noexcept;
     // Makes the calling thread the loop thread; false if it already was.
-    [[nodiscard]] bool claim_thread() noexcept;
+    [[nodiscard]] DEGITX_API bool claim_thread() noexcept;
 
     Clock* clock_;
     std::unique_ptr<detail::Poller> poller_;

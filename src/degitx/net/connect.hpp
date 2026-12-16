@@ -18,6 +18,7 @@
 
 #include <degitx/async/task.hpp>
 #include <degitx/async/thread_pool.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/endpoint.hpp>
 #include <degitx/net/resolve.hpp>
@@ -41,20 +42,22 @@ struct ConnectOptions {
 
 // Connects to the first of `endpoints` to accept (see the file comment). Errc::invalid_argument
 // for an empty list.
-[[nodiscard]] async::Task<Result<TcpSocket>> connect(std::vector<Endpoint> endpoints,
-                                                     ConnectOptions options = {});
+[[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> connect(std::vector<Endpoint> endpoints,
+                                                                ConnectOptions options = {});
 
 // Resolves `host` on `pool` (a numeric address needs no lookup) and connects to `port` on its
 // addresses.
-[[nodiscard]] async::Task<Result<TcpSocket>> connect(async::ThreadPool& pool, std::string_view host,
-                                                     std::uint16_t port,
-                                                     ConnectOptions options = {});
+[[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> connect(async::ThreadPool& pool,
+                                                                std::string_view host,
+                                                                std::uint16_t port,
+                                                                ConnectOptions options = {});
 
 namespace detail {
 
 // The attempt order of RFC 8305 §4: families alternate, starting with the first address's, and
 // keep the resolver's order within each family.
-[[nodiscard]] std::vector<Endpoint> interleave_families(const std::vector<Endpoint>& endpoints);
+[[nodiscard]] DEGITX_API std::vector<Endpoint>
+interleave_families(const std::vector<Endpoint>& endpoints);
 
 } // namespace detail
 

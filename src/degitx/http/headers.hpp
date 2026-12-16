@@ -16,6 +16,7 @@
 // string with the fields as offsets into it, so a parsed message costs two allocations.
 // Thread-safety: a value type.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <cstddef>
@@ -76,28 +77,30 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return entries_.size(); }
     [[nodiscard]] bool empty() const noexcept { return entries_.empty(); }
     // The field at `index` (< size()).
-    [[nodiscard]] Field operator[](std::size_t index) const noexcept;
+    [[nodiscard]] DEGITX_API Field operator[](std::size_t index) const noexcept;
     [[nodiscard]] Iterator begin() const noexcept { return {this, 0}; }
     [[nodiscard]] Iterator end() const noexcept { return {this, entries_.size()}; }
 
     // The value of the first field called `name` (ignoring case); nullopt if there is none.
-    [[nodiscard]] std::optional<std::string_view> get(std::string_view name) const noexcept;
-    [[nodiscard]] bool contains(std::string_view name) const noexcept;
-    [[nodiscard]] std::size_t count(std::string_view name) const noexcept;
+    [[nodiscard]] DEGITX_API std::optional<std::string_view>
+    get(std::string_view name) const noexcept;
+    [[nodiscard]] DEGITX_API bool contains(std::string_view name) const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t count(std::string_view name) const noexcept;
     // Whether the comma-separated lists in the fields called `name` have the element `token`,
     // both compared ignoring case, parameters after ';' ignored: has_token("Connection",
     // "close"), has_token("Transfer-Encoding", "chunked").
-    [[nodiscard]] bool has_token(std::string_view name, std::string_view token) const noexcept;
+    [[nodiscard]] DEGITX_API bool has_token(std::string_view name,
+                                            std::string_view token) const noexcept;
 
     // Appends a field. Errc::invalid_argument if the name is not a token or the value is not a
     // field value; Errc::limit_exceeded past 4 GiB of header text.
-    [[nodiscard]] Status add(std::string_view name, std::string_view value);
+    [[nodiscard]] DEGITX_API Status add(std::string_view name, std::string_view value);
     // Replaces the fields called `name` with one field, at the place of the first (or at the
     // end if there was none). Errors as add().
-    [[nodiscard]] Status set(std::string_view name, std::string_view value);
+    [[nodiscard]] DEGITX_API Status set(std::string_view name, std::string_view value);
     // Removes the fields called `name`; returns how many there were.
-    std::size_t remove(std::string_view name) noexcept;
-    void clear() noexcept;
+    DEGITX_API std::size_t remove(std::string_view name) noexcept;
+    DEGITX_API void clear() noexcept;
 
     // The same fields in the same order; names compared ignoring case, values exactly.
     [[nodiscard]] friend bool operator==(const Headers& a, const Headers& b) noexcept {
@@ -117,8 +120,8 @@ private:
     [[nodiscard]] std::string_view view(std::uint32_t begin, std::uint32_t size) const noexcept {
         return std::string_view(text_).substr(begin, size);
     }
-    [[nodiscard]] Result<Entry> store(std::string_view name, std::string_view value);
-    [[nodiscard]] bool equals(const Headers& other) const noexcept;
+    [[nodiscard]] DEGITX_API Result<Entry> store(std::string_view name, std::string_view value);
+    [[nodiscard]] DEGITX_API bool equals(const Headers& other) const noexcept;
 
     std::string text_;
     std::vector<Entry> entries_;

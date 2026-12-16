@@ -11,6 +11,7 @@
 // follow ParseOptions::duplicate_keys (an error by default). The result owns copies of all
 // strings, so `text` may be released afterwards. Thread-safety: uses only its arguments.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/json/reader.hpp>
 #include <degitx/json/value.hpp>
@@ -20,7 +21,8 @@
 namespace degitx::json {
 
 // Nodes are allocated with `alloc`; pass a memory_resource pointer such as &arena.
-[[nodiscard]] Result<Value> parse(std::string_view text, const ParseOptions& options = {},
-                                  const Value::allocator_type& alloc = {});
+[[nodiscard]] DEGITX_API Result<Value> parse(std::string_view text,
+                                             const ParseOptions& options = {},
+                                             const Value::allocator_type& alloc = {});
 
 } // namespace degitx::json

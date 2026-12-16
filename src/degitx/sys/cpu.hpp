@@ -17,6 +17,8 @@
 // and Android (containers and cgroups restrict the set). Thread-safety: cpu_info() is safe to
 // call from any thread.
 
+#include <degitx/core/export.hpp>
+
 #include <cstdint>
 #include <span>
 #include <string>
@@ -77,7 +79,7 @@ enum class CpuFeature : std::uint8_t {
 inline constexpr std::size_t kCpuFeatureCount = static_cast<std::size_t>(CpuFeature::sve2) + 1;
 
 // The lowercase name, as in /proc/cpuinfo where it exists ("sse4_2", "avx512f", "dotprod").
-[[nodiscard]] std::string_view to_string(CpuFeature feature) noexcept;
+[[nodiscard]] DEGITX_API std::string_view to_string(CpuFeature feature) noexcept;
 
 class CpuFeatureSet {
 public:
@@ -89,7 +91,7 @@ public:
     }
     [[nodiscard]] constexpr bool empty() const noexcept { return bits_ == 0; }
     // Names of the present features separated by spaces, in declaration order (for logs).
-    [[nodiscard]] std::string to_string() const;
+    [[nodiscard]] DEGITX_API std::string to_string() const;
 
     friend constexpr bool operator==(CpuFeatureSet, CpuFeatureSet) noexcept = default;
 
@@ -128,6 +130,6 @@ struct CpuInfo {
     CpuCaches caches;
 };
 
-[[nodiscard]] const CpuInfo& cpu_info();
+[[nodiscard]] DEGITX_API const CpuInfo& cpu_info();
 
 } // namespace degitx::sys

@@ -11,6 +11,7 @@
 // address are included (with no addresses). IPv6 link-local addresses carry the interface index
 // as their scope. Blocking but fast (no network traffic); may be called from any thread.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/ip_address.hpp>
 
@@ -37,6 +38,6 @@ struct NetworkInterface {
     std::vector<InterfaceAddress> addresses;
 };
 
-[[nodiscard]] Result<std::vector<NetworkInterface>> network_interfaces();
+[[nodiscard]] DEGITX_API Result<std::vector<NetworkInterface>> network_interfaces();
 
 } // namespace degitx::net

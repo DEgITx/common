@@ -11,10 +11,11 @@
 // (arrays are replaced, never merged). The target keeps its allocator. Recursion follows the
 // nesting of `patch`, which must not be (part of) `target`.
 
+#include <degitx/core/export.hpp>
 #include <degitx/json/value.hpp>
 
 namespace degitx::json {
 
-void merge_patch(Value& target, const Value& patch);
+DEGITX_API void merge_patch(Value& target, const Value& patch);
 
 } // namespace degitx::json

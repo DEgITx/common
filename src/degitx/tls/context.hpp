@@ -20,6 +20,7 @@
 // is immutable afterwards and cheap to copy (copies share it); it may be used from any thread,
 // and one context serves any number of connections.
 
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/tls/trust_store.hpp>
 
@@ -66,12 +67,12 @@ struct ContextData;
 class Context {
 public:
     // Errc::not_found if the system has no roots; Errc::invalid_argument for a bad option.
-    [[nodiscard]] static Result<Context> client(const ClientOptions& options = {});
+    [[nodiscard]] DEGITX_API static Result<Context> client(const ClientOptions& options = {});
     // Errc::parse_error for unreadable PEM, Errc::invalid_argument if the key does not match
     // the certificate or an option is bad.
-    [[nodiscard]] static Result<Context> server(const ServerOptions& options);
+    [[nodiscard]] DEGITX_API static Result<Context> server(const ServerOptions& options);
 
-    [[nodiscard]] bool is_server() const noexcept;
+    [[nodiscard]] DEGITX_API bool is_server() const noexcept;
 
     // For the TLS implementation.
     [[nodiscard]] const detail::ContextData& data() const noexcept { return *data_; }

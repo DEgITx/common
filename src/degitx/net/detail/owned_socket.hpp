@@ -5,6 +5,7 @@
 #include <degitx/async/event_loop.hpp>
 #include <degitx/async/readiness.hpp>
 #include <degitx/async/socket_handle.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 
 #include <utility>
@@ -32,11 +33,11 @@ public:
     ~OwnedSocket() { close(); }
 
     // Takes `socket` (non-blocking) and prepares waits on `loop`; closes it on failure.
-    [[nodiscard]] static Result<OwnedSocket> create(async::EventLoop& loop,
-                                                    async::SocketHandle socket);
+    [[nodiscard]] DEGITX_API static Result<OwnedSocket> create(async::EventLoop& loop,
+                                                               async::SocketHandle socket);
 
     // Ends the waits (none may be pending) and closes the socket.
-    void close() noexcept;
+    DEGITX_API void close() noexcept;
 
     [[nodiscard]] bool is_open() const noexcept { return socket_ != async::kInvalidSocket; }
     [[nodiscard]] async::SocketHandle get() const noexcept { return socket_; }

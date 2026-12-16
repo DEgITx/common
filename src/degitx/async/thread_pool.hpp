@@ -29,6 +29,7 @@
 
 #include <degitx/core/compiler.hpp>
 #include <degitx/core/cpu_relax.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/function_ref.hpp>
 #include <degitx/core/inplace_function.hpp>
 #include <degitx/core/result.hpp>
@@ -67,16 +68,16 @@ public:
     using Task = InplaceFunction<void()>;
 
     // Fails if a thread cannot be started (resource limits); no thread is left running then.
-    [[nodiscard]] static Result<std::unique_ptr<ThreadPool>>
+    [[nodiscard]] DEGITX_API static Result<std::unique_ptr<ThreadPool>>
     create(const ThreadPoolOptions& options = {});
 
     // For create() only (the tag is private).
-    ThreadPool(PrivateTag tag, const ThreadPoolOptions& options);
+    DEGITX_API ThreadPool(PrivateTag tag, const ThreadPoolOptions& options);
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
     ThreadPool(ThreadPool&&) = delete;
     ThreadPool& operator=(ThreadPool&&) = delete;
-    ~ThreadPool();
+    DEGITX_API ~ThreadPool();
 
     [[nodiscard]] std::size_t workers() const noexcept { return workers_.size(); }
 
@@ -85,14 +86,14 @@ public:
 
     // Calls fn(begin, end) for consecutive chunks of [0, n), each at least `grain` long (except
     // the last), concurrently; returns when all are done. n <= grain runs inline.
-    void parallel_for(std::int64_t n, std::int64_t grain,
-                      FunctionRef<void(std::int64_t begin, std::int64_t end)> fn);
+    DEGITX_API void parallel_for(std::int64_t n, std::int64_t grain,
+                                 FunctionRef<void(std::int64_t begin, std::int64_t end)> fn);
 
     // Queues `task` to run on a worker. Tasks start in submission order.
-    void submit(Task task);
+    DEGITX_API void submit(Task task);
 
     // Inside a parallel_for body: 0 on the calling thread, 1..workers() on workers. -1 elsewhere.
-    [[nodiscard]] static int current_thread_index() noexcept;
+    [[nodiscard]] DEGITX_API static int current_thread_index() noexcept;
 
 private:
     struct Job {
@@ -112,15 +113,14 @@ private:
     static constexpr std::uint64_t kActiveMask = kClosedBit - 1;
     static constexpr std::uint64_t kEpochUnit = std::uint64_t{1} << 32U;
 
-    void start_workers(const ThreadPoolOptions& options, std::size_t count);
-    void stop_workers() noexcept;
-    void worker_main(int index);
-    [[nodiscard]] bool run_one_task();
-    void wait_for_work(std::uint64_t observed);
-    void run_chunks();
-    void open_job();
-    void close_job_and_wait();
-    void signal_done();
+    DEGITX_API void stop_workers() noexcept;
+    DEGITX_API void worker_main(int index);
+    [[nodiscard]] DEGITX_API bool run_one_task();
+    DEGITX_API void wait_for_work(std::uint64_t observed);
+    DEGITX_API void run_chunks();
+    DEGITX_API void open_job();
+    DEGITX_API void close_job_and_wait();
+    DEGITX_API void signal_done();
 
     std::vector<std::thread> workers_;
     std::chrono::steady_clock::duration spin_;

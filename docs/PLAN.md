@@ -432,6 +432,11 @@ common adds for it. Split into steps that can land independently:
 Not in common: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
 UPnP needs `xml` (stage 8) for robust SOAP / device-description parsing.
 
+Related, not librats-specific: **shared library** — **markup done** (ADR 0020): `DEGITX_API` on
+every out-of-line function of the public headers, an experimental `DEGITX_SHARED` build of one
+`degitx` library, presets `windows-msvc-shared-debug` and `linux-gcc-shared-debug` in CI. Open:
+install rules for the shared mode, when a consumer ships it.
+
 ---
 
 ## 3. Platform track

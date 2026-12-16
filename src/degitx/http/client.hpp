@@ -73,6 +73,7 @@
 #include <degitx/async/task.hpp>
 #include <degitx/async/thread_pool.hpp>
 #include <degitx/config.hpp>
+#include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
@@ -148,38 +149,38 @@ class ClientState;
 // before the body is complete closes the connection.
 class ResponseStream {
 public:
-    ResponseStream(ResponseStream&& other) noexcept;
-    ResponseStream& operator=(ResponseStream&& other) noexcept;
+    DEGITX_API ResponseStream(ResponseStream&& other) noexcept;
+    DEGITX_API ResponseStream& operator=(ResponseStream&& other) noexcept;
     ResponseStream(const ResponseStream&) = delete;
     ResponseStream& operator=(const ResponseStream&) = delete;
-    ~ResponseStream();
+    DEGITX_API ~ResponseStream();
 
-    [[nodiscard]] const Response& response() const noexcept;
+    [[nodiscard]] DEGITX_API const Response& response() const noexcept;
     // Mutable, so the caller can move parts out.
-    [[nodiscard]] Response& response() noexcept;
+    [[nodiscard]] DEGITX_API Response& response() noexcept;
     // The URL that answered (after redirects).
-    [[nodiscard]] const url::Url& url() const noexcept;
-    [[nodiscard]] std::size_t redirects() const noexcept;
+    [[nodiscard]] DEGITX_API const url::Url& url() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t redirects() const noexcept;
     // The body is decompressed as it is read (the response's Content-Encoding is removed).
-    [[nodiscard]] bool decompressed() const noexcept;
+    [[nodiscard]] DEGITX_API bool decompressed() const noexcept;
 
     // The next piece of the body: a view valid until the next call; empty once the body is
     // complete. Errors as in the file comment; after one, the stream only fails.
-    [[nodiscard]] async::Task<Result<std::string_view>> read_some();
+    [[nodiscard]] DEGITX_API async::Task<Result<std::string_view>> read_some();
     // The rest of the body; Errc::limit_exceeded when it is longer than `max_size`.
-    [[nodiscard]] async::Task<Result<std::string>> read_body(std::size_t max_size);
-    [[nodiscard]] bool body_complete() const noexcept;
+    [[nodiscard]] DEGITX_API async::Task<Result<std::string>> read_body(std::size_t max_size);
+    [[nodiscard]] DEGITX_API bool body_complete() const noexcept;
     // The trailer fields of a chunked body, once it is complete.
-    [[nodiscard]] const Headers& trailers() const noexcept;
+    [[nodiscard]] DEGITX_API const Headers& trailers() const noexcept;
 
     // After 101 Switching Protocols (or 2xx to CONNECT): takes the connection, which never
     // returns to the pool. Errc::invalid_state for another response, or a second time.
-    [[nodiscard]] Result<Upgraded> upgrade();
+    [[nodiscard]] DEGITX_API Result<Upgraded> upgrade();
 
 private:
     friend class detail::ClientState;
 
-    explicit ResponseStream(std::unique_ptr<detail::ClientExchange> exchange) noexcept;
+    DEGITX_API explicit ResponseStream(std::unique_ptr<detail::ClientExchange> exchange) noexcept;
 
     std::unique_ptr<detail::ClientExchange> exchange_;
 };
@@ -187,28 +188,28 @@ private:
 class Client {
 public:
     // `pool` resolves host names (see net::resolve); it must outlive the client.
-    explicit Client(async::ThreadPool& pool, ClientOptions options = {});
+    DEGITX_API explicit Client(async::ThreadPool& pool, ClientOptions options = {});
 
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
     Client(Client&&) = delete;
     Client& operator=(Client&&) = delete;
-    ~Client();
+    DEGITX_API ~Client();
 
     // Sends `request`, follows redirects, and returns the final response with its body still to
     // be read.
-    [[nodiscard]] async::Task<Result<ResponseStream>> open(ClientRequest request);
+    [[nodiscard]] DEGITX_API async::Task<Result<ResponseStream>> open(ClientRequest request);
     // open(), then the whole body (at most limits.max_body_size).
-    [[nodiscard]] async::Task<Result<ClientResponse>> fetch(ClientRequest request);
+    [[nodiscard]] DEGITX_API async::Task<Result<ClientResponse>> fetch(ClientRequest request);
     // fetch() of a GET; Errc::parse_error for a URL that does not parse.
-    [[nodiscard]] async::Task<Result<ClientResponse>> get(std::string_view url);
+    [[nodiscard]] DEGITX_API async::Task<Result<ClientResponse>> get(std::string_view url);
 
     // Closes the pooled connections not in use.
-    void close_idle() noexcept;
+    DEGITX_API void close_idle() noexcept;
     // Open connections: in use and idle.
-    [[nodiscard]] std::size_t connections() const noexcept;
-    [[nodiscard]] std::size_t idle_connections() const noexcept;
-    [[nodiscard]] const ClientOptions& options() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t connections() const noexcept;
+    [[nodiscard]] DEGITX_API std::size_t idle_connections() const noexcept;
+    [[nodiscard]] DEGITX_API const ClientOptions& options() const noexcept;
 
 private:
     std::shared_ptr<detail::ClientState> state_;
@@ -228,9 +229,9 @@ struct Validators {
     std::string last_modified = {}; // NOLINT(readability-redundant-member-init)
 
     // The ETag and Last-Modified fields of a response (empty where absent).
-    [[nodiscard]] static Validators from(const Headers& response_headers);
+    [[nodiscard]] DEGITX_API static Validators from(const Headers& response_headers);
     // Sets If-None-Match and If-Modified-Since in a request (those with a value).
-    [[nodiscard]] Status apply(Headers& request_headers) const;
+    [[nodiscard]] DEGITX_API Status apply(Headers& request_headers) const;
     [[nodiscard]] bool empty() const noexcept { return etag.empty() && last_modified.empty(); }
 };
 
