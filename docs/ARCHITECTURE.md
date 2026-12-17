@@ -25,8 +25,7 @@ async runtime, networking and protocols, logging/metrics, storage wrappers, serv
 **Does not belong in common:**
 - application or domain logic (content items, P2P overlay, game code);
 - protocol logic specific to a single product (Noise handshake of librats, DHT, BitTorrent)
-  — it may move here later if it becomes shared;
-- game/graphics math (`dx/math`) — out of scope for now.
+  — it may move here later if it becomes shared.
 
 Code is added to common **when a consumer needs it**, not speculatively.
 The plan orders work by what dxdemon needs first.
