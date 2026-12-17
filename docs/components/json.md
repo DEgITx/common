@@ -45,11 +45,16 @@ reads the DOM. Grammar, limits and error messages are therefore identical everyw
 
 ## Document model
 
-`Value` is 24 bytes:
-- a `std::pmr::polymorphic_allocator`;
-- a kind tag;
+`Value` is 16 bytes:
+- its memory resource and kind in one word: the kind sits in the three low bits of the
+  `memory_resource*`, which its alignment leaves free on 64-bit targets (on 32-bit targets the
+  kind is a separate byte and the value is 16 bytes anyway);
 - a union of `bool`, `int64_t`, `uint64_t`, `double`, or a pointer to `String` / `Array` /
   `Object`.
+
+An object `Member` is 40 bytes: a `Value` and its key. A key of up to 20 bytes is stored in
+place, a longer one in its value's memory resource, so a member holds one resource pointer, not
+two. `Member::key()` is a `std::string_view`.
 
 The design decisions:
 
@@ -58,11 +63,15 @@ The design decisions:
 - **Usage close to nlohmann/json.** The API follows its idioms: literals, building on write,
   `value(key, default)`, structured-binding iteration. Exceptions are replaced by total reads,
   `std::optional` and checked `as<T>()` (see below).
-- **Objects** keep insertion order and unique keys (the design benchmarked in librats):
+- **Objects** keep insertion order and unique keys:
   - up to 16 members, lookup is a linear scan with no extra memory;
-  - above 16, an open-addressing index of `uint32_t` positions is added (load ≤ ½,
-    rapidhash keys);
-  - `erase` keeps the order and rebuilds the index.
+  - above 16, an open-addressing index is added (load ≤ ½). Each slot holds a member position
+    and 32 bits of the key's rapidhash, which choose the slot and are compared before the key:
+    a probe reads a member only when the hash matches, and growing the index hashes no key
+    again;
+  - keys are compared in 4- and 8-byte pieces up to 16 bytes, without a call to `memcmp`;
+  - `erase` keeps the order and rebuilds the index from the stored hashes;
+  - an object built member by member grows its storage by doubling from 4.
 - **Allocators follow `std::pmr`.** Every node allocates from its allocator, containers pass it
   to their elements, copies without an allocator use the default resource, and moves between
   different resources copy.
@@ -72,6 +81,12 @@ The design decisions:
   `keep_first` parses and drops the later value, including nested duplicates inside it.
 - **Recursion.** Destruction, copy, equality and writing recurse. The parser's depth limit
   bounds that for parsed documents.
+- **The parser builds every container at its final size.** The elements and members of all
+  open containers collect on two stacks; when a container closes, its node is allocated and
+  they move into it in one step. No container grows while it is parsed, none keeps spare
+  capacity, and the stacks (in the parser, on the machine stack for small documents) are the
+  only memory that is not the result. Duplicate keys are found as members arrive: by scanning
+  the open object's members, and past 16 with the index the finished object then keeps.
 
 ## Reading and building documents
 
@@ -189,6 +204,9 @@ Compared with nlohmann/json's `NLOHMANN_DEFINE_TYPE_*`:
 ## Writer
 
 - `Writer` appends to a `std::string`. Structure misuse is a debug assertion.
+- Integers are written eight digits per 64-bit division, as four independent digit pairs.
+  `std::to_chars` in MSVC's library divides once per digit, a dependent chain of 19 divisions
+  for a large `int64_t`.
 - `write(value)` and `write(out, value)` serialise a tree.
 - Output is always valid JSON:
   - strings are escaped;
@@ -203,8 +221,12 @@ Compared with nlohmann/json's `NLOHMANN_DEFINE_TYPE_*`:
 ## Verification
 
 - **Tests:** grammar, numbers, strings, UTF-8 and every error message with its position; limits
-  and JSONC; handler stops; the DOM API, the object index across the threshold, equality,
-  self-assignment, arena allocation, the three duplicate-key policies; writer output and
+  and JSONC; handler stops; long strings with escapes and non-ASCII between them; the DOM API,
+  the object index across the threshold and through every change (erase, copies and moves
+  between resources), keys of every length up to 24 bytes, every kind keeping its resource,
+  equality, self-assignment, arena allocation, the three duplicate-key policies (in large and
+  nested large objects too), documents deeper and wider than the parser's inline stacks; every
+  integer digit-group boundary written; writer output and
   round trips; the RFC 6901 examples; struct binding (every built-in codec, error paths and
   messages, both field policies, reading into existing objects, renamed fields, base members,
   recursive types, a custom `Codec`, 64 fields under the traditional MSVC preprocessor).
@@ -229,38 +251,51 @@ Windows x64, MSVC release, MiB/s (median of 3), same generated documents for all
 
 | Benchmark | api (500 items) | numbers (10k pairs) | strings (2000) |
 |---|---|---|---|
-| `parse_sax` (no DOM) | 1204 | 313 | 1854 |
-| `parse` → Value, default heap | 202 | 186 | 840 |
-| `parse` → Value, `MonotonicArena` | 349 | 246 | 1322 |
-| nlohmann/json 3.12 `parse` | 125 | 87 | 297 |
-| RapidJSON `Parse` (full precision) | 657 | 387 | 1060 |
-| `write` (compact) | 865 | 372 | 1662 |
-| nlohmann/json `dump` | 482 | 278 | 419 |
-| RapidJSON `Writer` | 963 | 313 | 1785 |
+| `parse_sax` (no DOM) | 1204 | 301 | 2380 |
+| `parse` → Value, default heap | 321 | 201 | 1010 |
+| `parse` → Value, `MonotonicArena` | 576 | 268 | 1967 |
+| nlohmann/json 3.12 `parse` | 116 | 84 | 276 |
+| RapidJSON `Parse` (full precision) | 624 | 372 | 1020 |
+| `write` (compact) | 872 | 357 | 1648 |
+| nlohmann/json `dump` | 452 | 268 | 402 |
+| RapidJSON `Writer` | 936 | 300 | 1854 |
 
 Struct binding on the api document (the same 500 items as structs):
 
 | Benchmark | MiB/s |
 |---|---|
-| `parse<Feed>` (parse into an arena + decode) | 194 |
-| nlohmann/json `parse(...).get<Feed>()` | 94 |
-| `write(feed)` | 784 |
-| nlohmann/json `json(feed).dump()` | 157 |
+| `parse<Feed>` (parse into an arena + decode) | 349 |
+| nlohmann/json `parse(...).get<Feed>()` | 101 |
+| `write(feed)` | 833 |
+| nlohmann/json `json(feed).dump()` | 169 |
 
-Object lookup (`find` of the last key): 17 ns at 4 members, 25 ns at 16 (linear scan), 15–17 ns
+Object lookup (`find` of the last key): 9 ns at 4 members, 16 ns at 16 (linear scan), 14–16 ns
 from 17 to 1024 members (index).
+
+librats' `bench_json` / `bench_mem` measure this library against the JSON it replaced
+(`librats::Json`, a 16-byte value over `std::string` / `std::vector`) on librats' own messages
+and files: parsing is up to 2.9x faster (escaped strings at parity, a 256-level nesting
+1.15–1.2x slower), keyed lookup 2.5x, building objects 1.4x, writing integers 1.35x; a parsed
+document holds less memory on every dataset but 2000 arrays of two numbers (+6%: a
+`std::pmr::vector` node is 8 bytes larger than a `std::vector`).
 
 - **Numbers.** Clinger's fast path (mantissa ≤ 2^53, power of ten ≤ 10^22: one exact IEEE
   operation) took the numbers document from 186 to 313 MiB/s in SAX. A randomized test checks it
   against the full conversion. The remaining doubles (17 significant digits) use `from_chars`.
-- **DOM.** Arrays are built on a value stack and allocated once at their final size. The DOM is
-  1.6–2.8x faster than nlohmann and 1.3–3x slower than RapidJSON on the heap; with an arena,
-  strings parse faster than RapidJSON.
-  - The remaining cost is allocation: a long string takes two allocations (the `std::pmr::string`
-    object and its buffer), and object members grow one by one.
-  - The next steps, if a consumer needs them, are single-allocation strings (an API change:
-    `as_string()` would return `std::string_view`) and a member stack like the value stack.
+  Integers skip the overflow check for their first 19 digits.
+- **DOM.** Every container is allocated once, at its final size, from the parser's stacks; a
+  16-byte value and a 40-byte member keep the document small. With the default heap the DOM is
+  2.4–3.7x faster than nlohmann and 0.5–1x the speed of RapidJSON; with an arena it is within 10%
+  of RapidJSON on the api document and faster on strings.
+  - The remaining cost is allocation: a long string takes two allocations (the
+    `std::pmr::string` object and its buffer). Single-allocation strings would be an API change
+    (`as_string()` would return `std::string_view`).
   - Eisel–Lemire would bring 17-digit doubles to the fast path.
+- **Keys travel as pointer and size.** MSVC copies a `std::string_view` (an argument passed on by
+  value, a lambda capture, an output parameter read back) with one 16-byte load, right after the
+  caller stored it as two 8-byte halves. The load cannot take its data from the store buffer
+  and waits for the stores to retire: lookup in a large object was 3.5 times slower for that
+  alone. The lookup and parsing paths therefore read a key's data and size once, as scalars.
 
 ## Not yet
 

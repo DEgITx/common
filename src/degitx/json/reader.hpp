@@ -123,8 +123,11 @@ public:
         return true;
     }
 
-    // p at '"'. Decodes the string; the view is valid until the next call.
-    [[nodiscard]] DEGITX_API bool read_string(std::string_view& out);
+    // p at '"'. Decodes the string, then string() is it, valid until the next call.
+    [[nodiscard]] DEGITX_API bool read_string();
+    // The last string read. Kept as two scalars rather than an output std::string_view: MSVC
+    // copies a view with one 16-byte load, which stalls right after its two 8-byte stores.
+    [[nodiscard]] std::string_view string() const noexcept { return {string_data_, string_size_}; }
 
     enum class NumberKind : std::uint8_t {
         int64,
@@ -155,7 +158,7 @@ public:
 
 private:
     [[nodiscard]] DEGITX_API bool skip_comment() noexcept;
-    [[nodiscard]] DEGITX_API bool decode_escapes(const char* start, std::string_view& out);
+    [[nodiscard]] DEGITX_API bool decode_escapes(const char* start);
     [[nodiscard]] DEGITX_API std::string position_text(const char* position) const;
 
     const char* begin_;
@@ -166,6 +169,8 @@ private:
     Errc error_code_ = Errc::parse_error;
     const char* error_what_ = nullptr;
     const char* error_at_ = nullptr;
+    const char* string_data_ = nullptr;
+    std::size_t string_size_ = 0;
     std::string scratch_; // decoded strings with escapes
 };
 
@@ -244,10 +249,9 @@ template <Handler H>
                 break;
             }
             case '"': {
-                std::string_view value;
-                ok = scanner.read_string(value);
+                ok = scanner.read_string();
                 if (ok) {
-                    ok = stop(handler.on_string(value));
+                    ok = stop(handler.on_string(scanner.string()));
                 }
                 break;
             }
@@ -308,12 +312,11 @@ template <Handler H>
                 scanner.fail("expected a member name in double quotes");
                 return scanner.error();
             }
-            std::string_view key;
             scanner.mark();
-            if (!scanner.read_string(key)) {
+            if (!scanner.read_string()) {
                 return scanner.error();
             }
-            if (!stop(handler.on_key(key))) {
+            if (!stop(handler.on_key(scanner.string()))) {
                 break;
             }
             if (!scanner.skip_space()) {

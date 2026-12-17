@@ -1,25 +1,68 @@
+#include <degitx/core/small_vector.hpp>
 #include <degitx/core/utf8.hpp>
 #include <degitx/json/parse.hpp>
 
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <format>
+#include <iterator>
+#include <limits>
+#include <memory_resource>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace degitx::json {
+
+namespace detail {
+
+// Builds containers in place: the parser allocates the node first and moves the collected
+// elements or members straight into it.
+struct DomAccess {
+    // A value that owns `node`, allocated from `alloc`'s resource.
+    template <class Node>
+    static Value adopt(Node* node, const Value::allocator_type& alloc) noexcept {
+        Value value(alloc);
+        if constexpr (std::same_as<Node, Object>) {
+            value.payload_.object = node;
+            value.header_.set_kind(Kind::object);
+        } else {
+            value.payload_.array = node;
+            value.header_.set_kind(Kind::array);
+        }
+        return value;
+    }
+    static std::pmr::vector<Member>& members(Object& object) noexcept { return object.members_; }
+    static KeyIndex& index(Object& object) noexcept { return object.index_; }
+};
+
+} // namespace detail
+
 namespace {
+
+using detail::KeyIndex;
 
 // Builds a Value from parse events.
 //
-// Array elements collect on a shared value stack and move into an exactly sized Array when the
-// array closes: one allocation per array instead of one per growth step, and no spare
-// capacity. Objects under construction sit on their own stack (duplicate keys must be detected
-// as they arrive); each object frame remembers the member value its next value goes to. Those
-// slots stay valid: an object's members only change between its own values.
+// The elements and members of all open containers collect on two stacks and move into an
+// exactly sized Array / Object when theirs closes: one allocation per container instead of one
+// per growth step, no spare capacity, and small documents build without touching the heap for
+// the stacks. Duplicate keys are caught as they arrive, by scanning the open object's members
+// and, past Object::kIndexThreshold of them, with a hash index the finished object then keeps.
 class DomBuilder {
 public:
     DomBuilder(DuplicateKeys duplicates, const Value::allocator_type& alloc)
         : alloc_(alloc), root_(alloc), duplicates_(duplicates) {}
+    DomBuilder(const DomBuilder&) = delete;
+    DomBuilder& operator=(const DomBuilder&) = delete;
+    DomBuilder(DomBuilder&&) = delete;
+    DomBuilder& operator=(DomBuilder&&) = delete;
+    ~DomBuilder() {
+        for (KeyIndex& index : indexes_) { // objects left open by an error
+            index.release(alloc_.resource());
+        }
+    }
 
     bool on_null() { return scalar(nullptr); }
     bool on_bool(bool value) { return scalar(value); }
@@ -28,55 +71,84 @@ public:
     bool on_double(double value) { return scalar(value); }
     bool on_string(std::string_view value) { return scalar(value); }
 
-    bool on_key(std::string_view key) {
+    bool on_key(std::string_view key_view) {
         if (skipping_) {
             return true;
         }
-        auto [value, inserted] = objects_.back().insert(key, Value(nullptr, alloc_));
-        if (!inserted) {
-            switch (duplicates_) {
-            case DuplicateKeys::error:
-                reason_ = std::format("duplicate key \"{}\"", utf8_truncate(key, 64));
-                return false;
-            case DuplicateKeys::keep_first:
-                skipping_ = true; // parse the value, keep nothing
-                return true;
-            case DuplicateKeys::keep_last:
-                value = Value(nullptr, alloc_);
-                break;
+        // Rebuilt from its two scalars: MSVC copies a view with one 16-byte load, which stalls
+        // right after the caller's two 8-byte stores.
+        const char* const key_data = key_view.data();
+        const std::size_t key_size = key_view.size();
+        const std::string_view key(key_data, key_size);
+        Frame& frame = frames_.back();
+        const std::size_t count = members_.size() - frame.start;
+        std::uint32_t hash = 0;
+        KeyIndex::Probe probe{.slot = 0, .position = KeyIndex::kAbsent};
+        if (frame.index == kNoIndex) {
+            for (std::size_t i = 0; i < count; ++i) {
+                if (detail::same_key(members_[frame.start + i].key(), key)) {
+                    probe.position = i;
+                    break;
+                }
             }
+        } else {
+            hash = KeyIndex::hash(key);
+            probe = indexes_[frame.index].find(hash, [this, &frame, &key](std::size_t position) {
+                return detail::same_key(members_[frame.start + position].key(), key);
+            });
         }
-        frames_.back().slot = &value;
+        if (probe.position != KeyIndex::kAbsent) {
+            return on_duplicate(key, frame, probe.position);
+        }
+        if (count >= kMaxMembers) {
+            reason_ = "an object with too many members";
+            return false;
+        }
+
+        grow(members_);
+        members_.emplace_back(key, alloc_);
+        frame.target = static_cast<std::uint32_t>(count);
+        if (frame.index != kNoIndex) {
+            KeyIndex& index = indexes_[frame.index];
+            if (index.fits(count + 1)) {
+                index.insert(probe.slot, count, hash);
+            } else {
+                index.grow(alloc_.resource());
+                index.place(count, hash);
+            }
+        } else if (count + 1 > Object::kIndexThreshold) {
+            frame.index = static_cast<std::uint32_t>(indexes_.size());
+            indexes_.emplace_back().build(
+                count + 1,
+                [this, &frame](std::size_t position) -> std::string_view {
+                    return members_[frame.start + position].key();
+                },
+                alloc_.resource());
+        }
         return true;
     }
 
-    bool on_begin_object() {
-        if (skipping_) {
-            ++skip_depth_;
-            return true;
-        }
-        objects_.emplace_back(alloc_);
-        frames_.push_back(Frame{.array = false, .start = 0, .slot = nullptr});
-        return true;
-    }
-
-    bool on_begin_array() {
-        if (skipping_) {
-            ++skip_depth_;
-            return true;
-        }
-        frames_.push_back(Frame{.array = true, .start = values_.size(), .slot = nullptr});
-        return true;
-    }
+    bool on_begin_object() { return begin(members_.size(), false); }
+    bool on_begin_array() { return begin(values_.size(), true); }
 
     bool on_end_object() {
         if (skipping_) {
             return end_skipped();
         }
-        Object object = std::move(objects_.back());
-        objects_.pop_back();
+        const Frame frame = frames_.back();
+        auto* object = alloc_.new_object<Object>();
+        Value value = detail::DomAccess::adopt(object, alloc_); // owns the node from here
+        auto* const first = members_.begin() + static_cast<std::ptrdiff_t>(frame.start);
+        detail::DomAccess::members(*object).assign(std::make_move_iterator(first),
+                                                   std::make_move_iterator(members_.end()));
+        if (frame.index != kNoIndex) {
+            // The innermost open object with an index is this one.
+            detail::DomAccess::index(*object) = std::move(indexes_.back());
+            indexes_.pop_back();
+        }
         frames_.pop_back();
-        place(Value(std::move(object), alloc_));
+        members_.erase(first, members_.end());
+        place(std::move(value));
         return true;
     }
 
@@ -86,13 +158,12 @@ public:
         }
         const std::size_t start = frames_.back().start;
         frames_.pop_back();
-        Array array(alloc_);
-        array.reserve(values_.size() - start);
-        for (std::size_t i = start; i < values_.size(); ++i) {
-            array.push_back(std::move(values_[i]));
-        }
-        values_.erase(values_.begin() + static_cast<std::ptrdiff_t>(start), values_.end());
-        place(Value(std::move(array), alloc_));
+        auto* array = alloc_.new_object<Array>();
+        Value value = detail::DomAccess::adopt(array, alloc_); // owns the node from here
+        auto* const first = values_.begin() + static_cast<std::ptrdiff_t>(start);
+        array->assign(std::make_move_iterator(first), std::make_move_iterator(values_.end()));
+        values_.erase(first, values_.end());
+        place(std::move(value));
         return true;
     }
 
@@ -101,19 +172,66 @@ public:
     [[nodiscard]] Value take() { return std::move(root_); }
 
 private:
+    static constexpr std::uint32_t kNoIndex = (std::numeric_limits<std::uint32_t>::max)();
+    // Members of one object, and entries on either stack when a container opens: positions
+    // are 32-bit (an Object's limit too), which keeps a frame at 16 bytes.
+    static constexpr std::size_t kMaxMembers = kNoIndex - 1;
+
     struct Frame {
+        std::uint32_t start;  // first element in values_ (arrays) or member in members_ (objects)
+        std::uint32_t target; // objects: the member the next value goes to, counted from start
+        std::uint32_t index;  // objects: their KeyIndex in indexes_, or kNoIndex
         bool array;
-        std::size_t start; // arrays: index of the first element in values_
-        Value* slot;       // objects: the value of the last key
     };
 
+    bool begin(std::size_t start, bool array) {
+        if (skipping_) {
+            ++skip_depth_;
+            return true;
+        }
+        if (start > kMaxMembers) {
+            reason_ = "a document with too many values";
+            return false;
+        }
+        grow(frames_);
+        frames_.push_back(Frame{.start = static_cast<std::uint32_t>(start),
+                                .target = 0,
+                                .index = kNoIndex,
+                                .array = array});
+        return true;
+    }
+
+    // The stacks grow fourfold: deep or wide documents move their contents fewer times.
+    template <class Stack>
+    static void grow(Stack& stack) {
+        if (stack.size() == stack.capacity()) {
+            stack.reserve(stack.capacity() * 4);
+        }
+    }
+
+    bool on_duplicate(std::string_view key, Frame& frame, std::size_t existing) {
+        switch (duplicates_) {
+        case DuplicateKeys::error:
+            reason_ = std::format("duplicate key \"{}\"", utf8_truncate(key, 64));
+            return false;
+        case DuplicateKeys::keep_first:
+            skipping_ = true; // parse the value, keep nothing
+            return true;
+        case DuplicateKeys::keep_last:
+            members_[frame.start + existing].value() = Value(alloc_);
+            frame.target = static_cast<std::uint32_t>(existing);
+            return true;
+        }
+        return false;
+    }
+
     template <class T>
-    bool scalar(T&& value) {
+    bool scalar(const T& value) {
         if (skipping_) {
             skipping_ = skip_depth_ != 0;
             return true;
         }
-        place(Value(std::forward<T>(value), alloc_));
+        place(Value(value, alloc_));
         return true;
     }
 
@@ -123,21 +241,26 @@ private:
         return true;
     }
 
-    void place(Value value) {
+    void place(Value&& value) {
         if (frames_.empty()) {
             root_ = std::move(value);
-        } else if (frames_.back().array) {
+            return;
+        }
+        const Frame& frame = frames_.back();
+        if (frame.array) {
+            grow(values_);
             values_.push_back(std::move(value));
         } else {
-            *frames_.back().slot = std::move(value);
+            members_[std::size_t{frame.start} + frame.target].value() = std::move(value);
         }
     }
 
     Value::allocator_type alloc_;
     Value root_;
-    std::vector<Frame> frames_;
-    std::vector<Value> values_;   // elements of the open arrays
-    std::vector<Object> objects_; // the open objects
+    SmallVector<Frame, 32> frames_;
+    SmallVector<Value, 32> values_;    // elements of the open arrays
+    SmallVector<Member, 16> members_;  // members of the open objects
+    SmallVector<KeyIndex, 4> indexes_; // hash indexes of the open objects that have one
     DuplicateKeys duplicates_;
     bool skipping_ = false; // inside the value of a dropped duplicate key
     std::size_t skip_depth_ = 0;

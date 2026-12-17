@@ -5,6 +5,35 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `json`: faster and smaller, for librats, whose previous JSON it replaces (librats' `bench_json`
+  and `bench_mem`, MSVC x64; the old `librats::Json` as the reference): every benchmark is faster
+  or at parity except a 256-level nesting (1.15-1.2x slower), most by 1.3-2.9x; a parsed
+  document holds less memory on every dataset but arrays of two numbers (+6%). In common's own
+  benchmark the DOM parses 1.1-1.6x faster on the heap and 1.1-1.65x in an arena, struct binding
+  reads 1.8x faster.
+  Breaking:
+  - `Member::key()` returns `std::string_view` (was `const String&`), and so does the key of a
+    structured binding. A member is 40 bytes: a key of up to 20 bytes is stored in place, a
+    longer one in its value's memory resource. Code that used the key as a `std::pmr::string`
+    converts explicitly (`std::string(member.key())`).
+  - `Value` is 16 bytes (was 24 on 64-bit targets): the memory resource and the kind share a
+    word. Same API and `std::pmr` semantics.
+  Other changes:
+  - The DOM parser builds every array and object at its final size, from two stacks shared by
+    the open containers; duplicate keys are still reported at the key.
+  - Large objects index members with 32 bits of their key's hash per slot: a probe compares a
+    key only when the hash matches, and growing or erasing hashes no key again. An object built
+    with `operator[]` grows by doubling from 4 members.
+  - Keys and scanned strings are passed between functions as pointer and size. MSVC copies a
+    `std::string_view` argument with one 16-byte load right after the caller's two 8-byte
+    stores, which stalls store forwarding: that alone made lookup in a large object 3.5 times
+    slower.
+  - The writer formats integers eight digits per division (MSVC's `std::to_chars` divides once
+    per digit); the reader skips the overflow check for an integer's first 19 digits and decodes
+    escaped strings without a call per character.
+  - `get_bool()` ... `get_object()` and `as_bool()` ... `as_object()` are inline.
+  - `hash_bytes` is always inlined, and folds the seed mixing for seed 0 (same values).
+
 - `crypto`: X25519 (`X25519::public_key`, `shared_secret`, which refuses small-order keys, and
   the raw `multiply`), `ChaCha20` (RFC 8439, with AVX2, SSE2 and NEON kernels chosen at run time),
   `Poly1305`, `ChaCha20Poly1305` (`seal` / `open`, in place too; `open` checks the tag before it

@@ -218,6 +218,28 @@ TEST(JsonReaderTest, InvalidStrings) {
               "invalid JSON at line 1, column 1: expected a value"); // BOM
 }
 
+TEST(JsonReaderTest, LongStringsWithEscapes) {
+    // Decoded into a buffer that grows with the string and is reused by the next one; runs
+    // between escapes are copied whole, and checked as UTF-8 when they hold non-ASCII bytes.
+    std::string source;
+    std::string decoded;
+    for (int i = 0; i < 300; ++i) {
+        source += std::format("run {} \xC3\xA9\\n\\u00e9\\ud83d\\ude00\\\\", i);
+        decoded += std::format("run {} \xC3\xA9\n\xC3\xA9\xF0\x9F\x98\x80\\", i);
+    }
+    const std::string shorter = "a\\tb";
+    EXPECT_EQ(events("[\"" + source + "\",\"" + shorter + "\",\"" + source + "\"]"),
+              "[ s:" + decoded + " s:a\tb s:" + decoded + " ]");
+    // Escapes first and last, nothing between them.
+    EXPECT_EQ(events(R"("\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n")"),
+              "s:" + std::string(20, '\n'));
+    // Invalid UTF-8 between and after escapes is still found, at its own position.
+    EXPECT_EQ(error_of("\"" + std::string(40, 'a') + "\\n\xC3\\n\""),
+              "invalid JSON at line 1, column 44: invalid UTF-8 in a string");
+    EXPECT_EQ(error_of("\"\\n" + std::string(40, 'a') + "\xF0\x9F\x98\""),
+              "invalid JSON at line 1, column 44: invalid UTF-8 in a string");
+}
+
 TEST(JsonReaderTest, StringsWithoutEscapesPointIntoTheInput) {
     struct Views : Recorder {
         bool on_string(std::string_view value) {

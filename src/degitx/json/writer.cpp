@@ -6,6 +6,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <system_error>
 
 namespace degitx::json {
@@ -25,6 +26,46 @@ constexpr bool needs_escape_check(std::uint64_t word) noexcept {
 }
 
 constexpr std::string_view kHexDigits = "0123456789abcdef";
+
+// "00" "01" ... "99": the digits of n at 2n.
+constexpr std::string_view kDigitPairs = "00010203040506070809101112131415161718192021222324"
+                                         "25262728293031323334353637383940414243444546474849"
+                                         "50515253545556575859606162636465666768697071727374"
+                                         "75767778798081828384858687888990919293949596979899";
+
+void put_two_digits(char* out, std::uint32_t value) noexcept {
+    std::memcpy(out, kDigitPairs.data() + (std::size_t{value} * 2), 2);
+}
+
+// The decimal digits of `value` written backwards to end just before `end`; returns the first.
+// Eight digits at a time with one 64-bit division, each group as four independent pairs, so
+// the chain of dependent divisions is three long at most (std::to_chars makes one per digit).
+char* write_decimal(char* end, std::uint64_t value) noexcept {
+    while (value >= 100'000'000) {
+        const auto group = static_cast<std::uint32_t>(value % 100'000'000);
+        value /= 100'000'000;
+        end -= 8;
+        const std::uint32_t high = group / 10'000;
+        const std::uint32_t low = group % 10'000;
+        put_two_digits(end, high / 100);
+        put_two_digits(end + 2, high % 100);
+        put_two_digits(end + 4, low / 100);
+        put_two_digits(end + 6, low % 100);
+    }
+    auto rest = static_cast<std::uint32_t>(value);
+    while (rest >= 100) {
+        end -= 2;
+        put_two_digits(end, rest % 100);
+        rest /= 100;
+    }
+    if (rest >= 10) {
+        end -= 2;
+        put_two_digits(end, rest);
+    } else {
+        *--end = static_cast<char>('0' + rest);
+    }
+    return end;
+}
 
 void append_u_escape(std::string& out, std::uint32_t unit) {
     const std::array<char, 6> escape = {
@@ -215,18 +256,23 @@ void Writer::value(std::string_view text) {
 
 void Writer::write_int64(std::int64_t number) {
     before_value();
-    std::array<char, 24> buffer{};
-    const std::to_chars_result result =
-        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
-    out_->append(buffer.data(), result.ptr);
+    std::array<char, 20> buffer; // NOLINT(cppcoreguidelines-pro-type-member-init): written below
+    char* const end = buffer.data() + buffer.size();
+    // The magnitude in unsigned arithmetic: -INT64_MIN does not fit int64_t.
+    const auto bits = static_cast<std::uint64_t>(number);
+    char* first = write_decimal(end, number < 0 ? 0 - bits : bits);
+    if (number < 0) {
+        *--first = '-';
+    }
+    out_->append(first, static_cast<std::size_t>(end - first));
 }
 
 void Writer::write_uint64(std::uint64_t number) {
     before_value();
-    std::array<char, 24> buffer{};
-    const std::to_chars_result result =
-        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
-    out_->append(buffer.data(), result.ptr);
+    std::array<char, 20> buffer; // NOLINT(cppcoreguidelines-pro-type-member-init): written below
+    char* const end = buffer.data() + buffer.size();
+    const char* first = write_decimal(end, number);
+    out_->append(first, static_cast<std::size_t>(end - first));
 }
 
 void Writer::write_double(double number) {

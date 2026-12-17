@@ -156,9 +156,12 @@ DEGITX_NOINLINE constexpr std::uint64_t hash_long(const char* p, std::size_t len
     return finish(read64(p + i - 16) ^ i, read64(p + i - 8), seed, i);
 }
 
+// The seed mixing below for seed 0, the default: a constant, folded where the seed is known.
+inline constexpr std::uint64_t kMixedSeed0 = mix(kSecret[2], kSecret[1]);
+
 DEGITX_FORCEINLINE constexpr std::uint64_t hash(const char* p, std::size_t len,
                                                 std::uint64_t seed) noexcept {
-    seed ^= mix(seed ^ kSecret[2], kSecret[1]);
+    seed = seed == 0 ? kMixedSeed0 : seed ^ mix(seed ^ kSecret[2], kSecret[1]);
     if (len > 16) [[unlikely]] {
         return hash_long(p, len, seed);
     }
@@ -185,8 +188,9 @@ DEGITX_FORCEINLINE constexpr std::uint64_t hash(const char* p, std::size_t len,
 
 // --- Byte sequences --------------------------------------------------------------------------
 
-[[nodiscard]] constexpr std::uint64_t hash_bytes(std::string_view data,
-                                                 std::uint64_t seed = 0) noexcept {
+// Inlined: the short path is a few instructions, and a call would cost hash-table lookups more.
+[[nodiscard]] DEGITX_FORCEINLINE constexpr std::uint64_t
+hash_bytes(std::string_view data, std::uint64_t seed = 0) noexcept {
     return detail::rapidhash::hash(data.data(), data.size(), seed);
 }
 

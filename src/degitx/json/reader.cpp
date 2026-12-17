@@ -79,7 +79,7 @@ bool Scanner::skip_comment() noexcept {
     return fail("expected a comment after '/'");
 }
 
-bool Scanner::read_string(std::string_view& out) {
+bool Scanner::read_string() {
     // p_ at the opening quote.
     const char* const start = p_ + 1;
     const char* s = start;
@@ -103,7 +103,7 @@ bool Scanner::read_string(std::string_view& out) {
             break;
         }
         if (c == '\\') {
-            return decode_escapes(start, out);
+            return decode_escapes(start);
         }
         if (c < 0x20) {
             return fail_at(s, "control character in a string (must be escaped)");
@@ -115,22 +115,39 @@ bool Scanner::read_string(std::string_view& out) {
     if (non_ascii && !valid_utf8(start, s, bad)) {
         return fail_at(bad, "invalid UTF-8 in a string");
     }
-    out = std::string_view(start, static_cast<std::size_t>(s - start));
+    string_data_ = start;
+    string_size_ = static_cast<std::size_t>(s - start);
     p_ = s + 1;
     return true;
 }
 
-bool Scanner::decode_escapes(const char* start, std::string_view& out) {
-    scratch_.clear();
+bool Scanner::decode_escapes(const char* start) {
+    // A decoded string is never longer than its source (an escape of 2..12 bytes decodes to 1..4),
+    // so output room for the source read so far is enough; scratch_ only grows, and is reused.
+    std::size_t used = 0;
+    const auto reserve = [&](std::size_t source_bytes) {
+        if (source_bytes > scratch_.size()) {
+            scratch_.resize((std::max)(source_bytes, scratch_.size() * 2));
+        }
+    };
     const char* run = start; // start of the escape-free run not yet copied
-    const char* s = start;
+    bool run_non_ascii = false;
     const auto flush = [&](const char* run_end) {
         const char* bad = nullptr;
-        if (!valid_utf8(run, run_end, bad)) {
+        if (run_non_ascii && !valid_utf8(run, run_end, bad)) {
             return fail_at(bad, "invalid UTF-8 in a string");
         }
-        scratch_.append(run, static_cast<std::size_t>(run_end - run));
+        const auto size = static_cast<std::size_t>(run_end - run);
+        if (size != 0) {
+            reserve(static_cast<std::size_t>(run_end - start));
+            std::memcpy(scratch_.data() + used, run, size);
+            used += size;
+        }
+        run_non_ascii = false;
         return true;
+    };
+    const auto put = [&](char c) {
+        scratch_[used++] = c;
     };
     const auto read_hex4 = [&](const char* at, std::uint32_t& value) {
         if (end_ - at < 4) {
@@ -147,7 +164,18 @@ bool Scanner::decode_escapes(const char* start, std::string_view& out) {
         return true;
     };
 
+    const char* s = start;
     for (;;) {
+        // Eight bytes at a time while none is '"', '\\' or a control character.
+        while (end_ - s >= 8) {
+            const auto word = load_le<std::uint64_t>(s);
+            if (has_zero_byte(word ^ (kOnes * '"')) || has_zero_byte(word ^ (kOnes * '\\')) ||
+                has_byte_below(word, 0x20)) {
+                break;
+            }
+            run_non_ascii = run_non_ascii || (word & kHighBits) != 0;
+            s += 8;
+        }
         if (s == end_) {
             return fail_at(p_, "unterminated string");
         }
@@ -159,6 +187,7 @@ bool Scanner::decode_escapes(const char* start, std::string_view& out) {
             return fail_at(s, "control character in a string (must be escaped)");
         }
         if (c != '\\') {
+            run_non_ascii = run_non_ascii || c >= 0x80;
             ++s;
             continue;
         }
@@ -169,30 +198,32 @@ bool Scanner::decode_escapes(const char* start, std::string_view& out) {
         if (end_ - s < 2) {
             return fail_at(p_, "unterminated string");
         }
+        // Room for this escape's output: at most as long as the escape itself.
+        reserve(static_cast<std::size_t>(s - start) + 12);
         switch (s[1]) {
         case '"':
-            scratch_.push_back('"');
+            put('"');
             break;
         case '\\':
-            scratch_.push_back('\\');
+            put('\\');
             break;
         case '/':
-            scratch_.push_back('/');
+            put('/');
             break;
         case 'b':
-            scratch_.push_back('\b');
+            put('\b');
             break;
         case 'f':
-            scratch_.push_back('\f');
+            put('\f');
             break;
         case 'n':
-            scratch_.push_back('\n');
+            put('\n');
             break;
         case 'r':
-            scratch_.push_back('\r');
+            put('\r');
             break;
         case 't':
-            scratch_.push_back('\t');
+            put('\t');
             break;
         case 'u': {
             std::uint32_t unit = 0;
@@ -213,7 +244,10 @@ bool Scanner::decode_escapes(const char* start, std::string_view& out) {
                 s += 6;
                 code_point = 0x10000 + ((unit - 0xD800) << 10U) + (low - 0xDC00);
             }
-            utf8_append(scratch_, code_point);
+            std::array<char, kUtf8MaxSequenceSize> encoded{};
+            const std::size_t size = utf8_encode(code_point, encoded);
+            std::memcpy(scratch_.data() + used, encoded.data(), size);
+            used += size;
             run = s;
             continue;
         }
@@ -226,7 +260,8 @@ bool Scanner::decode_escapes(const char* start, std::string_view& out) {
     if (!flush(s)) {
         return false;
     }
-    out = scratch_;
+    string_data_ = scratch_.data();
+    string_size_ = used;
     p_ = s + 1;
     return true;
 }
@@ -251,10 +286,15 @@ bool Scanner::read_number(Number& out) noexcept {
             return fail_at(s, "leading zeros are not allowed");
         }
     } else {
+        // Nineteen digits always fit in uint64_t: no overflow check until then.
+        for (; s != end_ && is_digit(*s) && digits < 19; ++s) {
+            magnitude = magnitude * 10 + static_cast<std::uint64_t>(*s - '0');
+            ++digits;
+        }
         constexpr std::uint64_t kMax = std::numeric_limits<std::uint64_t>::max();
         for (; s != end_ && is_digit(*s); ++s) {
             const auto digit = static_cast<std::uint64_t>(*s - '0');
-            if (magnitude > (kMax - digit) / 10) {
+            if (overflow || magnitude > (kMax - digit) / 10) {
                 overflow = true;
             } else {
                 magnitude = magnitude * 10 + digit;

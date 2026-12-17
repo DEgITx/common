@@ -1,13 +1,18 @@
 #include <degitx/core/arena.hpp>
 #include <degitx/json/parse.hpp>
 #include <degitx/json/value.hpp>
+#include <degitx/json/writer.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <format>
+#include <iterator>
 #include <limits>
 #include <memory_resource>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -15,7 +20,7 @@
 namespace degitx::json {
 namespace {
 
-static_assert(sizeof(Value) == (sizeof(void*) == 8 ? 24 : 16));
+static_assert(sizeof(Value) == 16); // resource and kind in one word, then the payload
 static_assert(std::is_nothrow_move_constructible_v<Value>);
 static_assert(std::is_nothrow_move_constructible_v<Member>);
 // No accidental conversions: characters and arbitrary pointers are not values.
@@ -276,6 +281,147 @@ TEST(JsonObjectTest, LargeObjectsUseTheIndex) {
     EXPECT_EQ(copy, object);
 }
 
+TEST(JsonObjectTest, IndexFollowsEveryChange) {
+    // An object past the index threshold, changed every way an Object can be, keeps answering
+    // lookups like a plain list of members would. Keys of up to 38 bytes: stored in place and
+    // allocated.
+    const auto name = [](int i) {
+        return std::format("key {} {}", i, std::string(static_cast<std::size_t>(i % 30), 'x'));
+    };
+    Object object;
+    std::vector<std::pair<std::string, int>> expected;
+    const auto check = [&](const Object& checked) {
+        ASSERT_EQ(checked.size(), expected.size());
+        std::size_t position = 0;
+        for (const Member& member : checked) {
+            EXPECT_EQ(std::string_view(member.key()), expected[position].first);
+            EXPECT_EQ(member.value().as_int64(), expected[position].second);
+            ++position;
+        }
+        for (const auto& [key, number] : expected) {
+            const Value* value = checked.find(key);
+            ASSERT_NE(value, nullptr) << key;
+            EXPECT_EQ(value->as_int64(), number) << key;
+        }
+        EXPECT_EQ(checked.find("absent"), nullptr);
+    };
+    for (int i = 0; i < 100; ++i) {
+        object[name(i)] = i;
+        expected.emplace_back(name(i), i);
+    }
+    check(object);
+    // Erasing from the middle shifts every later position.
+    for (int i = 10; i < 60; i += 3) {
+        ASSERT_TRUE(object.erase(name(i)));
+        std::erase_if(expected, [&](const auto& entry) { return entry.first == name(i); });
+    }
+    check(object);
+    // Re-inserting appends; replacing keeps the position.
+    object.insert(name(10), -10);
+    expected.emplace_back(name(10), -10);
+    object.insert_or_assign(name(0), -1);
+    expected.front().second = -1;
+    EXPECT_FALSE(object.insert(name(1), 5).second);
+    check(object);
+
+    MonotonicArena arena;
+    const Object copied(object, &arena);
+    check(copied);
+    Object moved_across(Object(object), &arena); // another resource: copied member by member
+    check(moved_across);
+    Object moved(std::move(moved_across)); // same resource: storage and index move
+    check(moved);
+    Object assigned;
+    assigned = moved;
+    check(assigned);
+    assigned = std::move(moved);
+    check(assigned);
+
+    object.clear();
+    expected.clear();
+    check(object);
+    for (int i = 0; i < 40; ++i) {
+        object[std::to_string(i)] = i;
+        expected.emplace_back(std::to_string(i), i);
+    }
+    check(object);
+}
+
+TEST(JsonObjectTest, EmptyKeys) {
+    Object object;
+    object[std::string_view{}] = 1; // a view with a null data()
+    EXPECT_EQ(object.find("")->as_int64(), 1);
+    EXPECT_EQ(parse(R"({"":2})")->get("").as_int64(), 2);
+}
+
+TEST(JsonObjectTest, KeysOfEveryLength) {
+    // Keys are compared in 4- and 8-byte pieces: keys that differ in one byte, at every position
+    // and every length, must stay apart, below and above the index threshold.
+    for (const std::size_t members : {std::size_t{8}, std::size_t{40}}) {
+        Object object;
+        std::vector<std::string> keys;
+        for (std::size_t size = 0; size <= 24; ++size) {
+            for (std::size_t at = 0; at < (std::max)(size, std::size_t{1}); ++at) {
+                std::string key(size, 'k');
+                if (size != 0) {
+                    key[at] = 'x';
+                }
+                if (std::ranges::find(keys, key) == keys.end()) {
+                    keys.push_back(key);
+                }
+            }
+        }
+        for (std::size_t first = 0; first < keys.size(); first += members) {
+            object.clear();
+            const std::size_t last = (std::min)(keys.size(), first + members);
+            for (std::size_t i = first; i < last; ++i) {
+                object[keys[i]] = static_cast<std::int64_t>(i);
+            }
+            for (std::size_t i = 0; i < keys.size(); ++i) {
+                const Value* value = object.find(keys[i]);
+                if (i >= first && i < last) {
+                    ASSERT_NE(value, nullptr) << keys[i];
+                    EXPECT_EQ(value->as_int64(), static_cast<std::int64_t>(i));
+                } else {
+                    EXPECT_EQ(value, nullptr) << keys[i];
+                }
+            }
+        }
+    }
+}
+
+TEST(JsonValueTest, EveryKindKeepsItsResource) {
+    // The resource and the kind share a word: each must come back intact.
+    MonotonicArena arena;
+    const auto expect = [&arena](const Value& value, Kind kind) {
+        EXPECT_EQ(value.kind(), kind);
+        EXPECT_EQ(value.get_allocator().resource(), &arena);
+    };
+    expect(Value(&arena), Kind::null);
+    expect(Value(true, &arena), Kind::boolean);
+    expect(Value(-7, &arena), Kind::int64);
+    expect(Value(std::numeric_limits<std::uint64_t>::max(), &arena), Kind::uint64);
+    expect(Value(2.5, &arena), Kind::float64);
+    expect(Value("a string longer than any small-string buffer", &arena), Kind::string);
+    expect(Value(Array(&arena), &arena), Kind::array);
+    expect(Value(Object(&arena), &arena), Kind::object);
+    EXPECT_EQ(Value(-7, &arena).as_int64(), -7);
+    EXPECT_EQ(Value(std::numeric_limits<std::uint64_t>::max(), &arena).as_uint64(),
+              std::numeric_limits<std::uint64_t>::max());
+
+    // Moving within a resource steals; across resources it copies; the target keeps its own.
+    Value target(&arena);
+    target = Value("moved in from the default resource, long enough to allocate");
+    EXPECT_EQ(target.get_allocator().resource(), &arena);
+    EXPECT_EQ(target.as_string().get_allocator().resource(), &arena);
+    Value same(&arena);
+    same = std::move(target);
+    EXPECT_EQ(same.as_string(), "moved in from the default resource, long enough to allocate");
+    Value& alias = same;
+    same = std::move(alias); // self-assignment keeps the value
+    EXPECT_EQ(same.as_string(), "moved in from the default resource, long enough to allocate");
+}
+
 TEST(JsonValueTest, Equality) {
     EXPECT_EQ(parsed(R"({"a":1,"b":[1,2]})"), parsed(R"({"b":[1,2],"a":1})"));
     EXPECT_NE(parsed("[1,2]"), parsed("[2,1]"));
@@ -358,6 +504,89 @@ TEST(JsonParseTest, DuplicateKeys) {
     result = parse(R"({"a": 1, "a": {"y": [1, {"z": 1, "z": 2}], "y": 2}, "c": 3})", options);
     ASSERT_TRUE(result);
     EXPECT_EQ(*result, parsed(R"({"a": 1, "c": 3})"));
+}
+
+TEST(JsonParseTest, DuplicateKeysInLargeObjects) {
+    // Past the index threshold duplicates are found through the index; inner objects of the
+    // same size have indexes of their own while the outer one is open.
+    std::string members;
+    for (int i = 0; i < 30; ++i) {
+        members += std::format(R"("k{}":{{"i{}":{},"j":[{}]}},)", i, i, i, i);
+    }
+    std::string inner;
+    for (int i = 0; i < 20; ++i) {
+        inner += std::format(R"("n{}":{},)", i, i);
+    }
+    inner.pop_back();
+    const std::string text = "{" + members + R"("big":{)" + inner + R"(},"k7":0})";
+    Result<Value> result = parse(text);
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().message(),
+              std::format("invalid JSON at line 1, column {}: duplicate key \"k7\"",
+                          text.rfind(R"("k7")") + 1));
+
+    ParseOptions options;
+    options.duplicate_keys = DuplicateKeys::keep_first;
+    result = parse(text, options);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->size(), 31U);
+    EXPECT_EQ((*result)["k7"]["i7"].as_int64(), 7);
+    EXPECT_EQ((*result)["big"]["n19"].as_int64(), 19);
+
+    options.duplicate_keys = DuplicateKeys::keep_last;
+    result = parse(text, options);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->size(), 31U);
+    EXPECT_EQ((*result)["k7"].as_int64(), 0);
+    EXPECT_EQ(std::next(result->as_object().begin(), 7)->key(), "k7"); // its first position
+
+    // Lookups and changes work on the parsed index.
+    Object& object = result->as_object();
+    for (int i = 0; i < 30; ++i) {
+        EXPECT_NE(object.find(std::format("k{}", i)), nullptr) << i;
+    }
+    EXPECT_TRUE(object.erase("k0"));
+    object["new"] = 1;
+    EXPECT_EQ(object.find("k0"), nullptr);
+    EXPECT_EQ(object.find("k29")->get("i29").as_int64(), 29);
+    EXPECT_EQ(object.find("new")->as_int64(), 1);
+
+    // A duplicate inside a large object nested in another one, while both are open, fails
+    // cleanly (the open indexes are released; debug builds check that).
+    const std::string nested = "{" + members + R"("big":{)" + inner + R"(,"n3":1}})";
+    result = parse(nested);
+    ASSERT_FALSE(result);
+    EXPECT_NE(result.error().message().find("duplicate key \"n3\""), std::string::npos);
+    MonotonicArena arena;
+    EXPECT_FALSE(parse(nested, {}, &arena));
+}
+
+TEST(JsonParseTest, DeepAndWideDocuments) {
+    // Deeper and wider than the parser's inline stacks: every container must come out whole.
+    ParseOptions options;
+    options.max_depth = 2000;
+    std::string deep;
+    for (int i = 0; i < 600; ++i) {
+        deep += i % 2 == 0 ? R"({"a":[1,)" : "[";
+    }
+    deep += "null";
+    for (int i = 599; i >= 0; --i) {
+        deep += i % 2 == 0 ? "]}" : "]";
+    }
+    Result<Value> doc = parse(deep, options);
+    ASSERT_TRUE(doc) << doc.error().message();
+    EXPECT_EQ(write(*doc), deep);
+
+    std::string wide = "[";
+    for (int i = 0; i < 200; ++i) {
+        wide += std::format(R"({{"id":{},"list":[{},{},{}],"o":{{"x":"{}"}}}},)", i, i, i + 1,
+                            i + 2, std::string(static_cast<std::size_t>(i % 40), 'v'));
+    }
+    wide.back() = ']';
+    doc = parse(wide);
+    ASSERT_TRUE(doc);
+    EXPECT_EQ(write(*doc), wide);
+    EXPECT_EQ((*doc)[199]["list"][2].as_int64(), 201);
 }
 
 TEST(JsonParseTest, ScalarsAndErrorsPropagate) {

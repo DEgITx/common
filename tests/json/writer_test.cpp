@@ -3,12 +3,15 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <format>
 #include <limits>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace degitx::json {
 namespace {
@@ -129,6 +132,45 @@ TEST(JsonWriterTest, Numbers) {
         const Value back = parsed(write(Value(d)));
         EXPECT_EQ(back.kind(), Kind::float64);
         EXPECT_EQ(back.as_double(), d);
+    }
+}
+
+TEST(JsonWriterTest, Integers) {
+    // Digits are written eight at a time: every group boundary, the extremes, and a sweep of
+    // magnitudes must match std::to_chars.
+    const auto expected = [](auto number) {
+        std::array<char, 24> buffer{};
+        const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), number);
+        return std::string(buffer.data(), result.ptr);
+    };
+    std::vector<std::int64_t> signed_numbers = {0, std::numeric_limits<std::int64_t>::max(),
+                                                std::numeric_limits<std::int64_t>::min(),
+                                                std::numeric_limits<std::int64_t>::min() + 1};
+    std::vector<std::uint64_t> unsigned_numbers = {std::numeric_limits<std::uint64_t>::max(),
+                                                   std::uint64_t{1} << 63U};
+    std::uint64_t power = 1;
+    for (int digits = 1; digits <= 19; ++digits) {
+        power *= 10;
+        for (const std::uint64_t near :
+             {power - 1, power, power + 1, power / 2, power - power / 10}) {
+            signed_numbers.push_back(static_cast<std::int64_t>(near));
+            signed_numbers.push_back(-static_cast<std::int64_t>(near));
+            unsigned_numbers.push_back(near);
+        }
+    }
+    std::uint64_t x = 0x9E3779B97F4A7C15ULL;
+    for (int i = 0; i < 1000; ++i) {
+        x ^= x << 13U;
+        x ^= x >> 7U;
+        x ^= x << 17U;
+        unsigned_numbers.push_back(x >> (static_cast<unsigned>(i) % 64U));
+        signed_numbers.push_back(static_cast<std::int64_t>(x) >> (static_cast<unsigned>(i) % 64U));
+    }
+    for (const std::int64_t number : signed_numbers) {
+        EXPECT_EQ(write(Value(number)), expected(number));
+    }
+    for (const std::uint64_t number : unsigned_numbers) {
+        EXPECT_EQ(write(Value(number)), expected(number));
     }
 }
 
