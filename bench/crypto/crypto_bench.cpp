@@ -253,8 +253,7 @@ BENCHMARK(BM_x25519<&X25519::multiply>)->Name("x25519");
 BENCHMARK(BM_x25519<&detail::x25519_radix51>)->Name("x25519_radix51");
 BENCHMARK(BM_x25519<&detail::x25519_radix25>)->Name("x25519_radix25");
 
-template <Poly1305::Tag (*Tag)(std::span<const std::byte, 32>,
-                               std::span<const std::byte>) noexcept>
+template <Poly1305::Tag (*Tag)(std::span<const std::byte, 32>, std::span<const std::byte>) noexcept>
 void BM_poly1305_variant(benchmark::State& state) {
     const std::vector<std::byte> data = make_input(64 * 1024);
     for (auto _ : state) {
