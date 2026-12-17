@@ -10,7 +10,17 @@
 //   hmac_sha256              tag of a 64-byte message with a fresh key (key setup included),
 //                            and with a reused keyed object;
 //   hkdf_sha256              extract + expand of one 32-byte key (the Noise/TLS 1.3 pattern);
-//   constant_time_equal      32-byte tags.
+//   constant_time_equal      32-byte tags;
+//   blake2s / blake2b        one-shot hash of 64 B, 1 KiB and 64 KiB;
+//   chacha20                 the cipher with the vector kernel this machine uses (the label
+//                            names it), from key setup; chacha20_portable: the scalar code;
+//   poly1305                 one-shot tag; poly1305_radix64 / _radix26: each arithmetic over
+//                            64 KiB, whichever this machine uses (64-bit words on x64);
+//   chacha20_poly1305_seal / in place (seal) and into another buffer (open), with key schedule
+//   chacha20_poly1305_open   and Poly1305 key per message: what one transport message costs;
+//   x25519                   one scalar multiplication (a Diffie-Hellman or a public key);
+//                            x25519_radix51 / _radix25: each field representation (51-bit limbs
+//                            on x64).
 
 #include <degitx/crypto/crypto.hpp>
 
@@ -150,6 +160,111 @@ void BM_constant_time_equal(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_constant_time_equal);
+
+BENCHMARK(BM_hash<Blake2s>)->Name("blake2s")->Arg(64)->Arg(1024)->Arg(64 * 1024);
+BENCHMARK(BM_hash<Blake2b>)->Name("blake2b")->Arg(64)->Arg(1024)->Arg(64 * 1024);
+
+constexpr std::array<std::byte, 32> kKey{std::byte{1}, std::byte{2}, std::byte{3}};
+constexpr std::array<std::byte, 12> kNonce{std::byte{7}};
+
+void BM_chacha20(benchmark::State& state) {
+    std::vector<std::byte> data = make_input(static_cast<std::size_t>(state.range(0)));
+    for (auto _ : state) {
+        ChaCha20 cipher(kKey, kNonce, 1);
+        cipher.apply(data);
+        benchmark::DoNotOptimize(data);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+    state.SetLabel(detail::chacha20_implementation());
+}
+BENCHMARK(BM_chacha20)->Name("chacha20")->Arg(64)->Arg(1024)->Arg(64 * 1024);
+
+void BM_chacha20_portable(benchmark::State& state) {
+    std::vector<std::byte> data = make_input(static_cast<std::size_t>(state.range(0)));
+    std::array<std::uint32_t, 16> words{0x61707865, 0x3320646e, 0x79622d32, 0x6b206574, 1, 2, 3};
+    for (auto _ : state) {
+        detail::chacha20_xor_blocks_portable(words, data, data);
+        benchmark::DoNotOptimize(data);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+}
+BENCHMARK(BM_chacha20_portable)->Name("chacha20_portable")->Arg(64 * 1024);
+
+void BM_poly1305(benchmark::State& state) {
+    const std::vector<std::byte> data = make_input(static_cast<std::size_t>(state.range(0)));
+    for (auto _ : state) {
+        auto tag = Poly1305::compute(kKey, data);
+        benchmark::DoNotOptimize(tag);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+}
+BENCHMARK(BM_poly1305)->Name("poly1305")->Arg(64)->Arg(1024)->Arg(64 * 1024);
+
+// Seal in place, as a transport does: the plaintext buffer receives ciphertext and tag.
+void BM_chacha20_poly1305_seal(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    std::vector<std::byte> buffer = make_input(size + ChaCha20Poly1305::kTagSize);
+    const ChaCha20Poly1305 aead(kKey);
+    const std::array<std::byte, 12> aad{};
+    for (auto _ : state) {
+        aead.seal(kNonce, aad, std::span{buffer}.first(size), buffer);
+        benchmark::DoNotOptimize(buffer);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+}
+BENCHMARK(BM_chacha20_poly1305_seal)
+    ->Name("chacha20_poly1305_seal")
+    ->Arg(64)
+    ->Arg(1024)
+    ->Arg(64 * 1024);
+
+void BM_chacha20_poly1305_open(benchmark::State& state) {
+    const auto size = static_cast<std::size_t>(state.range(0));
+    const ChaCha20Poly1305 aead(kKey);
+    std::vector<std::byte> sealed(size + ChaCha20Poly1305::kTagSize);
+    aead.seal(kNonce, {}, make_input(size), sealed);
+    std::vector<std::byte> opened(size);
+    for (auto _ : state) {
+        bool authentic = aead.open(kNonce, {}, sealed, opened);
+        benchmark::DoNotOptimize(authentic);
+        benchmark::DoNotOptimize(opened);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * state.range(0));
+}
+BENCHMARK(BM_chacha20_poly1305_open)
+    ->Name("chacha20_poly1305_open")
+    ->Arg(64)
+    ->Arg(1024)
+    ->Arg(64 * 1024);
+
+// Chained, so each multiplication depends on the last.
+template <X25519::Key (*Multiply)(std::span<const std::byte, 32>,
+                                  std::span<const std::byte, 32>) noexcept>
+void BM_x25519(benchmark::State& state) {
+    X25519::Key scalar = kKey;
+    X25519::Key point{std::byte{9}};
+    for (auto _ : state) {
+        point = Multiply(scalar, point);
+        scalar[0] = point[0];
+    }
+    benchmark::DoNotOptimize(point);
+}
+BENCHMARK(BM_x25519<&X25519::multiply>)->Name("x25519");
+BENCHMARK(BM_x25519<&detail::x25519_radix51>)->Name("x25519_radix51");
+BENCHMARK(BM_x25519<&detail::x25519_radix25>)->Name("x25519_radix25");
+
+template <Poly1305::Tag (*Tag)(std::span<const std::byte, 32>,
+                               std::span<const std::byte>) noexcept>
+void BM_poly1305_variant(benchmark::State& state) {
+    const std::vector<std::byte> data = make_input(64 * 1024);
+    for (auto _ : state) {
+        auto tag = Tag(kKey, data);
+        benchmark::DoNotOptimize(tag);
+    }
+    state.SetBytesProcessed(static_cast<std::int64_t>(state.iterations()) * 64 * 1024);
+}
+BENCHMARK(BM_poly1305_variant<&detail::poly1305_radix64>)->Name("poly1305_radix64");
+BENCHMARK(BM_poly1305_variant<&detail::poly1305_radix26>)->Name("poly1305_radix26");
 
 } // namespace
 } // namespace degitx::crypto

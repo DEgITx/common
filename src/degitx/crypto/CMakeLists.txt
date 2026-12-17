@@ -1,18 +1,32 @@
 degitx_add_component(crypto
     SOURCES
+        blake2.cpp
+        blake2.hpp
+        chacha20.cpp
+        chacha20.hpp
+        chacha20_poly1305.cpp
+        chacha20_poly1305.hpp
         crypto.hpp
         detail/block_hash.hpp
         hkdf.hpp
         hmac.hpp
         memory.cpp
         memory.hpp
+        platform/aead_core.hpp
+        platform/chacha20_core.hpp
         platform/sha_isa.hpp
+        platform/simd_isa.hpp
+        platform/uint128.hpp
+        poly1305.cpp
+        poly1305.hpp
         sha1.cpp
         sha1.hpp
         sha256.cpp
         sha256.hpp
         sha512.cpp
         sha512.hpp
+        x25519.cpp
+        x25519.hpp
     PUBLIC_DEPS
         degitx::core
 )

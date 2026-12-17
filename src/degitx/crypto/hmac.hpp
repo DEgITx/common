@@ -75,9 +75,9 @@ public:
     Hmac(Hmac&&) noexcept = default;
     Hmac& operator=(Hmac&&) noexcept = default;
     ~Hmac() {
-        detail::secure_zero_object(inner_start_);
-        detail::secure_zero_object(outer_start_);
-        detail::secure_zero_object(inner_);
+        secure_zero_object(inner_start_);
+        secure_zero_object(outer_start_);
+        secure_zero_object(inner_);
     }
 
     void update(std::span<const std::byte> data) noexcept { inner_.update(data); }
@@ -92,7 +92,7 @@ public:
         outer.update(inner_digest);
         const Digest tag = outer.finish();
         secure_zero(inner_digest);
-        detail::secure_zero_object(outer);
+        secure_zero_object(outer);
         inner_ = inner_start_;
         return tag;
     }

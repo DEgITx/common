@@ -73,5 +73,5 @@ The open questions were:
 - SHA-1 is documented as legacy-only: for protocols that require it, never for new designs.
 - Not in this stage:
   - SHA-224 and SHA-384;
-  - AEAD, X25519 and BLAKE2 (they come with the librats migration);
+  - AEAD, X25519 and BLAKE2 (they come with the librats migration; done 2026-12-17, ADR 0021);
   - a CSPRNG: `sys::secure_random` already provides random bytes.

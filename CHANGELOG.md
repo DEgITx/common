@@ -5,6 +5,19 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `crypto`: X25519 (`X25519::public_key`, `shared_secret`, which refuses small-order keys, and
+  the raw `multiply`), `ChaCha20` (RFC 8439, with AVX2, SSE2 and NEON kernels chosen at run time),
+  `Poly1305`, `ChaCha20Poly1305` (`seal` / `open`, in place too; `open` checks the tag before it
+  writes anything), `Blake2s` and `Blake2b` (keyed, any digest length; they model
+  `HashFunction`). Written from RFC 7748, 8439 and 7693, tested against the RFC vectors and
+  Project Wycheproof's; new fuzz target `cipher`. ADR 0021. For librats, which drops its
+  ported curve25519-donna, poly1305-donna and noise-c code: ChaCha20 is 4.8 times as fast with
+  AVX2, X25519 2.55 times on x64, and every primitive is faster or at parity on an Android phone.
+  Other changes:
+  - `secure_zero_object()` moved out of `detail` (the same function): wipes a keyed BLAKE2 object.
+  - `secure_zero` with MSVC on x86 and x64 is one `rep stosb` instead of a volatile byte loop.
+  - Core's private CPU feature set gains `avx2` (with the OS's YMM state).
+
 - Public headers compile after `<windows.h>` without `NOMINMAX`: `(std::min)` /
   `(std::numeric_limits<T>::max)()` throughout, and the random generators declare
   `(min)()` / `(max)()` (same API). `install.consumer` checks it on Windows. librats, which does

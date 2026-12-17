@@ -1,8 +1,15 @@
 degitx_add_test(crypto
     SOURCES
+        blake2_test.cpp
+        chacha20_poly1305_test.cpp
+        chacha20_test.cpp
         helpers.hpp
         hkdf_test.cpp
         hmac_test.cpp
         memory_test.cpp
+        poly1305_test.cpp
         sha_test.cpp
+        vectors/wycheproof_chacha20_poly1305.inc
+        vectors/wycheproof_x25519.inc
+        x25519_test.cpp
 )

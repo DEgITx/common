@@ -35,3 +35,10 @@ SOFTWARE.
 Used in: `src/degitx/core/random.hpp` (`Xoshiro256PlusPlus`, `SplitMix64`), reimplemented from
 the reference code by David Blackman and Sebastiano Vigna (https://prng.di.unimi.it/), which is
 dedicated to the public domain under CC0 1.0. No notice is required; listed for attribution.
+
+## Project Wycheproof test vectors
+
+Used in: `tests/crypto/vectors/` (tests only; nothing of it is compiled into the library). The
+X25519 and ChaCha20-Poly1305 vectors of Project Wycheproof (https://github.com/C2SP/wycheproof),
+converted to C++ initializer lists by `wycheproof_to_inc.py`. Licensed under the Apache License,
+Version 2.0; the full text is `tests/crypto/vectors/LICENSE-wycheproof`.

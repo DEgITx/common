@@ -193,7 +193,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 | text | `degitx::text` | charset → UTF-8 decoding, HTML entities, HTML → text, whitespace normalization | core | — |
 | xml | `degitx::xml` | pull/SAX parser (XXE-safe), namespaces, light DOM | core, text | — |
 | url | `degitx::url` | RFC 3986 parse/normalize/resolve, percent-encoding, query params | core | — |
-| crypto | `degitx::crypto` | SHA-1/256/512, HMAC, HKDF, constant-time compare, secure zero; later AEAD/X25519/BLAKE2 from librats | core | — |
+| crypto | `degitx::crypto` | SHA-1/256/512 (hardware SHA where present), BLAKE2s/b, HMAC, HKDF, ChaCha20 (AVX2/SSE2/NEON), Poly1305, ChaCha20-Poly1305, X25519, constant-time compare, secure zero | core | — |
 | compress | `degitx::compress` | deflate/inflate/gzip, streaming, output limits | core | zlib (optional) |
 | async | `degitx::async` | event loop + pollers (epoll / kqueue / AFD), timers, `post`, callback API, `Task<T>`, `TaskScope`, cancellation & timeouts, async sync primitives, channels, `ThreadPool` | core, sys | — |
 | net | `degitx::net` | IP addresses/endpoints, TCP/UDP sockets, async socket ops, DNS, Happy Eyeballs connect, receive/send buffers, token bucket, `Stream` abstraction | core, sys, async | — |

@@ -1,10 +1,15 @@
 #pragma once
 
-// Shared helpers for the crypto tests. Expected values come from RFCs and FIPS examples, and
-// otherwise from Python's hashlib/hmac (OpenSSL), computed independently of this library.
+// Shared helpers for the crypto tests. Expected values come from RFCs, FIPS examples and Project
+// Wycheproof, and otherwise from Python's hashlib/hmac and pyca/cryptography (OpenSSL), computed
+// independently of this library.
 
 #include <degitx/core/encoding.hpp>
 
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -23,6 +28,16 @@ inline std::string hex(std::span<const std::byte> data) {
 
 inline std::vector<std::byte> unhex(std::string_view text) {
     return hex_decode(text).value_or(std::vector<std::byte>{});
+}
+
+// A fixed-size key, nonce or tag from hex; the text must have exactly 2 * N digits.
+template <std::size_t N>
+std::array<std::byte, N> unhex_array(std::string_view text) {
+    std::array<std::byte, N> out{};
+    const std::vector<std::byte> bytes = unhex(text);
+    EXPECT_EQ(bytes.size(), N) << text;
+    std::copy_n(bytes.begin(), (std::min)(bytes.size(), N), out.begin());
+    return out;
 }
 
 inline std::vector<std::byte> repeated(std::size_t count, unsigned char value) {

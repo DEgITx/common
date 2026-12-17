@@ -5,6 +5,10 @@
 #include <cstdint>
 #include <cstring>
 
+#if DEGITX_COMPILER_MSVC && DEGITX_ARCH_X86_FAMILY
+#include <intrin.h> // __stosb
+#endif
+
 namespace degitx::crypto {
 namespace {
 
@@ -32,6 +36,11 @@ void secure_zero(std::span<std::byte> data) noexcept {
     std::memset(data.data(), 0, data.size());
     // The memory may be read by the assembly, as far as the compiler knows: the stores stay.
     __asm__ __volatile__("" : : "r"(data.data()) : "memory");
+#elif DEGITX_ARCH_X86_FAMILY
+    // MSVC on x86 and x64: one rep stosb, which the compiler never removes (Windows'
+    // RtlSecureZeroMemory relies on that). Several times faster than the byte loop below for
+    // the 32 to 300 bytes of a key schedule or a hash state.
+    __stosb(reinterpret_cast<unsigned char*>(data.data()), 0, data.size());
 #else
     volatile std::byte* bytes = data.data();
     for (std::size_t i = 0; i < data.size(); ++i) {

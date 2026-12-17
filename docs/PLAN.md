@@ -45,7 +45,8 @@ Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `Toke
 written from FIPS 180-4), `Hmac<Hash>` over the `HashFunction` concept, `hkdf_extract` /
 `hkdf_expand` / `hkdf` (RFC 5869), `secure_zero`, `constant_time_equal`; fuzz target `hash`;
 ADR 0009, `docs/components/crypto.md`. Hardware SHA-1/SHA-256 (SHA-NI on x86/x64, ARMv8 on
-arm64), selected at run time, added 2026-12-16 for librats.
+arm64), selected at run time, added 2026-12-16 for librats; X25519, ChaCha20 (AVX2 / SSE2 /
+NEON), Poly1305, ChaCha20-Poly1305 and BLAKE2s/b added 2026-12-17 (13g, ADR 0021).
 **Stage 5c done** — `degitx::tls` (OpenSSL 3 from vcpkg, on in our presets
 and CI): `Context` (client/server, TLS 1.2+/1.3, ALPN), `TrustStore` (system roots on Windows,
 macOS, Android, Linux; PEM/DER), `Stream<Next>` over any `net::Stream` through memory BIOs
@@ -420,10 +421,11 @@ common adds for it. Split into steps that can land independently:
 - **13f interface monitor** — `net::InterfaceMonitor` on an `EventLoop`: netlink (Linux,
   Android), `PF_ROUTE` (macOS, iOS, BSD), `NotifyIpInterfaceChange` (Windows); debounced change
   callback plus the `network_interfaces()` snapshot.
-- **13g crypto** — X25519, ChaCha20, Poly1305, ChaCha20-Poly1305 (in place too), BLAKE2s and
-  BLAKE2b (keyed). Test vectors RFC 7748 / 8439 / 7693 plus Wycheproof, constant-time code,
-  benchmarks against librats' current implementations (ported curve25519-donna, poly1305-donna,
-  noise-c) — not slower. Noise itself stays in librats (one consumer). ADR.
+- **13g crypto** (done 2026-12-17, ADR 0021) — X25519, ChaCha20, Poly1305, ChaCha20-Poly1305
+  (in place too), BLAKE2s and BLAKE2b (keyed). Test vectors RFC 7748 / 8439 / 7693 plus
+  Wycheproof, constant-time code, benchmarks against librats' current implementations (ported
+  curve25519-donna, poly1305-donna, noise-c) — not slower. Noise itself stays in librats (one
+  consumer).
 - **13h bencode** — `degitx::bencode`: zero-copy decode over a `span` with depth / size / count
   limits, `Result` errors, encoder producing canonical output, raw-span access to a sub-value
   (BitTorrent hashes the verbatim info dict); fuzz target. Consumers: librats DHT (KRPC) and

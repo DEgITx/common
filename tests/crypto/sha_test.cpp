@@ -261,7 +261,7 @@ void expect_same_kernels(Compress compress, Portable portable) {
         for (std::uint32_t& word : start) {
             word = static_cast<std::uint32_t>(rng());
         }
-        std::vector<std::byte> blocks(64 * uniform_below(rng, 10));
+        std::vector<std::byte> blocks(64 * static_cast<std::size_t>(uniform_below(rng, 10)));
         fill_random(rng, std::span{blocks});
         std::array<std::uint32_t, N> expected = start;
         portable(expected, blocks);

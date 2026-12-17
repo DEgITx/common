@@ -1,7 +1,8 @@
-// SHA-1/256/512, HMAC and HKDF on arbitrary input fed in arbitrary pieces: the digest never
-// depends on how the input is split across update() calls, a keyed HMAC object gives the same
-// tag for every message it is reused for, and HKDF accepts exactly the lengths it should. The
-// SHA-1 and SHA-256 kernels in use (SHA-NI, ARMv8) agree with the portable ones from any state.
+// SHA-1/256/512, BLAKE2s/b, HMAC and HKDF on arbitrary input fed in arbitrary pieces: the digest
+// never depends on how the input is split across update() calls, a keyed HMAC or BLAKE2 object
+// gives the same tag for every message it is reused for, and HKDF accepts exactly the lengths it
+// should. The SHA-1 and SHA-256 kernels in use (SHA-NI, ARMv8) agree with the portable ones from
+// any state.
 
 #include <degitx/core/assert.hpp>
 #include <degitx/crypto/crypto.hpp>
@@ -18,6 +19,8 @@
 
 namespace {
 
+using degitx::crypto::Blake2b;
+using degitx::crypto::Blake2s;
 using degitx::crypto::hkdf;
 using degitx::crypto::Hmac;
 using degitx::crypto::Sha1;
@@ -78,6 +81,32 @@ void check_hmac(std::span<const std::byte> data) {
     }
 }
 
+// BLAKE2 keyed and with a shorter digest: the first byte picks the key length, the second the
+// digest size; the rest is key, then message.
+template <class Hash>
+void check_keyed_blake2(std::span<const std::byte> data) {
+    if (data.size() < 2) {
+        return;
+    }
+    const std::size_t key_size = std::to_integer<std::size_t>(data[0]) % (Hash::kMaxKeySize + 1);
+    const std::size_t digest_size = (std::to_integer<std::size_t>(data[1]) % Hash::kDigestSize) + 1;
+    const std::span<const std::byte> rest = data.subspan(2);
+    const std::span<const std::byte> key = rest.first(std::min(key_size, rest.size()));
+    const std::span<const std::byte> message = rest.subspan(key.size());
+    std::vector<std::byte> expected(digest_size);
+    Hash one(key, digest_size);
+    one.update(message);
+    one.finish(expected);
+    Hash mac(key, digest_size);
+    std::vector<std::byte> actual(digest_size);
+    for (int round = 0; round < 2; ++round) {
+        feed_in_pieces(data, message, 2,
+                       [&](std::span<const std::byte> piece) { mac.update(piece); });
+        mac.finish(actual);
+        DEGITX_CHECK(actual == expected);
+    }
+}
+
 // The first bytes are the starting state, the whole blocks after them the message.
 template <std::size_t N, class Compress, class Portable>
 void check_kernel(std::span<const std::byte> data, Compress compress, Portable portable) {
@@ -126,9 +155,14 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     check_hash<Sha1>(input);
     check_hash<Sha256>(input);
     check_hash<Sha512>(input);
+    check_hash<Blake2s>(input);
+    check_hash<Blake2b>(input);
+    check_keyed_blake2<Blake2s>(input);
+    check_keyed_blake2<Blake2b>(input);
     check_hmac<Sha1>(input);
     check_hmac<Sha256>(input);
     check_hmac<Sha512>(input);
+    check_hmac<Blake2s>(input);
     check_hkdf(input);
     check_kernel<5>(input, &degitx::crypto::detail::sha1_compress,
                     &degitx::crypto::detail::sha1_compress_portable);

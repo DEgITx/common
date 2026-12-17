@@ -40,7 +40,7 @@ TEST(SecureZeroTest, WipesAnObject) {
         std::array<std::uint64_t, 4> words{1, 2, 3, 4};
     };
     Key key;
-    detail::secure_zero_object(key);
+    secure_zero_object(key);
     EXPECT_EQ(key.words, (std::array<std::uint64_t, 4>{}));
 }
 
