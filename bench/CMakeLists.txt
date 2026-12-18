@@ -1,6 +1,7 @@
 add_subdirectory(core)
 add_subdirectory(log)
 add_subdirectory(json)
+add_subdirectory(bencode)
 add_subdirectory(metrics)
 add_subdirectory(crypto)
 add_subdirectory(async)

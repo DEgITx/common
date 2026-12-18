@@ -189,6 +189,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 | log | `degitx::log` | leveled, categorized logging, sinks (console, rotating file, logcat, os_log, OutputDebugString), optional async delivery | core, sys | — |
 | metrics | `degitx::metrics` | counters, gauges, histograms, registry with labels, Prometheus text and JSON snapshot | core, json | — |
 | json | `degitx::json` | SAX parser, DOM, writer, JSONC, struct binding (`DEGITX_JSON_FIELDS`) | core | — |
+| bencode | `degitx::bencode` | BEP 3: zero-copy decoding into a token index (limits, verbatim bytes of any value), canonical streaming writer | core | — |
 | text | `degitx::text` | charset → UTF-8 decoding, HTML entities, HTML → text, whitespace normalization | core | — |
 | xml | `degitx::xml` | pull/SAX parser (XXE-safe), namespaces, light DOM | core, text | — |
 | url | `degitx::url` | RFC 3986 parse/normalize/resolve, percent-encoding, query params | core | — |

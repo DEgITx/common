@@ -1,0 +1,9 @@
+degitx_add_component(bencode
+    SOURCES
+        bencode.hpp
+        decode.cpp
+        document.hpp
+        writer.hpp
+    PUBLIC_DEPS
+        degitx::core
+)

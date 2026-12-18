@@ -5,7 +5,7 @@ Cross-platform C++20 library of reusable building blocks, namespace `degitx`, MI
 - **Foundations** — error model and `Result<T>`, data structures (containers, lock-free queues,
   arenas), byte I/O, text and time utilities;
 - **Algorithms and codecs** — hashing and checksums, UTF-8, hex/base64, number parsing,
-  JSON/XML, compression;
+  JSON/XML, bencode, compression;
 - **Ready-made components** — an async runtime (event loop + coroutines), networking, TLS,
   HTTP/WebSocket, logging, metrics, a SQLite wrapper and a service host.
 

@@ -1,3 +1,4 @@
+add_subdirectory(bencode)
 add_subdirectory(compress)
 add_subdirectory(core)
 add_subdirectory(crypto)

@@ -433,10 +433,11 @@ common adds for it. Split into steps that can land independently:
   Wycheproof, constant-time code, benchmarks against librats' current implementations (ported
   curve25519-donna, poly1305-donna, noise-c) — not slower. Noise itself stays in librats (one
   consumer).
-- **13h bencode** — `degitx::bencode`: zero-copy decode over a `span` with depth / size / count
-  limits, `Result` errors, encoder producing canonical output, raw-span access to a sub-value
-  (BitTorrent hashes the verbatim info dict); fuzz target. Consumers: librats DHT (KRPC) and
-  BitTorrent.
+- **13h bencode** (done 2026-12-18, `docs/components/bencode.md`) — `degitx::bencode`: zero-copy
+  decode over a `span` into a token index, with depth / value-count / size limits, `Result`
+  errors, a streaming `Writer` producing canonical output, raw-span access to a sub-value
+  (BitTorrent hashes the verbatim info dict); fuzz target `bencode`. 5.5–8.5x faster than
+  librats' decoder on its documents. Consumers: librats DHT (KRPC) and BitTorrent.
 
 Not in common: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
 UPnP needs `xml` (stage 8) for robust SOAP / device-description parsing.

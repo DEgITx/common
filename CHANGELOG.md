@@ -5,6 +5,15 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- New component `bencode` (`degitx::bencode`, BEP 3), for librats' DHT and BitTorrent:
+  `decode()` builds a zero-copy index of the input in one pass (8 bytes per value, a reusable
+  `Document`, limits on depth, value count and size; dictionary keys accepted in any order,
+  repeated keys refused); `Node` reads hostile input without checks at each step and gives the
+  verbatim bytes of any value (`raw()`, the info-hash input); `Writer` streams canonical bencode
+  into a `std::string` or a byte vector. Fuzz target `bencode`, `docs/components/bencode.md`.
+  On librats' documents decoding and reading are 5.5-8.5x faster than its previous decoder, a
+  KRPC reply is written 10x faster.
+
 - `core`: containers and estimators that dx and librats each wrote for themselves (ADR 0022,
   stage 14), header-only:
   - `HashMap<K, V>` / `HashSet<K>`: open addressing with 16-slot control-byte groups (SSE2, or
