@@ -5,6 +5,16 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `sys`: files, paths and the host, for librats, whose `util/fs` and `util/os` they replace.
+  - `File`: `OpenMode::read_write`, `read_at`, `write_at`, `resize`, `adopt` (takes over an open
+    handle).
+  - `copy_file` (atomic, like `write_file_atomic`), `file_info`, `list_directory`.
+  - `write_file_atomic(path, bytes, FileAccess::owner_only)` for keys and other secrets: `0600`
+    on POSIX. The temporary file now has the final permissions from the start, and set-user-id
+    bits of the replaced file are no longer carried over.
+  - `join_path`, `parent_path`, `file_name` in `paths.hpp`; `host_name` in `process.hpp`.
+- `net`: `IpAddress::is_public()` and `default_gateways()` (Windows, Linux, Android, macOS;
+  `Errc::unsupported` on iOS).
 - `core`: the unaligned byte-order functions of `endian.hpp` are named `read_le` / `read_be` and
   `write_le` / `write_be` (were `load_*` and `store_*`), the words `ByteReader` and `ByteWriter`
   already use. Migration: rename the calls; the old names are gone.

@@ -4,12 +4,14 @@
 #include <degitx/async/task.hpp>
 #include <degitx/async/thread_pool.hpp>
 #include <degitx/async/timeout.hpp>
+#include <degitx/core/platform.hpp>
 #include <degitx/net/connect.hpp>
 #include <degitx/net/interfaces.hpp>
 #include <degitx/net/resolve.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -244,6 +246,24 @@ TEST(NetworkInterfacesTest, ListsALoopbackAddress) {
         }
     }
     EXPECT_TRUE(loopback);
+}
+
+TEST(DefaultGatewaysTest, AreAddressesOfRouters) {
+    const Result<std::vector<IpAddress>> gateways = default_gateways();
+#if DEGITX_OS_IOS
+    EXPECT_EQ(gateways.error().code(), Errc::unsupported);
+#else
+    ASSERT_TRUE(gateways.has_value()) << gateways.error().message();
+    // A host may have none; what there is must be usable as an address to send to.
+    for (const IpAddress& gateway : *gateways) {
+        EXPECT_FALSE(gateway.is_unspecified() || gateway.is_loopback() || gateway.is_multicast())
+            << gateway.to_string();
+        if (gateway.is_v6() && gateway.is_link_local()) {
+            EXPECT_NE(gateway.scope_id(), 0U) << gateway.to_string();
+        }
+        EXPECT_EQ(std::ranges::count(*gateways, gateway), 1) << gateway.to_string();
+    }
+#endif
 }
 
 } // namespace

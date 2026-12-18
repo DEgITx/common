@@ -28,6 +28,7 @@ static_assert(IpAddress::v4(0x7f000001).v4_value() == 0x7f000001);
 static_assert(IpAddress::loopback(IpFamily::v4).is_loopback());
 static_assert(IpAddress::loopback(IpFamily::v6).is_loopback());
 static_assert(IpAddress::any(IpFamily::v6).is_unspecified());
+static_assert(IpAddress::v4(8, 8, 8, 8).is_public());
 static_assert(IpAddress::v4(10, 1, 2, 3).to_v6().is_v4_mapped());
 static_assert(IpAddress::v4(10, 1, 2, 3).to_v6().unmapped() == IpAddress::v4(10, 1, 2, 3));
 
@@ -205,6 +206,33 @@ TEST(IpAddressTest, Predicates) {
     for (const std::string_view text :
          {"11.0.0.1", "172.15.0.1", "172.32.0.1", "192.169.0.1", "8.8.8.8", "fe80::1", "2001::1"}) {
         EXPECT_FALSE(parsed(text).is_private()) << text;
+    }
+
+    for (const std::string_view text : {"8.8.8.8",         "1.1.1.1",        "9.255.255.255",
+                                        "11.0.0.0",        "100.63.255.255", "100.128.0.0",
+                                        "126.255.255.255", "128.0.0.0",      "172.15.255.255",
+                                        "172.32.0.0",      "192.0.1.0",      "192.0.3.0",
+                                        "192.167.255.255", "192.169.0.0",    "198.17.255.255",
+                                        "198.20.0.0",      "198.51.99.255",  "203.0.114.0",
+                                        "223.255.255.255", "2000::",         "2001:4860:4860::8888",
+                                        "2001:db7::1",     "2001:db9::1",    "2001:2:1::1",
+                                        "3ffe::1",         "3fff:1000::1",   "::ffff:8.8.8.8"}) {
+        EXPECT_TRUE(parsed(text).is_public()) << text;
+    }
+    for (const std::string_view text : {"0.0.0.0",       "0.1.2.3",          "10.0.0.1",
+                                        "100.64.0.1",    "100.127.255.255",  "127.0.0.1",
+                                        "169.254.1.1",   "172.16.0.1",       "172.31.255.255",
+                                        "192.0.0.8",     "192.0.2.1",        "192.168.0.1",
+                                        "198.18.0.1",    "198.19.255.255",   "198.51.100.1",
+                                        "203.0.113.1",   "224.0.0.1",        "239.255.255.255",
+                                        "240.0.0.1",     "255.255.255.255",  "::",
+                                        "::1",           "64:ff9b::808:808", "100::1",
+                                        "1fff::1",       "2001:db8::1",      "2001:2::1",
+                                        "3fff::1",       "3fff:fff::1",      "4000::1",
+                                        "fc00::1",       "fd12:3456::1",     "fe80::1",
+                                        "fec0::1",       "ff02::1",          "::ffff:10.0.0.1",
+                                        "::ffff:0.0.0.0"}) {
+        EXPECT_FALSE(parsed(text).is_public()) << text;
     }
 
     EXPECT_TRUE(parsed("::ffff:10.0.0.1").is_v4_mapped());

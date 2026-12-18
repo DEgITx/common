@@ -7,14 +7,14 @@ public headers include no OS headers.
 | Header | Contents |
 |---|---|
 | `error.hpp` | `last_os_error()` |
-| `file.hpp` | `File`, `OpenMode`, `read_file`, `write_file`, `write_file_atomic`, `rename_file`, `remove_file`, `create_directories` |
+| `file.hpp` | `File`, `OpenMode`, `read_file`, `write_file`, `write_file_atomic`, `FileAccess`, `copy_file`, `rename_file`, `remove_file`, `create_directories`, `file_info`, `FileInfo`, `FileType`, `list_directory`, `DirectoryEntry` |
 | `mapped_file.hpp` | `MappedFile` (read-only) |
 | `dynamic_library.hpp` | `DynamicLibrary` |
-| `paths.hpp` | `app_dir`, `AppDir`, `temp_dir` |
+| `paths.hpp` | `join_path`, `parent_path`, `file_name`, `app_dir`, `AppDir`, `temp_dir` |
 | `cpu.hpp` | `cpu_info`, `CpuInfo`, `CpuFeature`, `CpuFeatureSet`, `CpuCore`, `CpuCaches` |
 | `environment.hpp` | `get_env` |
 | `random.hpp` | `secure_random`, `secure_random_u64` |
-| `process.hpp` | `process_id`, `executable_path` |
+| `process.hpp` | `process_id`, `executable_path`, `host_name` |
 | `thread.hpp` | `set_current_thread_name`, `current_thread_id`, `set_current_thread_affinity`, `current_cpu` |
 | `sys.hpp` | all of the above |
 
@@ -29,6 +29,11 @@ tested on every platform, not only on Windows.
     UTF-8 is `Errc::invalid_argument`, never a guess in the ANSI code page.
   - On POSIX they are passed through as bytes.
   - An embedded NUL byte is rejected on every platform.
+- **`join_path`, `parent_path`, `file_name`** work on the text alone.
+  - A trailing separator does not count: the name of `a/b/` is `b`.
+  - `join_path` never leaves the directory because its second argument is absolute (unlike
+    `std::filesystem::path::operator/`). It does not look at `..`: check a path from outside first.
+  - `\` separates only on Windows; elsewhere it is an ordinary character of a name.
 - **Errors carry the OS code, the operation and the path,** e.g.
   `opening 'x.json': No such file or directory (posix 2)`. The `Errc` category comes from
   `errc_from_errno` / `errc_from_win32`, so callers test `error.code() == Errc::not_found` the
@@ -45,6 +50,19 @@ tested on every platform, not only on Windows.
   or delete an open file, as on POSIX.
 - **`OpenMode::append`** maps to `O_APPEND` / `FILE_APPEND_DATA` without `FILE_WRITE_DATA`. Each
   write goes to the end, even with several writers (log files).
+- **`OpenMode::read_write`** with `read_at` / `write_at` is for files filled in any order
+  (downloads). Positions are 64-bit on 32-bit systems too.
+  - `read_at` fills the buffer or stops at the end of the file, so a short count always means the
+    end. It and `write_at` may be called from several threads (`pread` / `pwrite`; an `OVERLAPPED`
+    offset on Windows).
+  - `resize` does not write the space it adds. NTFS does write zeros up to the first byte written
+    past what was there, at that write.
+- **`file_info`** follows links, **`list_directory`** does not: an entry that is a link says so. A
+  walk that enters only `FileType::directory` cannot go round in a circle. On Windows junctions are
+  links; other reparse points (files kept in the cloud, deduplicated ones) are what they look like.
+  Entries are ordered by name, so the result does not depend on the file system.
+- **`copy_file`** writes a temporary file next to the destination and renames it over, like
+  `write_file_atomic`.
 - **`read_file`** reads until the end instead of trusting the reported size. Files in `/proc`
   report 0, and a file may grow while it is read. `max_size` bounds memory for untrusted paths.
 - **`write_file_atomic`** never leaves a mix of old and new content, for readers or after a
@@ -58,7 +76,9 @@ tested on every platform, not only on Windows.
   - **Durability.** `File::sync` uses `F_FULLFSYNC` on Apple, where `fsync` stops at the drive
     cache.
   - **Permissions.** On POSIX the permission bits of the replaced file are kept, so a `0600`
-    secrets file stays `0600`.
+    secrets file stays `0600`. `FileAccess::owner_only` makes it `0600` in any case. The
+    temporary file is created with the final permissions, not changed to them after it was open
+    to others. The set-user-id and set-group-id bits are not carried over.
   - **Windows replacement.** It uses `MoveFileExW(MOVEFILE_REPLACE_EXISTING |
     MOVEFILE_WRITE_THROUGH)` rather than `ReplaceFileW`, which fails when the target does not
     exist and has quirks with attributes.
@@ -157,6 +177,8 @@ Verified machines:
   `Error`.
 - **`executable_path`** resolves symbolic links on Linux, Android and Apple (`/proc/self/exe`,
   `_NSGetExecutablePath` + `realpath`).
+- **`host_name`** is for display and announcements. On Windows it is the DNS host name, not the
+  upper-case NetBIOS one, which stops at 15 characters. Android devices answer `localhost`.
 - **Thread names.** Linux and Android keep 15 bytes, Apple 63; names are cut at a UTF-8 boundary.
   Windows uses `SetThreadDescription`.
 - **`current_thread_id`** is the id debuggers show: `gettid`, `GetCurrentThreadId` or
@@ -169,6 +191,11 @@ Verified machines:
   - error codes and messages, the size limit, NUL bytes and invalid UTF-8 paths (Windows);
   - non-ASCII paths and every `OpenMode`;
   - atomic replacement with no temporary left behind, and permissions kept (POSIX);
+  - positioned I/O: out of order, at and past the end, past 4 GiB, offsets the OS cannot take;
+  - `resize` both ways, `copy_file` with every failure leaving the destination as it was;
+  - directory lists: order, non-ASCII names, links of every kind (skipped on Windows without the
+    right to create them), a path that is not a directory;
+  - joining and splitting paths, with the Windows forms there;
   - a mapping surviving the replacement of its file;
   - `/proc` reads;
   - environment values (non-ASCII, longer than the first buffer);

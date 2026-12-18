@@ -1,12 +1,17 @@
 #pragma once
 
-// Files: a RAII handle, whole-file reads and writes, atomic replacement, directories.
+// Files: a RAII handle, whole-file reads and writes, positioned I/O, atomic replacement,
+// directories.
 //
 //   DEGITX_TRY_ASSIGN(std::string text, sys::read_file("config.jsonc"));
 //   DEGITX_TRY(sys::write_file_atomic("state.json", json::write(state)));
 //
 //   DEGITX_TRY_ASSIGN(sys::File log, sys::File::open("app.log", sys::OpenMode::append));
 //   DEGITX_TRY(log.write("started\n"));
+//
+//   DEGITX_TRY_ASSIGN(sys::File part, sys::File::open("film.part", sys::OpenMode::read_write));
+//   DEGITX_TRY(part.resize(total_size));
+//   DEGITX_TRY(part.write_at(offset, chunk));
 //
 // Paths are UTF-8 on every platform (UTF-16 for the Windows API is internal); a path that is
 // not valid UTF-8 on Windows, or contains a NUL byte, is Errc::invalid_argument. Relative paths
@@ -17,8 +22,9 @@
 // modes (read, write, delete), so other processes may rename or delete a file while it is open,
 // as on POSIX.
 //
-// Thread-safety: a File is used by one thread at a time; the free functions use only their
-// arguments (but concurrent writers to the same path race, as with any file API).
+// Thread-safety: a File is used by one thread at a time, except that read_at, write_at and size
+// may be called from several threads at once; the free functions use only their arguments (but
+// concurrent writers to the same path race, as with any file API).
 
 #include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
@@ -30,6 +36,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace degitx::sys {
 
@@ -41,12 +48,25 @@ enum class OpenMode : std::uint8_t {
     write,      // created or truncated, for writing
     append,     // created if absent, every write goes to the end (O_APPEND / FILE_APPEND_DATA)
     create_new, // created, for writing; Errc::already_exists if the path exists
+    read_write, // created if absent, the contents kept, for reading and writing
+};
+
+// Who may open a file this library creates.
+enum class FileAccess : std::uint8_t {
+    // Whoever the system lets by default: 0666 & ~umask on POSIX, the directory's ACL on Windows.
+    standard,
+    // The owner alone, for keys and other secrets: 0600 on POSIX. The same as `standard` on
+    // Windows, where a directory of the user's profile is closed to other users already.
+    owner_only,
 };
 
 class File {
 public:
     // Opens or creates `path`; new files get the default permissions (0666 & ~umask on POSIX).
     [[nodiscard]] DEGITX_API static Result<File> open(std::string_view path, OpenMode mode);
+
+    // Takes over an open handle: the File closes it.
+    [[nodiscard]] static File adopt(NativeHandle handle) noexcept { return File(handle); }
 
     File() noexcept = default;
     File(File&& other) noexcept : handle_(std::exchange(other.handle_, kInvalidHandle)) {}
@@ -70,6 +90,20 @@ public:
     [[nodiscard]] Status write(std::string_view bytes) {
         return write(std::as_bytes(std::span(bytes)));
     }
+
+    // Positioned I/O: at `offset` from the start, wherever read() and write() stand. Those two
+    // must not be mixed with it on one File: on Windows it moves their position. Not for a file
+    // opened with OpenMode::append, whose writes go to the end on some systems.
+    //
+    // Fills `buffer`; fewer bytes mean that the file ends there.
+    [[nodiscard]] DEGITX_API Result<std::size_t> read_at(std::uint64_t offset,
+                                                         std::span<std::byte> buffer) const;
+    // Writes all of `data`. Past the end the file grows; a gap reads as zeros.
+    [[nodiscard]] DEGITX_API Status write_at(std::uint64_t offset, std::span<const std::byte> data);
+    // Sets the size: cuts the file, or extends it with zeros. Where the file system can, the
+    // added space is not written (nor, on most POSIX ones, reserved).
+    [[nodiscard]] DEGITX_API Status resize(std::uint64_t size);
+
     // Makes written data and metadata durable: FlushFileBuffers / fsync (F_FULLFSYNC on Apple,
     // where fsync does not flush the drive cache). Slow: milliseconds on most storage.
     [[nodiscard]] DEGITX_API Status sync();
@@ -107,10 +141,16 @@ read_file(std::string_view path, std::size_t max_size = (std::numeric_limits<std
 //   3. renames it over `path` (rename / MoveFileExW with MOVEFILE_REPLACE_EXISTING |
 //      MOVEFILE_WRITE_THROUGH);
 //   4. on POSIX, syncs the directory so the rename itself is durable.
-// An existing file's permission bits are kept (POSIX). On failure the temporary file is removed;
-// a crash may leave it behind. On Windows the replacement fails (Errc::permission_denied) while
+// An existing file's permission bits are kept (POSIX), unless `access` is owner_only, which
+// closes the file to others whatever it was before. On failure the temporary file is removed; a
+// crash may leave it behind. On Windows the replacement fails (Errc::permission_denied) while
 // another process has `path` open without FILE_SHARE_DELETE.
-[[nodiscard]] DEGITX_API Status write_file_atomic(std::string_view path, std::string_view bytes);
+[[nodiscard]] DEGITX_API Status write_file_atomic(std::string_view path, std::string_view bytes,
+                                                  FileAccess access = FileAccess::standard);
+
+// Copies the file `from` to `to`, with its permission bits (POSIX). An existing `to` is replaced
+// as by write_file_atomic: it is never seen half copied, and a failure leaves it as it was.
+[[nodiscard]] DEGITX_API Status copy_file(std::string_view from, std::string_view to);
 
 // Renames `from` to `to`, replacing an existing `to` atomically (same file system only).
 [[nodiscard]] DEGITX_API Status rename_file(std::string_view from, std::string_view to);
@@ -120,5 +160,32 @@ read_file(std::string_view path, std::size_t max_size = (std::numeric_limits<std
 
 // Creates `path` and any missing parents; success if it already exists as a directory.
 [[nodiscard]] DEGITX_API Status create_directories(std::string_view path);
+
+enum class FileType : std::uint8_t {
+    file,
+    directory,
+    symlink, // a symbolic link, or a junction on Windows; only in a DirectoryEntry
+    other,   // a device, a pipe, a socket
+};
+
+struct FileInfo {
+    FileType type = FileType::other;
+    std::uint64_t size = 0; // in bytes; 0 unless `type` is file
+};
+
+// What `path` leads to, symbolic links followed. Errc::not_found if nothing is there.
+[[nodiscard]] DEGITX_API Result<FileInfo> file_info(std::string_view path);
+
+struct DirectoryEntry {
+    std::string name; // the last component alone, without the directory
+    // What the entry itself is: a link is a symlink whatever it leads to (file_info tells), so
+    // a walk that enters only directories never goes round in a circle.
+    FileType type = FileType::other;
+};
+
+// The entries of the directory `path`, without "." and "..", ordered by the bytes of their names:
+// the same directory gives the same list on every system. Names that are not valid UTF-16 on
+// Windows have U+FFFD in place of the invalid units (and cannot be opened by that name).
+[[nodiscard]] DEGITX_API Result<std::vector<DirectoryEntry>> list_directory(std::string_view path);
 
 } // namespace degitx::sys

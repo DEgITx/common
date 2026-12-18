@@ -1,6 +1,16 @@
 #pragma once
 
-// Standard per-user directories for an application's files.
+// Paths as text, and the standard per-user directories for an application's files.
+//
+//   std::string part = sys::join_path(directory, "film.part");  // "downloads/film.part"
+//   sys::parent_path("downloads/film.part");                    // "downloads"
+//   sys::file_name("downloads/film.part");                      // "film.part"
+//
+// These three look at the text alone and never at the file system; "." and ".." are names like
+// any other. The separator is '/', on Windows '\\' as well: elsewhere '\\' is an ordinary character
+// of a name.
+//
+// The directories:
 //
 //   DEGITX_TRY_ASSIGN(std::string dir, sys::app_dir(sys::AppDir::config, "dxdaemon"));
 //   DEGITX_TRY(sys::create_directories(dir));
@@ -35,6 +45,20 @@
 #include <string_view>
 
 namespace degitx::sys {
+
+// `relative` inside `directory`, with one '/' between them (Windows takes it as a separator too).
+// An empty argument gives the other one. Separators that `relative` starts with are dropped, so the
+// result is inside `directory` even for "/etc"; ".." components are not looked at: check a path
+// that is not yours before joining it.
+[[nodiscard]] DEGITX_API std::string join_path(std::string_view directory,
+                                               std::string_view relative);
+
+// `path` without its last component: "a/b" for "a/b/c" and for "a/b/c/". A root is kept ("/" for
+// "/a", "C:\\" for "C:\\a"). Empty if there is nothing before the last component ("a", "/").
+[[nodiscard]] DEGITX_API std::string_view parent_path(std::string_view path) noexcept;
+
+// The last component: "c" for "a/b/c" and for "a/b/c/". Empty for a root and for "".
+[[nodiscard]] DEGITX_API std::string_view file_name(std::string_view path) noexcept;
 
 enum class AppDir : std::uint8_t {
     config, // settings the user may edit

@@ -82,6 +82,13 @@ TEST(ProcessTest, IdAndExecutable) {
     EXPECT_TRUE(fs.stem() == std::filesystem::path("degitx_test_sys")) << *path;
 }
 
+TEST(ProcessTest, HostName) {
+    const Result<std::string> name = host_name();
+    ASSERT_TRUE(name) << name.error().message();
+    EXPECT_FALSE(name->empty());
+    EXPECT_EQ(name->find('\0'), std::string::npos);
+}
+
 #if DEGITX_OS_APPLE
 std::string thread_name() {
     std::array<char, 64> name{};

@@ -1,6 +1,6 @@
 #pragma once
 
-// The local network interfaces and their addresses.
+// The local network interfaces and their addresses, and the default gateways.
 //
 //   DEGITX_TRY_ASSIGN(std::vector<net::NetworkInterface> interfaces, net::network_interfaces());
 //   for (const auto& nic : interfaces) {
@@ -39,5 +39,14 @@ struct NetworkInterface {
 };
 
 [[nodiscard]] DEGITX_API Result<std::vector<NetworkInterface>> network_interfaces();
+
+// The routers this host sends traffic for other networks to: the next hops of its default routes,
+// IPv4 and IPv6 together, the preferred route first, without duplicates. IPv6 ones are usually
+// link-local and carry the interface index as their scope.
+//
+// Empty without a default route, and where that route names no router: a cellular connection or a
+// VPN tunnel has only another end. Sources: the forwarding table on Windows, netlink on Linux and
+// Android, the PF_ROUTE sysctl on macOS; Errc::unsupported on iOS, whose SDK does not declare it.
+[[nodiscard]] DEGITX_API Result<std::vector<IpAddress>> default_gateways();
 
 } // namespace degitx::net

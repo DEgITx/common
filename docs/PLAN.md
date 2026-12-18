@@ -428,6 +428,10 @@ libdegitx adds for it. Split into steps that can land independently:
 - **13f interface monitor** — `net::InterfaceMonitor` on an `EventLoop`: netlink (Linux,
   Android), `PF_ROUTE` (macOS, iOS, BSD), `NotifyIpInterfaceChange` (Windows); debounced change
   callback plus the `network_interfaces()` snapshot.
+- **13i files, paths, gateways** (done 2026-12-18) — what librats' `util/fs`, `util/os` and
+  `util/network_utils` had beyond `sys` and `net`: positioned I/O and `resize` on `File`,
+  `file_info`, `list_directory`, `copy_file`, owner-only files, `join_path` / `parent_path` /
+  `file_name`, `host_name`; `IpAddress::is_public`, `default_gateways`.
 - **13g crypto** (done 2026-12-17, ADR 0021) — X25519, ChaCha20, Poly1305, ChaCha20-Poly1305
   (in place too), BLAKE2s and BLAKE2b (keyed). Test vectors RFC 7748 / 8439 / 7693 plus
   Wycheproof, constant-time code, benchmarks against librats' current implementations (ported
@@ -620,7 +624,9 @@ ADR 0010).
 **Stage 13 (for librats):** `bencode` (13h); `UdpSocket` batches, multicast, `IP_PKTINFO` (13e, L
 `core/udp_io`); `InterfaceMonitor` (13f, L `util/network_monitor`); `crypto::X25519`, `ChaCha20`,
 `Poly1305`, `ChaCha20Poly1305`, `Blake2s`, `Blake2b` (13g, L `crypto/*`); loop group (13c);
-callback connect and watch for `net` sockets (13d); install/export (13a); iOS (13b).
+callback connect and watch for `net` sockets (13d); install/export (13a); iOS (13b); positioned
+file I/O, directory lists, paths, host name, public addresses and default gateways (13i, L
+`util/fs`, `util/os`, `util/network_utils`).
 
 **Not taken:** dx `String`/`StringView`/`Span`/`Array`/`Optional` (std instead), dx math and
 game-specific utilities, crest JSON, librats `logger`/`fs`/`notifier`/

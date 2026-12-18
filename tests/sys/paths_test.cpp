@@ -15,6 +15,63 @@ namespace {
 using test::fs_path;
 using test::TempDir;
 
+TEST(PathsTest, JoinPath) {
+    EXPECT_EQ(join_path("a", "b"), "a/b");
+    EXPECT_EQ(join_path("a/", "b/c"), "a/b/c");
+    EXPECT_EQ(join_path("/", "b"), "/b");
+    EXPECT_EQ(join_path("", "b"), "b");
+    EXPECT_EQ(join_path("a", ""), "a");
+    EXPECT_EQ(join_path("", ""), "");
+    EXPECT_EQ(join_path("", "/b"), "/b"); // nothing to be inside of
+    // Never out of the directory by being absolute.
+    EXPECT_EQ(join_path("a", "/etc/passwd"), "a/etc/passwd");
+    EXPECT_EQ(join_path("a/", "//b"), "a/b");
+    EXPECT_EQ(join_path("a", "///"), "a");
+#if DEGITX_OS_WINDOWS
+    EXPECT_EQ(join_path("C:\\a\\", "b"), "C:\\a\\b");
+    EXPECT_EQ(join_path("C:\\a", "\\b"), "C:\\a/b");
+#else
+    EXPECT_EQ(join_path("a\\", "\\b"), "a\\/\\b"); // a character like any other
+#endif
+}
+
+TEST(PathsTest, ParentPathAndFileName) {
+    struct Case {
+        std::string_view path;
+        std::string_view parent;
+        std::string_view name;
+    };
+    for (const Case& c : {
+             Case{"a/b/c", "a/b", "c"},
+             Case{"a/b/c/", "a/b", "c"},
+             Case{"a/b//c//", "a/b", "c"},
+             Case{"a", "", "a"},
+             Case{"a/", "", "a"},
+             Case{"", "", ""},
+             Case{"/", "", ""},
+             Case{"//", "", ""},
+             Case{"/a", "/", "a"},
+             Case{"/a/b", "/a", "b"},
+             Case{"..", "", ".."},
+             Case{"a/..", "a", ".."},
+             Case{"a/.hidden", "a", ".hidden"},
+#if DEGITX_OS_WINDOWS
+             Case{"a\\b/c", "a\\b", "c"},
+             Case{"a/b\\c\\", "a/b", "c"},
+             Case{"C:\\", "", ""},
+             Case{"C:\\a", "C:\\", "a"},
+             Case{"C:/a/b", "C:/a", "b"},
+             Case{"C:a", "C:", "a"},
+#else
+             Case{"a\\b", "", "a\\b"},
+             Case{"C:/a", "C:", "a"},
+#endif
+         }) {
+        EXPECT_EQ(parent_path(c.path), c.parent) << c.path;
+        EXPECT_EQ(file_name(c.path), c.name) << c.path;
+    }
+}
+
 TEST(PathsTest, AppDirectories) {
     EXPECT_EQ(app_dir(AppDir::config, "").error().code(), Errc::invalid_argument);
     EXPECT_EQ(app_dir(AppDir::config, "..").error().code(), Errc::invalid_argument);

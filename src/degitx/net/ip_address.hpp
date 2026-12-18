@@ -6,7 +6,7 @@
 //   address.is_v6();                                      // true
 //   std::format("{}", net::IpAddress::v4(127, 0, 0, 1));  // "127.0.0.1"
 //
-// A small, trivially copyable value (20 bytes) that compares and hashes by its bytes. It never
+// A small, trivially copyable value (24 bytes) that compares and hashes by its bytes. It never
 // holds a host name: names are resolved by net::resolve(). A default IpAddress is 0.0.0.0.
 //
 // Text: parse() accepts the dotted quad (exactly four decimal parts, no leading zeros) and the
@@ -139,6 +139,39 @@ public:
         }
         return bytes_[0] == 10 || (bytes_[0] == 172 && (bytes_[1] & 0xF0U) == 16) ||
                (bytes_[0] == 192 && bytes_[1] == 168);
+    }
+    // An address another host on the Internet could have: not private, loopback, link-local or
+    // multicast, nor of a block the IANA special-purpose registries set aside for other uses
+    // (carrier-grade NAT, documentation, benchmarks, reserved). IPv6: within 2000::/3, the only
+    // part handed out for global use. An IPv4-mapped address is judged by the one it maps.
+    //
+    // It says nothing about whether the host can be reached (a firewall, a NAT).
+    [[nodiscard]] constexpr bool is_public() const noexcept {
+        if (is_v4_mapped()) {
+            return unmapped().is_public();
+        }
+        const std::uint8_t a = bytes_[0];
+        const std::uint8_t b = bytes_[1];
+        const std::uint8_t c = bytes_[2];
+        const std::uint8_t d = bytes_[3];
+        if (is_v6()) {
+            const bool global = (a & 0xE0U) == 0x20U; // 2000::/3
+            const bool documentation =
+                (a == 0x20 && b == 0x01 && c == 0x0D && d == 0xB8) ||
+                (a == 0x3F && b == 0xFF && c < 0x10); // 2001:db8::/32, 3fff::/20
+            const bool benchmark = a == 0x20 && b == 0x01 && c == 0 && d == 2 && bytes_[4] == 0 &&
+                                   bytes_[5] == 0; // 2001:2::/48
+            return global && !documentation && !benchmark;
+        }
+        const bool reserved = a == 0 || a >= 240 ||                  // 0.0.0.0/8, 240.0.0.0/4
+                              (a == 192 && b == 0 && c == 0);        // 192.0.0.0/24, IETF protocols
+        const bool carrier_nat = a == 100 && (b & 0xC0U) == 64;      // 100.64.0.0/10, RFC 6598
+        const bool benchmark = a == 198 && (b & 0xFEU) == 18;        // 198.18.0.0/15
+        const bool documentation = (a == 192 && b == 0 && c == 2) || // 192.0.2.0/24
+                                   (a == 198 && b == 51 && c == 100) || // 198.51.100.0/24
+                                   (a == 203 && b == 0 && c == 113);    // 203.0.113.0/24
+        return !reserved && !carrier_nat && !benchmark && !documentation && !is_private() &&
+               !is_loopback() && !is_link_local() && !is_multicast();
     }
     // ::ffff:a.b.c.d
     [[nodiscard]] constexpr bool is_v4_mapped() const noexcept {

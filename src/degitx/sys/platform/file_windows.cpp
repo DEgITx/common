@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace degitx::sys {
 namespace {
@@ -20,6 +21,63 @@ namespace {
 constexpr std::size_t kMaxChunk = std::size_t{1} << 30U;
 
 constexpr DWORD kShareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+
+// Offsets and sizes are signed in the file API; WriteFile takes all ones for "at the end".
+Status check_offset(std::uint64_t value) {
+    if (!std::in_range<LONGLONG>(value)) {
+        return Error{Errc::invalid_argument,
+                     std::format("{} bytes is past the largest file offset", value)};
+    }
+    return {};
+}
+
+OVERLAPPED at_offset(std::uint64_t offset) noexcept {
+    OVERLAPPED position{};
+    position.Offset = static_cast<DWORD>(offset);
+    position.OffsetHigh = static_cast<DWORD>(offset >> 32U);
+    return position;
+}
+
+constexpr std::uint64_t join_size(DWORD high, DWORD low) noexcept {
+    return (std::uint64_t{high} << 32U) | low;
+}
+
+FileInfo info_of(DWORD attributes, std::uint64_t size) noexcept {
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return FileInfo{.type = FileType::directory};
+    }
+    if ((attributes & FILE_ATTRIBUTE_DEVICE) != 0) {
+        return FileInfo{.type = FileType::other};
+    }
+    return FileInfo{.type = FileType::file, .size = size};
+}
+
+// Reparse points are links only under these two tags: others mark files that are ordinary to
+// whoever opens them (kept in the cloud, deduplicated, compressed).
+bool is_link(const WIN32_FIND_DATAW& entry) noexcept {
+    return (entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+           (entry.dwReserved0 == IO_REPARSE_TAG_SYMLINK ||
+            entry.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
+}
+
+// Closes a search handle on scope exit (FindClose, not CloseHandle).
+class FindHandle {
+public:
+    explicit FindHandle(HANDLE handle) noexcept : handle_(handle) {}
+    FindHandle(const FindHandle&) = delete;
+    FindHandle& operator=(const FindHandle&) = delete;
+    FindHandle(FindHandle&&) = delete;
+    FindHandle& operator=(FindHandle&&) = delete;
+    ~FindHandle() {
+        if (handle_ != INVALID_HANDLE_VALUE) {
+            ::FindClose(handle_);
+        }
+    }
+    [[nodiscard]] HANDLE get() const noexcept { return handle_; }
+
+private:
+    HANDLE handle_;
+};
 
 } // namespace
 
@@ -43,6 +101,10 @@ Result<File> File::open(std::string_view path, OpenMode mode) {
     case OpenMode::create_new:
         access |= GENERIC_WRITE;
         disposition = CREATE_NEW;
+        break;
+    case OpenMode::read_write:
+        access |= GENERIC_READ | GENERIC_WRITE;
+        disposition = OPEN_ALWAYS;
         break;
     }
     // Null security attributes: the handle is not inherited by child processes.
@@ -77,6 +139,57 @@ Status File::write(std::span<const std::byte> data) {
             return last_os_error();
         }
         data = data.subspan(count);
+    }
+    return {};
+}
+
+Result<std::size_t> File::read_at(std::uint64_t offset, std::span<std::byte> buffer) const {
+    std::size_t done = 0;
+    while (done < buffer.size()) {
+        DEGITX_TRY(check_offset(offset + done));
+        OVERLAPPED position = at_offset(offset + done);
+        DWORD count = 0;
+        const auto chunk = static_cast<DWORD>(std::min(buffer.size() - done, kMaxChunk));
+        if (::ReadFile(detail::to_handle(handle_), buffer.data() + done, chunk, &count,
+                       &position) == 0) {
+            const DWORD error = ::GetLastError();
+            if (error == ERROR_HANDLE_EOF) {
+                break;
+            }
+            return Error::from_win32(error);
+        }
+        if (count == 0) {
+            break;
+        }
+        done += count;
+    }
+    return done;
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const): changes the file
+Status File::write_at(std::uint64_t offset, std::span<const std::byte> data) {
+    while (!data.empty()) {
+        DEGITX_TRY(check_offset(offset));
+        OVERLAPPED position = at_offset(offset);
+        DWORD count = 0;
+        const auto chunk = static_cast<DWORD>(std::min(data.size(), kMaxChunk));
+        if (::WriteFile(detail::to_handle(handle_), data.data(), chunk, &count, &position) == 0) {
+            return last_os_error();
+        }
+        data = data.subspan(count);
+        offset += count;
+    }
+    return {};
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const): changes the file
+Status File::resize(std::uint64_t size) {
+    DEGITX_TRY(check_offset(size));
+    FILE_END_OF_FILE_INFO end{};
+    end.EndOfFile.QuadPart = static_cast<LONGLONG>(size);
+    if (::SetFileInformationByHandle(detail::to_handle(handle_), FileEndOfFileInfo, &end,
+                                     sizeof(end)) == 0) {
+        return last_os_error();
     }
     return {};
 }
@@ -132,8 +245,69 @@ Status remove_file(std::string_view path) {
     return {};
 }
 
-Status detail::copy_permissions(std::string_view /*target*/, File& /*file*/) {
-    return {};
+Result<FileInfo> file_info(std::string_view path) {
+    DEGITX_TRY_ASSIGN(const std::u16string wide, detail::to_wide(path));
+    WIN32_FILE_ATTRIBUTE_DATA found{};
+    if (::GetFileAttributesExW(detail::wide_ptr(wide), GetFileExInfoStandard, &found) == 0) {
+        return last_os_error().with_context("reading the attributes of '{}'", path);
+    }
+    if ((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+        return info_of(found.dwFileAttributes, join_size(found.nFileSizeHigh, found.nFileSizeLow));
+    }
+    // Those are a link's own attributes; opening it follows it. FILE_FLAG_BACKUP_SEMANTICS lets a
+    // directory be opened.
+    const detail::UniqueHandle target(::CreateFileW(detail::wide_ptr(wide), FILE_READ_ATTRIBUTES,
+                                                    kShareAll, nullptr, OPEN_EXISTING,
+                                                    FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (target.get() == INVALID_HANDLE_VALUE ||
+        ::GetFileInformationByHandle(target.get(), &info) == 0) {
+        return last_os_error().with_context("reading the attributes of '{}'", path);
+    }
+    return info_of(info.dwFileAttributes, join_size(info.nFileSizeHigh, info.nFileSizeLow));
+}
+
+Result<std::vector<DirectoryEntry>> list_directory(std::string_view path) {
+    if (path.empty()) {
+        // The pattern would name the root of the current drive.
+        return Error::from_win32(ERROR_PATH_NOT_FOUND).with_context("listing directory ''");
+    }
+    DEGITX_TRY_ASSIGN(std::u16string pattern, detail::to_wide(path));
+    if (std::u16string_view(u"/\\:").find(pattern.back()) == std::u16string_view::npos) {
+        pattern += u'\\'; // not after "C:", which is the current directory of that drive
+    }
+    pattern += u'*';
+    WIN32_FIND_DATAW entry{};
+    const FindHandle search(::FindFirstFileExW(detail::wide_ptr(std::as_const(pattern)),
+                                               FindExInfoBasic, &entry, FindExSearchNameMatch,
+                                               nullptr, FIND_FIRST_EX_LARGE_FETCH));
+    std::vector<DirectoryEntry> entries;
+    if (search.get() == INVALID_HANDLE_VALUE) {
+        if (::GetLastError() == ERROR_FILE_NOT_FOUND) {
+            return entries; // an empty drive: elsewhere there is at least "."
+        }
+        return last_os_error().with_context("listing directory '{}'", path);
+    }
+    do {
+        std::string name = utf16_to_utf8_lossy(std::u16string_view(
+            reinterpret_cast<const char16_t*>(static_cast<const wchar_t*>(entry.cFileName))));
+        if (name == "." || name == "..") {
+            continue;
+        }
+        const FileType type =
+            is_link(entry) ? FileType::symlink : info_of(entry.dwFileAttributes, 0).type;
+        entries.push_back(DirectoryEntry{.name = std::move(name), .type = type});
+    } while (::FindNextFileW(search.get(), &entry) != 0);
+    if (::GetLastError() != ERROR_NO_MORE_FILES) {
+        return last_os_error().with_context("listing directory '{}'", path);
+    }
+    std::ranges::sort(entries, {}, &DirectoryEntry::name);
+    return entries;
+}
+
+Result<File> detail::create_like(std::string_view path, std::string_view /*like*/,
+                                 FileAccess /*access*/) {
+    return File::open(path, OpenMode::create_new);
 }
 
 Status detail::sync_parent_directory(std::string_view /*path*/) {

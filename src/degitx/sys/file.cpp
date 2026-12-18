@@ -15,15 +15,54 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace degitx::sys {
 namespace {
 
 constexpr std::size_t kFirstChunk = 4096;
+constexpr std::size_t kCopyChunk = std::size_t{256} * 1024;
 
 Error limit_error(std::string_view path, std::size_t max_size) {
     return Error{Errc::limit_exceeded,
                  std::format("reading '{}': larger than the limit of {} bytes", path, max_size)};
+}
+
+std::string temporary_name(std::string_view path) {
+    return std::format("{}.{:016x}.tmp", path, secure_random_u64());
+}
+
+// The end of a replacement: makes `file`, written as `temp`, durable and puts it at `path`. If that
+// fails, or `written` says that writing did, the temporary file is removed.
+Status finish_replacement(File file, const std::string& temp, std::string_view path,
+                          Status written) {
+    Status status = std::move(written);
+    if (status) {
+        status = file.sync();
+    }
+    if (status) {
+        status = file.close();
+    }
+    if (status) {
+        status = rename_file(temp, path);
+    }
+    if (!status) {
+        file = File{}; // closed before removing: Windows cannot delete an open file otherwise
+        static_cast<void>(remove_file(temp));
+        return status;
+    }
+    return detail::sync_parent_directory(path);
+}
+
+Status copy_contents(File& from, File& to) {
+    std::vector<std::byte> buffer(kCopyChunk);
+    for (;;) {
+        DEGITX_TRY_ASSIGN(const std::size_t count, from.read(buffer));
+        if (count == 0) {
+            return {};
+        }
+        DEGITX_TRY(to.write(std::span<const std::byte>(buffer).first(count)));
+    }
 }
 
 } // namespace
@@ -86,28 +125,27 @@ Status write_file(std::string_view path, std::string_view bytes) {
     return {};
 }
 
-Status write_file_atomic(std::string_view path, std::string_view bytes) {
-    const std::string temp = std::format("{}.{:016x}.tmp", path, secure_random_u64());
-    DEGITX_TRY_ASSIGN(File file, File::open(temp, OpenMode::create_new));
-    Status status = detail::copy_permissions(path, file);
-    if (status) {
-        status = file.write(bytes);
-    }
-    if (status) {
-        status = file.sync();
-    }
-    if (status) {
-        status = file.close();
-    }
-    if (status) {
-        status = rename_file(temp, path);
-    }
+Status write_file_atomic(std::string_view path, std::string_view bytes, FileAccess access) {
+    const std::string temp = temporary_name(path);
+    DEGITX_TRY_ASSIGN(File file, detail::create_like(temp, path, access));
+    Status written = file.write(bytes);
+    Status status = finish_replacement(std::move(file), temp, path, std::move(written));
     if (!status) {
-        file = File{}; // closed before removing: Windows cannot delete an open file otherwise
-        static_cast<void>(remove_file(temp));
         return std::move(status).error().with_context("replacing '{}'", path);
     }
-    return detail::sync_parent_directory(path);
+    return {};
+}
+
+Status copy_file(std::string_view from, std::string_view to) {
+    DEGITX_TRY_ASSIGN(File source, File::open(from, OpenMode::read));
+    const std::string temp = temporary_name(to);
+    DEGITX_TRY_ASSIGN(File copy, detail::create_like(temp, from, FileAccess::standard));
+    Status written = copy_contents(source, copy);
+    Status status = finish_replacement(std::move(copy), temp, to, std::move(written));
+    if (!status) {
+        return std::move(status).error().with_context("copying '{}' to '{}'", from, to);
+    }
+    return {};
 }
 
 Status create_directories(std::string_view path) {

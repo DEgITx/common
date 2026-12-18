@@ -5,6 +5,7 @@
 #include <degitx/sys/platform/file_platform.hpp>
 #include <degitx/sys/platform/posix.hpp>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -16,10 +17,13 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace degitx::sys {
 namespace {
@@ -29,6 +33,48 @@ constexpr std::size_t kMaxChunk = std::size_t{1} << 30U;
 
 int to_fd(NativeHandle handle) noexcept {
     return static_cast<int>(handle);
+}
+
+// An offset or a size for a call that takes off_t, which is signed.
+Result<off_t> to_off_t(std::uint64_t value) {
+    if (!std::in_range<off_t>(value)) {
+        return Error{Errc::invalid_argument,
+                     std::format("{} bytes is past the largest file offset", value)};
+    }
+    return static_cast<off_t>(value);
+}
+
+FileType type_of(unsigned mode) noexcept { // st_mode is not always a mode_t (32-bit Android)
+    switch (mode & S_IFMT) {
+    case S_IFREG:
+        return FileType::file;
+    case S_IFDIR:
+        return FileType::directory;
+    case S_IFLNK:
+        return FileType::symlink;
+    default:
+        return FileType::other;
+    }
+}
+
+struct CloseDirectory {
+    void operator()(DIR* directory) const noexcept { ::closedir(directory); }
+};
+
+// The type readdir gives with the name; nullopt when the file system does not tell.
+std::optional<FileType> type_of(const dirent& entry) noexcept {
+    switch (entry.d_type) {
+    case DT_UNKNOWN:
+        return std::nullopt;
+    case DT_REG:
+        return FileType::file;
+    case DT_DIR:
+        return FileType::directory;
+    case DT_LNK:
+        return FileType::symlink;
+    default:
+        return FileType::other;
+    }
 }
 
 } // namespace
@@ -48,6 +94,9 @@ Result<File> File::open(std::string_view path, OpenMode mode) {
         break;
     case OpenMode::create_new:
         flags |= O_WRONLY | O_CREAT | O_EXCL;
+        break;
+    case OpenMode::read_write:
+        flags |= O_RDWR | O_CREAT;
         break;
     }
     const int fd = detail::open_fd(c_path, flags, 0666);
@@ -78,6 +127,49 @@ Status File::write(std::span<const std::byte> data) {
             return last_os_error();
         }
         data = data.subspan(static_cast<std::size_t>(count));
+    }
+    return {};
+}
+
+Result<std::size_t> File::read_at(std::uint64_t offset, std::span<std::byte> buffer) const {
+    std::size_t done = 0;
+    while (done < buffer.size()) {
+        DEGITX_TRY_ASSIGN(const off_t position, to_off_t(offset + done));
+        const std::size_t chunk = std::min(buffer.size() - done, kMaxChunk);
+        const ssize_t count = detail::retry_on_eintr(
+            [&] { return ::pread(to_fd(handle_), buffer.data() + done, chunk, position); });
+        if (count < 0) {
+            return last_os_error();
+        }
+        if (count == 0) {
+            break;
+        }
+        done += static_cast<std::size_t>(count);
+    }
+    return done;
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const): changes the file
+Status File::write_at(std::uint64_t offset, std::span<const std::byte> data) {
+    while (!data.empty()) {
+        DEGITX_TRY_ASSIGN(const off_t position, to_off_t(offset));
+        const std::size_t chunk = std::min(data.size(), kMaxChunk);
+        const ssize_t count = detail::retry_on_eintr(
+            [&] { return ::pwrite(to_fd(handle_), data.data(), chunk, position); });
+        if (count < 0) {
+            return last_os_error();
+        }
+        data = data.subspan(static_cast<std::size_t>(count));
+        offset += static_cast<std::uint64_t>(count);
+    }
+    return {};
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const): changes the file
+Status File::resize(std::uint64_t size) {
+    DEGITX_TRY_ASSIGN(const off_t length, to_off_t(size));
+    if (detail::retry_on_eintr([&] { return ::ftruncate(to_fd(handle_), length); }) != 0) {
+        return last_os_error();
     }
     return {};
 }
@@ -141,19 +233,87 @@ Status remove_file(std::string_view path) {
     return {};
 }
 
-Status detail::copy_permissions(std::string_view target, File& file) {
-    DEGITX_TRY_ASSIGN(const std::string c_target, to_c_path(target));
+Result<FileInfo> file_info(std::string_view path) {
+    DEGITX_TRY_ASSIGN(const std::string c_path, detail::to_c_path(path));
     struct stat info{};
-    if (::stat(c_target.c_str(), &info) != 0) {
-        if (errno == ENOENT) {
-            return {}; // a new file: default permissions
+    if (::stat(c_path.c_str(), &info) != 0) {
+        return last_os_error().with_context("reading the attributes of '{}'", path);
+    }
+    const FileType type = type_of(info.st_mode);
+    return FileInfo{.type = type,
+                    .size = type == FileType::file ? static_cast<std::uint64_t>(info.st_size) : 0};
+}
+
+Result<std::vector<DirectoryEntry>> list_directory(std::string_view path) {
+    DEGITX_TRY_ASSIGN(const std::string c_path, detail::to_c_path(path));
+    const std::unique_ptr<DIR, CloseDirectory> directory(::opendir(c_path.c_str()));
+    if (directory == nullptr) {
+        return last_os_error().with_context("listing directory '{}'", path);
+    }
+    const int directory_fd = ::dirfd(directory.get());
+    if (directory_fd < 0) {
+        return last_os_error().with_context("listing directory '{}'", path);
+    }
+    std::vector<DirectoryEntry> entries;
+    for (;;) {
+        errno = 0; // the only way to tell the end from an error
+        // NOLINTNEXTLINE(concurrency-mt-unsafe): the stream belongs to this call
+        const dirent* entry = ::readdir(directory.get());
+        if (entry == nullptr) {
+            if (errno != 0) {
+                return last_os_error().with_context("listing directory '{}'", path);
+            }
+            break;
         }
-        return last_os_error().with_context("reading the permissions of '{}'", target);
+        const char* name = static_cast<const char*>(entry->d_name);
+        if (std::string_view(name) == "." || std::string_view(name) == "..") {
+            continue;
+        }
+        std::optional<FileType> type = type_of(*entry);
+        if (!type) {
+            struct stat info{};
+            if (::fstatat(directory_fd, name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
+                if (errno == ENOENT) {
+                    continue; // removed since it was read
+                }
+                return last_os_error().with_context("listing directory '{}'", path);
+            }
+            type = type_of(info.st_mode);
+        }
+        entries.push_back(DirectoryEntry{.name = name, .type = *type});
     }
-    if (::fchmod(to_fd(file.native_handle()), info.st_mode & 07777U) != 0) {
-        return last_os_error().with_context("copying the permissions of '{}'", target);
+    std::ranges::sort(entries, {}, &DirectoryEntry::name);
+    return entries;
+}
+
+Result<File> detail::create_like(std::string_view path, std::string_view like, FileAccess access) {
+    DEGITX_TRY_ASSIGN(const std::string c_path, to_c_path(path));
+    DEGITX_TRY_ASSIGN(const std::string c_like, to_c_path(like));
+    mode_t mode = access == FileAccess::owner_only ? 0600 : 0666;
+    bool exact = false; // `mode` is what the file must end up with, whatever the umask
+    if (access == FileAccess::standard) {
+        struct stat info{};
+        if (::stat(c_like.c_str(), &info) == 0) {
+            // Without the set-user-id bits: the new file may have another owner.
+            mode = static_cast<mode_t>(info.st_mode & 0777U);
+            exact = true;
+        } else if (errno != ENOENT) {
+            return last_os_error().with_context("reading the permissions of '{}'", like);
+        }
     }
-    return {};
+    // Opened with `mode` at once: a descriptor another process got while the file was still open
+    // to it would go on reading after a later fchmod.
+    const int fd = open_fd(c_path, O_CLOEXEC | O_WRONLY | O_CREAT | O_EXCL, mode);
+    if (fd < 0) {
+        return last_os_error().with_context("opening '{}'", path);
+    }
+    if (exact && ::fchmod(fd, mode) != 0) {
+        Error error = last_os_error().with_context("copying the permissions of '{}'", like);
+        ::close(fd);
+        ::unlink(c_path.c_str());
+        return error;
+    }
+    return File::adopt(static_cast<NativeHandle>(fd));
 }
 
 Status detail::sync_parent_directory(std::string_view path) {

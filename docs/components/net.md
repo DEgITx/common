@@ -17,7 +17,7 @@ Design decisions: [ADR 0008](../adr/0008-networking.md). Runtime: [async](async.
 | `receive_buffer.hpp` | `ReceiveBuffer` |
 | `send_buffer.hpp` | `SendBuffer` |
 | `token_bucket.hpp` | `TokenBucket` |
-| `interfaces.hpp` | `network_interfaces`, `NetworkInterface`, `InterfaceAddress` |
+| `interfaces.hpp` | `network_interfaces`, `NetworkInterface`, `InterfaceAddress`, `default_gateways` |
 | `net.hpp` | all of the above |
 
 ## Usage
@@ -57,7 +57,7 @@ async::Task<Status> serve(async::EventLoop& loop) {
 
 ## Addresses
 
-- **`IpAddress`**: IPv4 or IPv6 (16 bytes, a zone index, a family), 20 bytes, trivially
+- **`IpAddress`**: IPv4 or IPv6 (16 bytes, a zone index, a family), 24 bytes, trivially
   copyable, `constexpr` constructors (`v4(127, 0, 0, 1)`, `v6(bytes)`, `any`, `loopback`).
   - Ordering puts IPv4 before IPv6, then compares bytes, then zone. `Hash<IpAddress>` and
     `std::hash` are provided, and so is `std::format`.
@@ -70,7 +70,10 @@ async::Task<Status> serve(async::EventLoop& loop) {
     first of equal runs) shortened to `::`, and IPv4-mapped addresses written as
     `::ffff:1.2.3.4`. `parse(to_string(a)) == a`.
   - Predicates: `is_unspecified`, `is_loopback`, `is_multicast`, `is_link_local`,
-    `is_private` (RFC 1918, RFC 4193), `is_v4_mapped`. Conversions: `unmapped()`, `to_v6()`.
+    `is_private` (RFC 1918, RFC 4193), `is_public`, `is_v4_mapped`. Conversions: `unmapped()`, `to_v6()`.
+  - `is_public` is not the opposite of `is_private`: addresses that belong to nobody on the
+    Internet (carrier-grade NAT, documentation, benchmarks, reserved, IPv6 outside `2000::/3`) are
+    neither. The blocks are those of the IANA special-purpose registries.
   - `from_bytes` / `bytes()` give the 4- or 16-byte wire form.
   - Benchmarks (MSVC x64): `parse` takes 25 ns for IPv4 and 39 ns for IPv6. Windows
     `inet_pton` takes 27 ns and 120 ns. Formatting IPv6 takes 37 ns.
@@ -177,3 +180,15 @@ async::Task<Status> serve(async::EventLoop& loop) {
 and multicast flags, and their addresses with prefix lengths. IPv6 link-local addresses carry
 their scope. It uses `getifaddrs` on POSIX (Android API 24+) and `GetAdaptersAddresses` on
 Windows.
+
+`default_gateways()` lists the next hops of the default routes, the preferred route first, IPv4 and
+IPv6 together:
+- **Windows:** `GetIpForwardTable2`, ordered by route metric plus interface metric; routes of
+  interfaces that are down are left out.
+- **Linux and Android:** an rtnetlink dump of every table. `/proc/net/route` would not do: it has
+  only the IPv4 routes of the main table, which on Android has no default route.
+- **macOS:** the `NET_RT_FLAGS` sysctl; routes scoped to secondary interfaces come last.
+- **iOS:** `Errc::unsupported`.
+
+A point-to-point link (cellular, many VPNs) has a default route without a router, and then
+contributes nothing.

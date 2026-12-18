@@ -8,6 +8,7 @@ degitx_add_component(sys
         file.cpp
         file.hpp
         mapped_file.hpp
+        paths.cpp
         paths.hpp
         platform/cpu_platform.hpp
         platform/cpu_x86.cpp

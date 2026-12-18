@@ -12,6 +12,7 @@ degitx_add_component(net
         ip_address.cpp
         ip_address.hpp
         net.hpp
+        platform/gateways.hpp
         platform/native.hpp
         platform/socket_api.hpp
         receive_buffer.cpp
@@ -27,6 +28,7 @@ degitx_add_component(net
         udp.cpp
         udp.hpp
     WINDOWS_SOURCES
+        platform/gateways_windows.cpp
         platform/interfaces_windows.cpp
         platform/resolve_windows.cpp
         platform/socket_windows.cpp
@@ -34,6 +36,10 @@ degitx_add_component(net
         platform/interfaces_posix.cpp
         platform/resolve_posix.cpp
         platform/socket_posix.cpp
+    LINUX_SOURCES
+        platform/gateways_linux.cpp
+    APPLE_SOURCES
+        platform/gateways_apple.cpp
     PUBLIC_DEPS
         degitx::core
         degitx::sys

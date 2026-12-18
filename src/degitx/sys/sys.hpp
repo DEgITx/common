@@ -2,15 +2,15 @@
 
 // degitx::sys: the operating system, portably. See the individual headers:
 //   error.hpp            last_os_error()
-//   file.hpp             File, read_file, write_file, write_file_atomic, rename_file,
-//                        remove_file, create_directories
+//   file.hpp             File, read_file, write_file, write_file_atomic, copy_file, rename_file,
+//                        remove_file, create_directories, file_info, list_directory
 //   mapped_file.hpp      MappedFile (read-only)
 //   dynamic_library.hpp  DynamicLibrary
-//   paths.hpp            app_dir, temp_dir
+//   paths.hpp            join_path, parent_path, file_name, app_dir, temp_dir
 //   environment.hpp      get_env
 //   random.hpp           secure_random, secure_random_u64 (OS CSPRNG)
 //   cpu.hpp              cpu_info: features, cores, caches
-//   process.hpp          process_id, executable_path
+//   process.hpp          process_id, executable_path, host_name
 //   thread.hpp           thread name, id, affinity, current_cpu
 
 #include <degitx/sys/cpu.hpp>

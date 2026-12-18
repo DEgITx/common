@@ -83,6 +83,17 @@ Result<std::string> executable_path() {
     }
 }
 
+Result<std::string> host_name() {
+    DWORD size = 0; // with the terminator in the first call, without it in the second
+    ::GetComputerNameExW(ComputerNameDnsHostname, nullptr, &size);
+    std::u16string name(size, u'\0');
+    if (::GetComputerNameExW(ComputerNameDnsHostname, detail::wide_ptr(name), &size) == 0) {
+        return last_os_error().with_context("GetComputerNameExW");
+    }
+    name.resize(size);
+    return utf16_to_utf8(name);
+}
+
 void set_current_thread_name(std::string_view name) {
     const std::u16string wide = utf8_to_utf16(name).value_or(std::u16string());
     ::SetThreadDescription(::GetCurrentThread(), detail::wide_ptr(wide));
