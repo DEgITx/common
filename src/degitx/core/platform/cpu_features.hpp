@@ -1,6 +1,6 @@
 #pragma once
 
-// Private: the few CPU features common dispatches on (CRC in core, SHA and ChaCha20 in crypto).
+// Private: the few CPU features libdegitx dispatches on (CRC in core, SHA and ChaCha20 in crypto).
 // The full CPU description (topology, caches, all ISA extensions) belongs to sys::cpu_info().
 
 namespace degitx::detail {

@@ -1,4 +1,4 @@
-# CMake package of degitx common (ADR 0019), generated from cmake/degitx-config.cmake.in.
+# CMake package of libdegitx (ADR 0019), generated from cmake/degitx-config.cmake.in.
 #
 #   find_package(degitx 0.1 REQUIRED COMPONENTS net json)
 #   target_link_libraries(app PRIVATE degitx::net degitx::json)    # or degitx::common

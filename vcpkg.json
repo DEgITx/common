@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
-  "name": "degitx-common",
+  "name": "libdegitx",
   "version": "0.1.0",
   "description": "Cross-platform C++20 library of reusable primitives",
-  "homepage": "https://github.com/DEgITx/common",
+  "homepage": "https://github.com/DEgITx/libdegitx",
   "license": "MIT",
   "builtin-baseline": "94a541197763a4f449a1b91478df48c0584a6256",
   "dependencies": [

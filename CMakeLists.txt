@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(degitx_common
+project(libdegitx
     VERSION 0.1.0
     DESCRIPTION "Cross-platform C++20 library of reusable primitives"
-    HOMEPAGE_URL "https://github.com/DEgITx/common"
+    HOMEPAGE_URL "https://github.com/DEgITx/libdegitx"
     LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

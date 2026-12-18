@@ -1,7 +1,7 @@
 # Toolchain checks and per-target compiler settings.
 #
 # Every setting here is applied per target through degitx_target_options(). Nothing touches
-# global CMAKE_<LANG>_FLAGS, so including common in another project never changes the
+# global CMAKE_<LANG>_FLAGS, so including libdegitx in another project never changes the
 # consumer's own flags.
 
 include_guard(GLOBAL)

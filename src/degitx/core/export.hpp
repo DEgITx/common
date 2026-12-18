@@ -2,7 +2,7 @@
 
 // Symbol export of the library's API for a shared build (ADR 0020).
 //
-// common is a set of static libraries by default; DEGITX_SHARED (from <degitx/config.hpp>) is 1
+// libdegitx is a set of static libraries by default; DEGITX_SHARED (from <degitx/config.hpp>) is 1
 // when it was built as one shared library, degitx.dll / libdegitx.so / libdegitx.dylib, that
 // holds every component. The macros below are empty in a static build.
 //

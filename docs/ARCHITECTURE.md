@@ -1,6 +1,6 @@
-# degitx common — architecture
+# libdegitx — architecture
 
-`common` is a cross-platform C++20 library of reusable building blocks (namespace `degitx`):
+libdegitx is a cross-platform C++20 library of reusable building blocks (namespace `degitx`):
 foundational types, data structures and algorithms, codecs, and complete shared components.
 It exists so that the same things — error handling, containers, JSON, an event loop,
 sockets, HTTP, logging — are written **once**, tested and benchmarked properly, and
@@ -18,16 +18,16 @@ Decisions that change this document are recorded as ADRs in `docs/adr/`.
 
 ## 1. Scope
 
-**Belongs in common:** anything generic that more than one project needs or plausibly will:
+**Belongs in libdegitx:** anything generic that more than one project needs or plausibly will:
 foundational types, data structures and algorithms, codecs and parsers, OS abstraction,
 async runtime, networking and protocols, logging/metrics, storage wrappers, service hosting.
 
-**Does not belong in common:**
+**Does not belong in libdegitx:**
 - application or domain logic (content items, P2P overlay, game code);
 - protocol logic specific to a single product (Noise handshake of librats, DHT, BitTorrent)
   — it may move here later if it becomes shared.
 
-Code is added to common **when a consumer needs it**, not speculatively.
+Code is added to libdegitx **when a consumer needs it**, not speculatively.
 The plan orders work by what dxdemon needs first.
 
 ---
@@ -95,7 +95,7 @@ Notes:
 ## 4. Repository layout
 
 ```
-common/
+libdegitx/
 ├── CMakeLists.txt                 # project, options, add_subdirectory(src/tests/bench/fuzz)
 ├── CMakePresets.json              # configure/build/test + workflow presets per platform
 ├── vcpkg.json                     # gtest, benchmark; features: tls, zlib, sqlite, bench-baselines
@@ -141,7 +141,7 @@ Both layouts are legitimate (LLVM and Boost split, Abseil, Folly and Chromium `b
 We co-locate because:
 - a component is one directory: header, implementation and its `platform/` code side by side;
   navigation and code review are simpler, and moving or renaming a component is one `git mv`;
-- the main way to consume common is `add_subdirectory` from a submodule, where there is no
+- the main way to consume libdegitx is `add_subdirectory` from a submodule, where there is no
   installed-headers boundary to maintain;
 - the public/private boundary is still explicit, by rule rather than by tree:
   - `platform/` — private; never included from a public header; never installed;
@@ -158,7 +158,7 @@ contains only shipped code and test-only dependencies never leak into component 
 
 ### 4.2 Conventions
 
-- Include root is `src/`. All includes of common headers — **including inside common** —
+- Include root is `src/`. All includes of libdegitx headers — **including inside libdegitx** —
   use angle brackets and the full path: `#include <degitx/net/socket.hpp>`.
   No relative includes.
 - Directory = namespace: `src/degitx/json/` ↔ `degitx::json`. Exception: `core` types live
@@ -521,9 +521,9 @@ and `ws::connect` (ws / wss URLs through `http::Client`) open connections.
 ## 7. Build and quality
 
 - **CMake ≥ 3.25, Ninja, presets.** Flags (warnings-as-errors, `/utf-8`, sanitizers) are applied
-  per target, never via global `CMAKE_CXX_FLAGS`, so common never alters a consumer's flags.
+  per target, never via global `CMAKE_CXX_FLAGS`, so libdegitx never alters a consumer's flags.
   As a subproject, tests/bench/fuzz are off by default.
-- **Dependencies** via vcpkg manifest mode for common's own builds/CI. As a subproject,
+- **Dependencies** via vcpkg manifest mode for libdegitx's own builds/CI. As a subproject,
   packages come from the consumer (`find_package`). The vcpkg baseline is shared with consumers.
 - **Tests:** GTest + GMock, one executable per component, registered with `gtest_discover_tests`.
   `tests/support` provides temp directories, a test clock, loopback helpers and fake servers
@@ -542,13 +542,13 @@ and `ws::connect` (ws / wss URLs through `http::Client`) open connections.
 
 ## 8. Consumption and versioning
 
-- Primary: git submodule + `add_subdirectory(external/common)`, link `degitx::<component>` or
-  `degitx::common`. Consumers pin a commit; updating is a separate "bump common" change.
+- Primary: git submodule + `add_subdirectory(external/libdegitx)`, link `degitx::<component>` or
+  `degitx::common`. Consumers pin a commit; updating is a separate "bump libdegitx" change.
 - Installed: `find_package(degitx 0.1 REQUIRED COMPONENTS ...)` imports the same target names
   (ADR 0019). Needed by consumers that install headers including `<degitx/...>` (librats).
   Versions match on major.minor while 0.x.
-- One common per binary: a library that embeds common adds it only `if(NOT TARGET degitx::core)`,
-  so the top-level project decides which copy is used.
+- One libdegitx per binary: a library that embeds libdegitx adds it only
+  `if(NOT TARGET degitx::core)`, so the top-level project decides which copy is used.
 - A vcpkg port is added when a consumer needs one.
 - Versions are `0.x` until the API settles: no ABI guarantees, breaking changes allowed but
   listed in `CHANGELOG.md` with migration notes.

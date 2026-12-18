@@ -12,6 +12,6 @@
 #cmakedefine01 DEGITX_HAS_COMPRESS
 #cmakedefine01 DEGITX_HAS_SQLITE
 
-// 1 when common was built as one shared library (DEGITX_SHARED, ADR 0020); see
+// 1 when libdegitx was built as one shared library (DEGITX_SHARED, ADR 0020); see
 // <degitx/core/export.hpp>.
 #cmakedefine01 DEGITX_SHARED

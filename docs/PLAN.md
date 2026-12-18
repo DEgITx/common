@@ -1,4 +1,4 @@
-# degitx common — development plan
+# libdegitx — development plan
 
 Architecture and decisions: `docs/ARCHITECTURE.md`. This document orders the work.
 
@@ -127,7 +127,7 @@ A stage (and every change inside it) is done when:
    and add an ADR.
 
 Reference code from `dx`, `ii`, `crest`, `librats` is **input, not source**: designs and
-algorithms are reused, code is rewritten to common's style, API and error model.
+algorithms are reused, code is rewritten to libdegitx's style, API and error model.
 
 ---
 
@@ -186,7 +186,7 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
 
 **Done when:** every CI job is green; the Android test binary runs on a phone via
 `tools/android-test.ps1`; a scratch consumer project builds with
-`add_subdirectory(common)` + `target_link_libraries(x degitx::core)` without inheriting flags.
+`add_subdirectory(libdegitx)` + `target_link_libraries(x degitx::core)` without inheriting flags.
 
 ### Stage 1 — Core (`degitx`)
 
@@ -398,14 +398,14 @@ Fuzz: MIME parser, IMAP response parser. Tests against a fake IMAP server in `te
 
 ### Stage 13 — librats migration
 
-Scoped 2026-12-15. librats moves onto common entirely (C++20, common as a public dependency;
+Scoped 2026-12-15. librats moves onto libdegitx entirely (C++20, libdegitx as a public dependency;
 32-bit Android ABIs stay, through ADR 0018); its own plan is `COMMON_MIGRATION.md` in the librats repository. This stage is what
-common adds for it. Split into steps that can land independently:
+libdegitx adds for it. Split into steps that can land independently:
 
 - **13a install/export** — **done** (ADR 0019): `install()` + `export()`, a `degitx-config.cmake` for
   `find_package(degitx)` with components, versioned; resolves open question 8. librats installs
-  headers that include `<degitx/...>`, so its consumers need common installed. Consumers that
-  embed both (dxdemon + librats) must share one common: `if(NOT TARGET degitx::core)`, in the
+  headers that include `<degitx/...>`, so its consumers need libdegitx installed. Consumers that
+  embed both (dxdemon + librats) must share one libdegitx: `if(NOT TARGET degitx::core)`, in the
   README. Public headers are file sets (`PRIVATE_HEADERS` for the exceptions); the
   `install.stage` / `install.consumer` tests build a consumer against the installed package.
 - **13b iOS** — **done** (P2): presets `ios-arm64-{debug,release}` (device) and
@@ -439,7 +439,7 @@ common adds for it. Split into steps that can land independently:
   (BitTorrent hashes the verbatim info dict); fuzz target `bencode`. 5.5–8.5x faster than
   librats' decoder on its documents. Consumers: librats DHT (KRPC) and BitTorrent.
 
-Not in common: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
+Not in libdegitx: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
 UPnP needs `xml` (stage 8) for robust SOAP / device-description parsing.
 
 ### Stage 14 — Shared containers and estimators

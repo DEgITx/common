@@ -12,7 +12,7 @@ include(CMakePackageConfigHelpers)
 #   <includedir>/degitx/...                                     their public headers + config.hpp
 #   <libdir>/cmake/degitx/degitx-{config,config-version,targets*}.cmake
 # The exported targets are degitx::<component> and degitx::common, the same names as in a build
-# that embeds common with add_subdirectory.
+# that embeds libdegitx with add_subdirectory.
 function(degitx_install_package)
     if(NOT DEGITX_INSTALL)
         return()
@@ -45,7 +45,7 @@ function(degitx_install_package)
     # compatible. The file also rejects a package built for another pointer size.
     write_basic_package_version_file(
         "${PROJECT_BINARY_DIR}/degitx-config-version.cmake"
-        VERSION "${degitx_common_VERSION}"
+        VERSION "${libdegitx_VERSION}"
         COMPATIBILITY SameMinorVersion)
     install(FILES
         "${PROJECT_BINARY_DIR}/degitx-config.cmake"

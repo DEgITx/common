@@ -1,4 +1,4 @@
-# degitx common
+# libdegitx
 
 Cross-platform C++20 library of reusable building blocks, namespace `degitx`, MIT license:
 
@@ -35,8 +35,12 @@ stage (see [`docs/PLAN.md`](docs/PLAN.md)). The API is not stable before 1.0.
 
 Add the repository as a git submodule and link the components you need:
 
+```sh
+git submodule add https://github.com/DEgITx/libdegitx external/libdegitx
+```
+
 ```cmake
-add_subdirectory(external/common)
+add_subdirectory(external/libdegitx)
 target_link_libraries(my_app PRIVATE degitx::core)    # or degitx::common for everything
 ```
 
@@ -44,7 +48,7 @@ target_link_libraries(my_app PRIVATE degitx::core)    # or degitx::common for ev
 #include <degitx/core/version.hpp>
 ```
 
-As a subproject, common builds only its libraries (no tests, benchmarks or fuzzers) and never
+As a subproject, libdegitx builds only its libraries (no tests, benchmarks or fuzzers) and never
 changes the consumer's compiler flags. Optional components need their dependency enabled:
 `DEGITX_WITH_OPENSSL` (tls), `DEGITX_WITH_ZLIB` (compress), `DEGITX_WITH_SQLITE` (sqlite).
 
@@ -56,20 +60,20 @@ find_package(degitx 0.1 REQUIRED COMPONENTS core net)
 target_link_libraries(my_app PRIVATE degitx::net)
 ```
 
-A library that brings common along adds it only when nobody else did, so one binary never links
+A library that brings libdegitx along adds it only when nobody else did, so one binary never links
 two copies:
 
 ```cmake
 if(NOT TARGET degitx::core)
-    add_subdirectory(external/common)
+    add_subdirectory(external/libdegitx)
 endif()
 ```
 
-If that library installs targets that link common, it also sets `DEGITX_INSTALL=ON` (install
+If that library installs targets that link libdegitx, it also sets `DEGITX_INSTALL=ON` (install
 rules are off in a subproject) and calls `find_dependency(degitx 0.1)` in its package config.
 See [ADR 0019](docs/adr/0019-install-and-package.md).
 
-common is static by default. `DEGITX_SHARED=ON` (experimental, no install rules yet) builds every
+libdegitx is static by default. `DEGITX_SHARED=ON` (experimental, no install rules yet) builds every
 component into one shared library, `degitx`, with the same target names; the public headers mark
 their exports with `DEGITX_API`. See [ADR 0020](docs/adr/0020-shared-library-exports.md).
 

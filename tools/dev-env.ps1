@@ -1,4 +1,4 @@
-# Prepares the current PowerShell session for building degitx common on Windows.
+# Prepares the current PowerShell session for building libdegitx on Windows.
 #
 # Usage (dot-source it, so the environment stays in your session):
 #   . tools/dev-env.ps1             # x64 target: windows-msvc-*, windows-clangcl-* presets

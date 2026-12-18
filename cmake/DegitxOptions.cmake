@@ -1,8 +1,8 @@
-# Build options of degitx common.
+# Build options of libdegitx.
 #
-# When common is the top-level project (its own development and CI), tests are on and warnings
+# When libdegitx is the top-level project (its own development and CI), tests are on and warnings
 # are errors. As a subproject (add_subdirectory from a consumer) everything optional is off, so
-# a consumer gets only the libraries and none of common's test/bench dependencies.
+# a consumer gets only the libraries and none of libdegitx's test/bench dependencies.
 
 include_guard(GLOBAL)
 
@@ -12,13 +12,13 @@ option(DEGITX_BUILD_FUZZ "Build libFuzzer targets (Clang only)" OFF)
 option(DEGITX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ${PROJECT_IS_TOP_LEVEL})
 option(DEGITX_CLANG_TIDY "Run clang-tidy on library components while building" OFF)
 # Install rules and the find_package(degitx) package (ADR 0019). Off as a subproject: a consumer
-# that embeds common and installs targets linking it turns this on, because its export set then
-# references common's targets.
+# that embeds libdegitx and installs targets linking it turns this on, because its export set then
+# references libdegitx's targets.
 option(DEGITX_INSTALL "Generate install rules and the degitx CMake package" ${PROJECT_IS_TOP_LEVEL})
 # Experimental (ADR 0020): every component in one shared library, degitx, instead of one static
 # library each. It proves the DEGITX_API markup of the headers (<degitx/core/export.hpp>); it has
 # no install rules yet.
-option(DEGITX_SHARED "Build common as one shared library (experimental)" OFF)
+option(DEGITX_SHARED "Build libdegitx as one shared library (experimental)" OFF)
 
 set(DEGITX_SANITIZE "" CACHE STRING
     "Sanitizers for all degitx targets: a list of address, undefined, thread")

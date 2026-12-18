@@ -5,6 +5,15 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- The repository is renamed from `common` to `libdegitx` (github.com/DEgITx/libdegitx; the old
+  URL redirects). The CMake project is `libdegitx` (was `degitx_common`), so its variables are
+  `libdegitx_VERSION`, `libdegitx_SOURCE_DIR` and so on; the vcpkg manifest name is `libdegitx`.
+  Target names (`degitx::<component>`, `degitx::common`), the package (`find_package(degitx)`),
+  the namespace and include paths are unchanged. Migration: point the submodule at the new URL
+  (`git config -f .gitmodules submodule.<name>.url https://github.com/DEgITx/libdegitx`,
+  `git submodule sync`), optionally move it to `external/libdegitx`, and replace any use of
+  `degitx_common_*` variables.
+
 - New component `bencode` (`degitx::bencode`, BEP 3), for librats' DHT and BitTorrent:
   `decode()` builds a zero-copy index of the input in one pass (8 bytes per value, a reusable
   `Document`, limits on depth, value count and size; dictionary keys accepted in any order,
