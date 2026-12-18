@@ -28,6 +28,7 @@
 //
 // Thread-safety: none (one connection, one thread). Bounds are DEGITX_CHECKed.
 
+#include <degitx/core/assert.hpp>
 #include <degitx/core/export.hpp>
 
 #include <cstddef>
@@ -72,8 +73,14 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return end_ - start_; }
     [[nodiscard]] bool empty() const noexcept { return start_ == end_; }
 
-    // Drops `bytes` from the front.
-    DEGITX_API void consume(std::size_t bytes);
+    // Drops `bytes` from the front. Inline: a parser calls it once per message.
+    void consume(std::size_t bytes) {
+        DEGITX_CHECK_MSG(bytes <= size(), "consume({}) past the data ({})", bytes, size());
+        start_ += bytes;
+        if (start_ == end_) {
+            drained();
+        }
+    }
 
     // Moves the data to the front (prepare() does it when needed).
     DEGITX_API void compact() noexcept;
@@ -93,6 +100,7 @@ public:
     [[nodiscard]] std::size_t watermark() const noexcept { return watermark_; }
 
 private:
+    DEGITX_API void drained();
     DEGITX_API void make_room(std::size_t bytes);
     DEGITX_API void grow_to(std::size_t capacity);
     DEGITX_API void reallocate(std::size_t capacity);

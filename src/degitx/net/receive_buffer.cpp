@@ -70,13 +70,8 @@ void ReceiveBuffer::commit(std::size_t bytes) {
     received_since_decay_ = true;
 }
 
-void ReceiveBuffer::consume(std::size_t bytes) {
-    DEGITX_CHECK_MSG(bytes <= size(), "consume({}) past the data ({})", bytes, size());
-    start_ += bytes;
-    if (start_ != end_) {
-        return;
-    }
-    // Drained, the common case: rewinding keeps the steady state free of copies.
+void ReceiveBuffer::drained() {
+    // Rewinding keeps the steady state free of copies.
     start_ = 0;
     end_ = 0;
     sample_usage();

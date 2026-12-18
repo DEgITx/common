@@ -6,11 +6,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <limits>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -33,6 +36,11 @@ void put(ReceiveBuffer& buffer, std::string_view text) {
     ASSERT_GE(space.size(), text.size());
     std::memcpy(space.data(), text.data(), text.size());
     buffer.commit(text.size());
+}
+
+// The data of `buffer` as text.
+std::string text_of(const ReceiveBuffer& buffer) {
+    return std::string(buffer.text());
 }
 
 // Everything queued in `buffer`, in order, as text.
@@ -145,6 +153,85 @@ TEST(ReceiveBufferTest, DecayKeepsAStalledPartialMessage) {
     EXPECT_LT(buffer.capacity(), std::size_t{512} * 1024);
 }
 
+// What a connection relies on to avoid the growth steps: it knows the message size from its
+// length prefix and asks for the rest of the message.
+TEST(ReceiveBufferTest, AskingForTheWholeMessageAllocatesOnce) {
+    constexpr std::size_t kMessage = std::size_t{1} << 20U;
+    ReceiveBuffer buffer;
+    std::size_t allocations = 0;
+    std::size_t capacity = 0;
+    while (buffer.size() < kMessage) {
+        const std::span<std::byte> space = buffer.prepare(kMessage - buffer.size());
+        const std::size_t read = (std::min)(std::size_t{16} * 1024, space.size());
+        std::memset(space.data(), 'x', read);
+        buffer.commit(read);
+        if (buffer.capacity() != capacity) {
+            capacity = buffer.capacity();
+            ++allocations;
+        }
+    }
+    EXPECT_EQ(allocations, 1U);
+}
+
+// A reader offers a fixed chunk however small the messages are. Judged by the bytes that arrive,
+// the buffer would shrink below the chunk and grow back on every message.
+TEST(ReceiveBufferTest, SmallMessagesReadInBigChunksKeepTheAllocation) {
+    constexpr std::size_t kChunk = std::size_t{64} * 1024;
+    ReceiveBuffer buffer;
+    for (int i = 0; i < 200; ++i) {
+        ASSERT_GE(buffer.prepare(kChunk).size(), kChunk);
+        const std::size_t capacity = buffer.capacity();
+        buffer.commit(100);
+        buffer.consume(100);
+        ASSERT_EQ(buffer.capacity(), capacity) << "message " << i;
+    }
+}
+
+// Shrinking a mostly full buffer would copy its data for a small gain, and the next byte would
+// copy it again to grow back.
+TEST(ReceiveBufferTest, DecayLeavesAMostlyFullBufferAlone) {
+    ReceiveBuffer buffer;
+    put(buffer, std::string(std::size_t{64} * 1024, 'x'));
+    put(buffer, "x");
+    const std::size_t capacity = buffer.capacity();
+    for (int cycle = 0; cycle < 20; ++cycle) {
+        for (int tick = 0; tick < 3; ++tick) {
+            buffer.decay();
+        }
+        put(buffer, "x");
+        ASSERT_EQ(buffer.capacity(), capacity) << "cycle " << cycle;
+    }
+}
+
+TEST(ReceiveBufferTest, MatchesAStreamUnderRandomTraffic) {
+    std::minstd_rand random(1234);
+    const auto below = [&random](std::size_t limit) {
+        return random() % limit;
+    };
+    ReceiveBuffer buffer;
+    std::string reference;
+    char next = 0;
+    for (int round = 0; round < 2000; ++round) {
+        std::string arrived(below(5000), '\0');
+        for (char& c : arrived) {
+            c = next++;
+        }
+        put(buffer, arrived);
+        reference += arrived;
+        const std::size_t parsed = below(buffer.size() + 1);
+        buffer.consume(parsed);
+        reference.erase(0, parsed);
+        if (round % 7 == 0) {
+            buffer.compact();
+        }
+        if (round % 5 == 0) {
+            buffer.decay();
+        }
+        ASSERT_EQ(text_of(buffer), reference) << "round " << round;
+        ASSERT_LE(buffer.size(), buffer.capacity());
+    }
+}
+
 TEST(ReceiveBufferTest, ClearResetAndMove) {
     ReceiveBuffer buffer;
     put(buffer, "data");
@@ -191,7 +278,25 @@ TEST(SendBufferTest, PacksSmallCopiesIntoOneChunk) {
     EXPECT_EQ(buffer.chunk_count(), 1U);
     EXPECT_EQ(buffer.size(), 27U);
     EXPECT_EQ(contents(buffer), "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
-    EXPECT_EQ(buffer.allocated(), SendBuffer::kChunkCapacity);
+    EXPECT_EQ(buffer.allocated(), SendBuffer::kMinChunkCapacity);
+}
+
+TEST(SendBufferTest, BlocksGrowOnlyForARunOfSmallMessages) {
+    // A header in front of each large message: each needs a block of its own, a small one.
+    SendBuffer messages;
+    for (int i = 0; i < 10; ++i) {
+        messages.append(std::string_view("header"));
+        messages.append(std::vector<std::byte>(16384));
+    }
+    EXPECT_EQ(messages.chunk_count(), 20U);
+    EXPECT_EQ(messages.allocated(), 10 * (16384 + SendBuffer::kMinChunkCapacity));
+
+    SendBuffer burst;
+    for (int i = 0; i < 50; ++i) {
+        burst.append(std::string(100, 'x'));
+    }
+    EXPECT_EQ(burst.chunk_count(), 2U);
+    EXPECT_EQ(burst.allocated(), SendBuffer::kMinChunkCapacity + SendBuffer::kChunkCapacity);
 }
 
 TEST(SendBufferTest, AdoptsLargeStringsAndVectors) {
@@ -218,6 +323,36 @@ TEST(SendBufferTest, AdoptsLargeStringsAndVectors) {
     buffer.append(std::vector<std::byte>(3, std::byte{'!'}));
     EXPECT_EQ(buffer.chunk_count(), 4U);
     EXPECT_TRUE(contents(buffer).ends_with("tail!!!"));
+    buffer.append(std::vector<std::uint8_t>(2, std::uint8_t{'?'}));
+    EXPECT_EQ(buffer.chunk_count(), 4U);
+
+    std::vector<std::uint8_t> octets(3000, std::uint8_t{'d'});
+    const std::uint8_t* octets_data = octets.data();
+    buffer.append(std::move(octets));
+    ASSERT_EQ(buffer.gather(slices), 5U);
+    EXPECT_EQ(reinterpret_cast<const std::uint8_t*>(slices[4].data()), octets_data);
+    EXPECT_TRUE(contents(buffer).ends_with("tail!!!??" + std::string(3000, 'd')));
+}
+
+// Adopted storage usually has free capacity. It was counted when queued but only the bytes were
+// dropped when sent, so allocated() grew for the life of the connection until it crossed the
+// high-water mark of a peer that kept up.
+TEST(SendBufferTest, AllocatedForgetsTheWholeAdoptedStorage) {
+    SendBuffer buffer;
+    for (int i = 0; i < 100; ++i) {
+        std::string text(2000, 'a');
+        text.reserve(6000);
+        std::vector<std::byte> bytes(2000);
+        bytes.reserve(6000);
+        std::vector<std::uint8_t> octets(2000);
+        octets.reserve(6000);
+        buffer.append(std::move(text));
+        buffer.append(std::move(bytes));
+        buffer.append(std::move(octets));
+        EXPECT_GE(buffer.allocated(), 18000U);
+        buffer.pop_front(6000);
+        ASSERT_EQ(buffer.allocated(), 0U) << "round " << i;
+    }
 }
 
 TEST(SendBufferTest, PopFrontAcrossChunks) {
@@ -275,16 +410,75 @@ TEST(SendBufferTest, ReusesADrainedBlock) {
     SendBuffer buffer;
     buffer.append(std::string_view("ping"));
     buffer.pop_front(4);
-    EXPECT_EQ(buffer.allocated(), SendBuffer::kChunkCapacity); // kept as the spare
+    EXPECT_EQ(buffer.allocated(), SendBuffer::kMinChunkCapacity); // kept as the spare
     buffer.append(std::string_view("pong"));
-    EXPECT_EQ(buffer.allocated(), SendBuffer::kChunkCapacity); // and reused
+    EXPECT_EQ(buffer.allocated(), SendBuffer::kMinChunkCapacity); // and reused
     EXPECT_EQ(contents(buffer), "pong");
 
     // A payload-sized block is not kept.
     buffer.pop_front(4);
     buffer.append(std::span<const std::byte>(std::vector<std::byte>(100000)));
     buffer.pop_front(100000);
-    EXPECT_EQ(buffer.allocated(), SendBuffer::kChunkCapacity);
+    EXPECT_EQ(buffer.allocated(), SendBuffer::kMinChunkCapacity);
+}
+
+TEST(SendBufferTest, DecayFreesAnIdleBuffer) {
+    SendBuffer buffer;
+    buffer.append(std::string_view("ping"));
+    buffer.decay();
+    buffer.decay(); // pending data is kept, however long it waits
+    EXPECT_EQ(contents(buffer), "ping");
+    buffer.append(std::string_view("pong"));
+    buffer.pop_front(8);
+    buffer.decay(); // used since the previous tick
+    EXPECT_EQ(buffer.allocated(), SendBuffer::kMinChunkCapacity);
+    buffer.decay();
+    EXPECT_EQ(buffer.allocated(), 0U);
+    buffer.append(std::string_view("again"));
+    EXPECT_EQ(contents(buffer), "again");
+}
+
+TEST(SendBufferTest, MatchesAStreamUnderRandomTraffic) {
+    std::minstd_rand random(7);
+    const auto below = [&random](std::size_t limit) {
+        return random() % limit;
+    };
+    SendBuffer buffer;
+    std::string reference;
+    char next = 0;
+    for (int round = 0; round < 2000; ++round) {
+        std::string message(below(6000), '\0');
+        for (char& c : message) {
+            c = next++;
+        }
+        reference += message;
+        switch (below(4)) {
+        case 0:
+            buffer.append(std::string_view(message));
+            break;
+        case 1:
+            buffer.append(std::vector<std::uint8_t>(message.begin(), message.end()));
+            break;
+        case 2:
+            if (const std::span<std::byte> slot = buffer.append_slot(message.size());
+                !slot.empty()) {
+                std::memcpy(slot.data(), message.data(), message.size());
+            }
+            break;
+        default:
+            buffer.append(std::move(message));
+            break;
+        }
+        const std::size_t sent = below(buffer.size() + 1);
+        buffer.pop_front(sent);
+        reference.erase(0, sent);
+        if (round % 5 == 0) {
+            buffer.decay();
+        }
+        ASSERT_EQ(buffer.size(), reference.size()) << "round " << round;
+        ASSERT_EQ(contents(buffer), reference) << "round " << round;
+        ASSERT_GE(buffer.allocated(), buffer.size()) << "round " << round;
+    }
 }
 
 TEST(SendBufferTest, BacklogThatNeverDrains) {

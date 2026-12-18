@@ -14,6 +14,15 @@ Versions are `0.x` until the API settles; consumers pin commits.
   `git submodule sync`), optionally move it to `external/libdegitx`, and replace any use of
   `degitx_common_*` variables.
 
+- `net`: `SendBuffer::allocated()` no longer grows with every adopted string or vector that has
+  free capacity: the capacity was counted when the chunk was queued, only its size was dropped when
+  it was sent, so a high-water mark on `allocated()` would in time close a connection that kept up.
+  New: `SendBuffer::append(std::vector<std::uint8_t>&&)`, and `SendBuffer::decay()`, which frees
+  the block an idle connection keeps for reuse (the counterpart of `ReceiveBuffer::decay()`).
+  The first block for small copies is 1 KiB (was 4 KiB, which a header in front of every 16 KiB
+  payload wasted), the next ones 4 KiB. `ReceiveBuffer::consume()` is inline.
+  For librats, whose transports move onto these buffers.
+
 - New component `bencode` (`degitx::bencode`, BEP 3), for librats' DHT and BitTorrent:
   `decode()` builds a zero-copy index of the input in one pass (8 bytes per value, a reusable
   `Document`, limits on depth, value count and size; dictionary keys accepted in any order,

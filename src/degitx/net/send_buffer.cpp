@@ -21,7 +21,8 @@ constexpr std::size_t kMaxRetainedSlots = 64;
 // gather() views point into chunk storage while the vector of chunks may grow: growth must move
 // chunks (never copy them), or the storage would be reallocated under the views.
 static_assert(std::is_nothrow_move_constructible_v<
-              std::variant<std::unique_ptr<std::byte[]>, std::string, std::vector<std::byte>>>);
+              std::variant<std::unique_ptr<std::byte[]>, std::string, std::vector<std::byte>,
+                           std::vector<std::uint8_t>>>);
 
 SendBuffer::SendBuffer(SendBuffer&& other) noexcept
     : chunks_(std::move(other.chunks_)),
@@ -29,7 +30,8 @@ SendBuffer::SendBuffer(SendBuffer&& other) noexcept
       pending_(std::exchange(other.pending_, 0)),
       allocated_(std::exchange(other.allocated_, 0)),
       spare_(std::move(other.spare_)),
-      spare_capacity_(std::exchange(other.spare_capacity_, 0)) {
+      spare_capacity_(std::exchange(other.spare_capacity_, 0)),
+      queued_since_decay_(std::exchange(other.queued_since_decay_, false)) {
     other.clear();
 }
 
@@ -41,6 +43,7 @@ SendBuffer& SendBuffer::operator=(SendBuffer&& other) noexcept {
         allocated_ = std::exchange(other.allocated_, 0);
         spare_ = std::move(other.spare_);
         spare_capacity_ = std::exchange(other.spare_capacity_, 0);
+        queued_since_decay_ = std::exchange(other.queued_since_decay_, false);
         other.clear();
     }
     return *this;
@@ -59,15 +62,8 @@ void SendBuffer::append(std::string&& text) {
         append(std::string_view(text));
         return;
     }
-    Chunk chunk;
-    chunk.size = text.size();
-    chunk.capacity = text.size();
-    allocated_ += text.capacity();
     // Large enough to live on the heap, so moving the string keeps its bytes in place.
-    chunk.owner = std::move(text);
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    chunk.data = reinterpret_cast<std::byte*>(std::get<std::string>(chunk.owner).data());
-    push(std::move(chunk));
+    adopt(std::move(text));
 }
 
 void SendBuffer::append(std::vector<std::byte>&& bytes) {
@@ -75,13 +71,30 @@ void SendBuffer::append(std::vector<std::byte>&& bytes) {
         append(std::span<const std::byte>(bytes));
         return;
     }
+    adopt(std::move(bytes));
+}
+
+void SendBuffer::append(std::vector<std::uint8_t>&& bytes) {
+    if (bytes.size() < kMinAdoptedSize) {
+        append(std::as_bytes(std::span(bytes)));
+        return;
+    }
+    adopt(std::move(bytes));
+}
+
+template <class Bytes>
+void SendBuffer::adopt(Bytes&& bytes) {
+    static_assert(!std::is_lvalue_reference_v<Bytes>);
     Chunk chunk;
     chunk.size = bytes.size();
-    chunk.capacity = bytes.size();
-    allocated_ += bytes.capacity();
-    chunk.owner = std::move(bytes);
-    chunk.data = std::get<std::vector<std::byte>>(chunk.owner).data();
-    push(std::move(chunk));
+    // The whole allocation: what allocated() counts here is what it drops when the chunk is sent.
+    chunk.capacity = bytes.capacity();
+    chunk.owner = std::forward<Bytes>(bytes);
+    chunk.data = std::as_writable_bytes(std::span(std::get<Bytes>(chunk.owner))).data();
+    pending_ += chunk.size;
+    allocated_ += chunk.capacity;
+    queued_since_decay_ = true;
+    chunks_.push_back(std::move(chunk));
 }
 
 std::span<std::byte> SendBuffer::append_slot(std::size_t size) {
@@ -95,6 +108,7 @@ std::span<std::byte> SendBuffer::append_slot(std::size_t size) {
     std::byte* const at = chunk->data + chunk->size;
     chunk->size += size;
     pending_ += size;
+    queued_since_decay_ = true;
     return {at, size};
 }
 
@@ -110,26 +124,26 @@ SendBuffer::Chunk* SendBuffer::packable_tail(std::size_t bytes) noexcept {
 }
 
 SendBuffer::Chunk& SendBuffer::new_block(std::size_t bytes) {
-    Chunk chunk;
-    if (spare_ && spare_capacity_ >= bytes) {
-        chunk.capacity = std::exchange(spare_capacity_, 0);
-        chunk.owner = std::move(spare_);
-        spare_ = nullptr;
+    Block block;
+    std::size_t capacity = 0;
+    if (spare_capacity_ >= bytes) {
+        block = std::move(spare_);
+        capacity = std::exchange(spare_capacity_, 0);
     } else {
-        // A small message opens a block with room for those behind it; a large one is sized
-        // exactly.
-        chunk.capacity = std::max(bytes, kChunkCapacity);
-        chunk.owner = std::make_unique_for_overwrite<std::byte[]>(chunk.capacity);
+        // A small message opens a block with room for those behind it (more when the last block
+        // was filled by such messages); a large one is sized exactly.
+        const bool packing =
+            head_ != chunks_.size() && std::holds_alternative<Block>(chunks_.back().owner);
+        capacity = std::max(bytes, packing ? kChunkCapacity : kMinChunkCapacity);
+        block = std::make_unique_for_overwrite<std::byte[]>(capacity);
     }
-    chunk.data = std::get<Block>(chunk.owner).get();
-    allocated_ += chunk.capacity;
-    chunks_.push_back(std::move(chunk));
-    return chunks_.back();
-}
-
-void SendBuffer::push(Chunk chunk) {
-    pending_ += chunk.size;
-    chunks_.push_back(std::move(chunk));
+    // Filled in place: this runs for every message of a connection that keeps up.
+    Chunk& chunk = chunks_.emplace_back();
+    chunk.data = block.get();
+    chunk.capacity = capacity;
+    std::get<Block>(chunk.owner) = std::move(block);
+    allocated_ += capacity;
+    return chunk;
 }
 
 std::size_t SendBuffer::gather(std::span<ConstBuffer> out, std::size_t max_bytes) const noexcept {
@@ -185,10 +199,12 @@ void SendBuffer::release_front_chunk() noexcept {
             spare_ = std::move(*block);
             spare_capacity_ = chunk.capacity;
         }
+        // Free now rather than when the slot is reclaimed: allocated() must not count it, and the
+        // memory must not outlive that count.
+        block->reset();
+    } else {
+        chunk.owner = Block();
     }
-    // Free now rather than when the slot is reclaimed: allocated() must not count it, and the
-    // memory must not outlive that count.
-    chunk.owner = Block();
     chunk.data = nullptr;
 }
 
@@ -215,6 +231,13 @@ void SendBuffer::reclaim_slots() {
     }
 }
 
+void SendBuffer::decay() noexcept {
+    if (std::exchange(queued_since_decay_, false) || !empty()) {
+        return;
+    }
+    clear();
+}
+
 void SendBuffer::clear() noexcept {
     std::vector<Chunk>().swap(chunks_);
     head_ = 0;
@@ -222,6 +245,7 @@ void SendBuffer::clear() noexcept {
     allocated_ = 0;
     spare_.reset();
     spare_capacity_ = 0;
+    queued_since_decay_ = false;
 }
 
 } // namespace degitx::net

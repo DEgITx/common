@@ -155,9 +155,11 @@ async::Task<Status> serve(async::EventLoop& loop) {
     keeps its bytes.
   - Benchmark: prepare, commit and consume of a 16 KiB read take 6.4 ns.
 - **`SendBuffer`**: a chain of chunks.
-  - Small copies are packed into one 4 KiB block. Strings and vectors of 1 KiB or more are taken
-    over without a copy. `append_slot` builds a message in place.
-  - One drained small block is kept for reuse.
+  - Small copies are packed into a 1 KiB block, then 4 KiB blocks while they keep coming.
+    Strings and vectors of 1 KiB or more are taken over without a copy. `append_slot` builds a
+    message in place.
+  - One drained small block is kept for reuse; `decay()`, called from a periodic timer, frees it
+    once the connection is idle.
   - `gather` describes the front of the queue as buffers for a vectored write, and `pop_front`
     drops what was sent in O(1).
   - `size()` is what is pending and `allocated()` is the memory held, so a high-water mark should

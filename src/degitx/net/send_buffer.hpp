@@ -4,7 +4,7 @@
 //
 //   net::SendBuffer out;
 //   out.append(header);                       // small copies are packed into one chunk
-//   out.append(std::move(body));              // a large std::string is taken over, not copied
+//   out.append(std::move(body));              // a large string or vector is taken over, not copied
 //   DEGITX_CO_TRY(co_await socket.write_all(out));   // gather() + one writev per round
 //
 //      chunks:  [ sent | pending ] → [ pending ] → [ pending ]
@@ -20,7 +20,8 @@
 //
 // Memory: size() is what is still to be sent; allocated() is what the chain holds (more: a
 // partially sent chunk keeps its whole block, packed chunks their free space). A high-water mark
-// against a peer that stops reading should watch allocated().
+// against a peer that stops reading should watch allocated(). decay(), called from a periodic
+// timer, frees what an idle connection keeps for reuse.
 //
 // gather() views stay valid until the next pop_front() or clear(): appending never moves bytes
 // already queued.
@@ -31,6 +32,7 @@
 #include <degitx/net/io.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -42,7 +44,10 @@ namespace degitx::net {
 
 class SendBuffer {
 public:
-    // The block opened for small copies; later small copies are packed into its free space.
+    // Blocks opened for small copies; later small copies are packed into their free space. The
+    // first is small: it may hold only the header of a large message, or one message on an idle
+    // connection. The block after a full one is larger, as there is a run of small messages.
+    static constexpr std::size_t kMinChunkCapacity = 1024;
     static constexpr std::size_t kChunkCapacity = 4096;
     // Owned strings and vectors smaller than this are copied (packed) instead of taken over.
     static constexpr std::size_t kMinAdoptedSize = 1024;
@@ -64,6 +69,7 @@ public:
     // Queues `text` / `bytes`, taking over their storage (copied if small).
     DEGITX_API void append(std::string&& text);
     DEGITX_API void append(std::vector<std::byte>&& bytes);
+    DEGITX_API void append(std::vector<std::uint8_t>&& bytes);
 
     // Queues `size` bytes of uninitialized space and returns it, to be filled before the next
     // gather() or front(). Packed like a copy.
@@ -87,6 +93,10 @@ public:
     [[nodiscard]] std::size_t allocated() const noexcept { return allocated_ + spare_capacity_; }
     [[nodiscard]] std::size_t chunk_count() const noexcept { return chunks_.size() - head_; }
 
+    // An idle tick: if nothing is queued and nothing was since the previous one, frees the block
+    // and the slots kept for reuse.
+    DEGITX_API void decay() noexcept;
+
     // Drops everything and frees all memory.
     DEGITX_API void clear() noexcept;
 
@@ -94,13 +104,14 @@ private:
     using Block = std::unique_ptr<std::byte[]>;
     // What keeps a chunk's bytes alive. Moving it never moves the bytes (heap storage only), so
     // views from gather() survive the growth of the chunk vector.
-    using Owner = std::variant<Block, std::string, std::vector<std::byte>>;
+    using Owner =
+        std::variant<Block, std::string, std::vector<std::byte>, std::vector<std::uint8_t>>;
 
     struct Chunk {
         Owner owner;
         std::byte* data = nullptr;
         std::size_t size = 0;     // bytes queued in the chunk
-        std::size_t capacity = 0; // bytes it can hold (packing goes up to here)
+        std::size_t capacity = 0; // bytes it holds; a block is packed up to here
         std::size_t sent = 0;
     };
 
@@ -108,7 +119,9 @@ private:
     [[nodiscard]] DEGITX_API Chunk* packable_tail(std::size_t bytes) noexcept;
     // A new block chunk of at least `bytes` (the reused block if it fits).
     [[nodiscard]] DEGITX_API Chunk& new_block(std::size_t bytes);
-    DEGITX_API void push(Chunk chunk);
+    // Queues `bytes` without copying them.
+    template <class Bytes>
+    void adopt(Bytes&& bytes);
     DEGITX_API void release_front_chunk() noexcept;
     DEGITX_API void reclaim_slots();
 
@@ -120,6 +133,7 @@ private:
     std::size_t allocated_ = 0; // capacity of the live chunks
     Block spare_;               // one drained block, kept for reuse
     std::size_t spare_capacity_ = 0;
+    bool queued_since_decay_ = false;
 };
 
 } // namespace degitx::net
