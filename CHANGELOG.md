@@ -37,7 +37,8 @@ Versions are `0.x` until the API settles; consumers pin commits.
     Integer lookups in a small table that fits in cache are about 1 ns slower (2.6 vs 1.6 ns for
     a hit). That is after removing MSVC code-generation traps from the lookup: a `/GS` stack
     cookie, a lookup not inlined, and a store-forwarding stall in `find()`. Without those fixes a
-    small-table hit took 3.4 ns and a miss 3.1 ns.
+    small-table hit took 3.4 ns and a miss 3.1 ns. With GCC 15 and libstdc++ on Linux x86 it is
+    faster in every benchmark, small tables included (2.0 vs 3.4 ns for a hit).
   - `SlotMap<T>`: objects addressed by 8-byte generational keys that stop matching once the
     object is erased; 2.3-5.5x faster lookups and 9x faster churn than an id-keyed
     `std::unordered_map`.

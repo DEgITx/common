@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -77,10 +78,12 @@ Task<Status> talk(http::Client* client, std::string url) {
     for (int i = 0; i < kMessages; ++i) {
         messages.push_back(message_number(i));
     }
-    auto [sent, received] =
+    // Not unpacked with a structured binding: GCC 15 (-O3) then warns (-Wmaybe-uninitialized)
+    // that the coroutine frame's cleanup reads the awaited tuple before it is built.
+    auto results =
         co_await async::when_all(send_all(&ws, &messages), receive_echoes(&ws, &messages));
-    DEGITX_CO_TRY(sent);
-    DEGITX_CO_TRY(received);
+    DEGITX_CO_TRY(std::get<0>(results));
+    DEGITX_CO_TRY(std::get<1>(results));
     co_return co_await ws.close();
 }
 

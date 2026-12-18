@@ -61,7 +61,14 @@ public:
         if (value && size > old_size && old_size % kWordBits != 0) {
             words_.back() |= ~Word{0} << (old_size % kWordBits); // the rest of the old last word
         }
-        words_.resize(word_count(size), value ? ~Word{0} : Word{0});
+        // Grown with insert, not resize(n, value): GCC 15 (-O3) inlines resize's reallocation
+        // into a caller that knows the size and warns (-Warray-bounds) about a copy past the end.
+        const std::size_t new_words = word_count(size);
+        if (new_words > words_.size()) {
+            words_.insert(words_.end(), new_words - words_.size(), value ? ~Word{0} : Word{0});
+        } else {
+            words_.resize(new_words);
+        }
         size_ = size;
         clear_unused_bits();
     }

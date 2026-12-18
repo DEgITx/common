@@ -198,7 +198,28 @@ with about half the keys fitting; `ExpiringMap` insert plus periodic expire is 4
   because the plain hit benchmark looks keys up in insertion order, the order of `std`'s
   nodes in memory, which the prefetcher rewards (on x86, 1 000 000 keys: 23.3 ns in order,
   30.9 shuffled; ours 14.4 / 15.0). SWAR remains for 32-bit ARM and other targets without
-  SSE2 or AArch64 NEON. GCC on Linux x86 is still to be measured.
+  SSE2 or AArch64 NEON.
+- GCC on Linux x86 (GCC 15.2, libstdc++, `linux-gcc-release`, Intel Core Ultra 7 265KF in a
+  VirtualBox guest, pinned with `taskset -c 3`, median of 5, CV under 1%) runs the same SSE2
+  group, and the table wins every row, the small in-cache lookups included:
+
+  | Benchmark (GCC, x86-64) | `std` | ours |
+  |---|---|---|
+  | insert 1000 / 100 000 `uint64` keys | 23.6 µs / 5.69 ms | 14.3 µs / 1.25 ms |
+  | lookup hit, 1000 / 1 000 000 keys | 3.37 / 26.7 | 1.97 / 14.3 |
+  | lookup hit in shuffled order, 1000 / 1 000 000 keys | 3.39 / 32.5 | 1.83 / 13.7 |
+  | lookup miss, 1000 / 1 000 000 keys | 4.35 / 8.27 | 1.42 / 1.70 |
+  | churn, 1000 / 30 000 live | 35.5 / 39.1 | 18.2 / 7.76 |
+  | iterate 100 000 elements | 596 µs | 85.6 µs |
+  | insert 10 000 URL-like string keys | 819 µs | 498 µs |
+  | string lookup hit, 1000 / 100 000 keys | 12.6 / 30.3 | 8.14 / 15.2 |
+  | string lookup miss, 100 000 keys | 14.6 | 5.78 |
+  | set: insert + contains, 10 000 keys | 496 µs | 134 µs |
+
+  libstdc++ also sizes its buckets to primes and takes the hash modulo the bucket count on
+  every lookup, which is likely why the 1 ns that MSVC's `std` gains in small tables does
+  not appear here. The host is virtualized, so the absolute times are approximate; the
+  ratios are what to compare.
 - Follow-ups:
   - `EventLoop`'s registration table (slot plus generation) can move onto `SlotMap`.
   - librats replaces `Bitfield`, `RangeSet`, its hand-written EWMAs and BBR filters, and its
