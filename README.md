@@ -1,6 +1,6 @@
 # libdegitx
 
-Cross-platform C++20 library of reusable building blocks, namespace `degitx`, MIT license:
+Cross-platform C++20 library of reusable building blocks and common code, namespace `degitx`, MIT license:
 
 - **Foundations** — error model and `Result<T>`, data structures (containers, lock-free queues,
   arenas), byte I/O, text and time utilities;
