@@ -9,6 +9,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -81,6 +82,30 @@ void BM_IntLookupHit(benchmark::State& state) {
 }
 BENCHMARK(BM_IntLookupHit<StdIntMap>)->Arg(1000)->Arg(1000000);
 BENCHMARK(BM_IntLookupHit<OurIntMap>)->Arg(1000)->Arg(1000000);
+
+// Lookups in an order unrelated to insertion. In BM_IntLookupHit the keys come in insertion
+// order, which is also the order of std's nodes in memory: in a large table the prefetcher then
+// hides std's node misses, which a real lookup pattern does not.
+template <class Map>
+void BM_IntLookupHitShuffled(benchmark::State& state) {
+    const auto keys = random_keys(static_cast<std::size_t>(state.range(0)), 2);
+    Map map;
+    for (const std::uint64_t key : keys) {
+        map[key] = key;
+    }
+    auto order = keys;
+    std::shuffle(order.begin(), order.end(), degitx::Xoshiro256PlusPlus(12));
+    std::size_t i = 0;
+    std::uint64_t sum = 0;
+    for (auto _ : state) {
+        sum += map.find(order[i])->second;
+        i = i + 1 == order.size() ? 0 : i + 1;
+    }
+    benchmark::DoNotOptimize(sum);
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_IntLookupHitShuffled<StdIntMap>)->Arg(1000)->Arg(1000000);
+BENCHMARK(BM_IntLookupHitShuffled<OurIntMap>)->Arg(1000)->Arg(1000000);
 
 template <class Map>
 void BM_IntLookupMiss(benchmark::State& state) {

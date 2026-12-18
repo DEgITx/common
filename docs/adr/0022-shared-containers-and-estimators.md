@@ -29,7 +29,9 @@ are regression tests.
 
 - **`HashMap<K, V>` / `HashSet<K>`** (`hash_map.hpp`, `hash_set.hpp`, `detail/hash_table.hpp`):
   - Open addressing with one control byte per slot (empty, deleted, or 7 bits of the hash) in
-    groups of 16 that are compared at once: SSE2 on x86, SWAR on two 64-bit words elsewhere.
+    groups of 16 that are compared at once: SSE2 on x86, NEON on AArch64 (a
+    shift-right-narrow gives 4 bits per slot in place of a movemask), SWAR on two 64-bit
+    words elsewhere.
   - Triangular probing over power-of-two groups. A lookup stops at the first group with an
     empty slot.
   - Erase leaves an empty slot when its group already had one, else a tombstone. Inserts that
@@ -173,8 +175,30 @@ with about half the keys fitting; `ExpiringMap` insert plus periodic expire is 4
 - The lookup's speed on MSVC depends on code generation more than on the algorithm (see the
   traps above). A change to `find_slot()` or `find()` needs the benchmark before and after,
   pinned to one CPU, and a look at the assembly for a `__security_check_cookie` call.
-- The table above is MSVC only. GCC and Clang numbers (Linux release presets) are still to be
-  measured, and should be added here.
+- The table above is MSVC on x86. Clang on AArch64 (Android, `android-arm64-release`, libc++,
+  Snapdragon 732G, pinned to a Cortex-A76 core with `taskset 80`, median of 5) first ran the
+  SWAR group, which lost every integer hit to `std`: 14.6 vs 8.2 ns in a 1000-key table, 155
+  vs 106 ns in a 1 000 000-key one. Each lookup ran twice the instructions (two multiplies to
+  pack the mask), so fewer misses overlapped. A NEON group fixed that:
+
+  | Benchmark (AArch64) | `std` | SWAR | NEON |
+  |---|---|---|---|
+  | insert 1000 / 100 000 `uint64` keys | 157 µs / 38.2 ms | 49.8 µs / 6.98 ms | 33.6 µs / 5.40 ms |
+  | lookup hit, 1000 / 1 000 000 keys | 8.19 / 106 | 14.6 / 155 | 7.64 / 81.7 |
+  | lookup hit in shuffled order, 1 000 000 keys | 138 | 158 | 83.8 |
+  | lookup miss, 1000 / 1 000 000 keys | 23.7 / 72.0 | 15.5 / 22.1 | 5.58 / 8.67 |
+  | churn, 1000 / 30 000 live | 129 / 229 | 68.3 / 64.6 | 47.1 / 47.2 |
+  | iterate 100 000 elements | 5.16 ms | 252 µs | 221 µs |
+  | string lookup hit, 1000 / 100 000 keys | 56.9 / 318 | 51.4 / 188 | 48.1 / 185 |
+  | string lookup miss, 100 000 keys | 95.6 | 48.4 | 41.2 |
+  | set: insert + contains, 10 000 keys | 2.10 ms | 676 µs | 437 µs |
+
+  libc++ sizes its buckets to primes, so `std` divides on every lookup. That is why its
+  misses are slow there, and also on Apple platforms. The shuffled-order row exists
+  because the plain hit benchmark looks keys up in insertion order, the order of `std`'s
+  nodes in memory, which the prefetcher rewards (on x86, 1 000 000 keys: 23.3 ns in order,
+  30.9 shuffled; ours 14.4 / 15.0). SWAR remains for 32-bit ARM and other targets without
+  SSE2 or AArch64 NEON. GCC on Linux x86 is still to be measured.
 - Follow-ups:
   - `EventLoop`'s registration table (slot plus generation) can move onto `SlotMap`.
   - librats replaces `Bitfield`, `RangeSet`, its hand-written EWMAs and BBR filters, and its

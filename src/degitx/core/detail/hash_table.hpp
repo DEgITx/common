@@ -4,11 +4,11 @@
 //
 // Layout: `capacity` slots in groups of 16, and one control byte per slot: kEmpty, kDeleted, or
 // for a full slot the low 7 bits of its hash (h2). A lookup goes over whole groups: it compares
-// the 16 control bytes of a group with h2 at once (SSE2, or SWAR on two 64-bit words elsewhere)
-// and touches a slot only where they match, so most misses never read a key. The group to start
-// in comes from the remaining hash bits (h1); the probe sequence visits groups in triangular
-// steps, which reach every group of a power-of-two table. A lookup ends at the first group that
-// has an empty slot: no key was ever placed past such a group.
+// the 16 control bytes of a group with h2 at once (SSE2, NEON on AArch64, or SWAR on two 64-bit
+// words elsewhere) and touches a slot only where they match, so most misses never read a key. The
+// group to start in comes from the remaining hash bits (h1); the probe sequence visits groups in
+// triangular steps, which reach every group of a power-of-two table. A lookup ends at the first
+// group that has an empty slot: no key was ever placed past such a group.
 //
 // Erase marks a slot kEmpty if its group already has an empty slot (then no probe sequence
 // passed this group), otherwise kDeleted (a tombstone, reused by later inserts). Once a group
@@ -46,6 +46,12 @@
 #else
 #define DEGITX_DETAIL_HASH_TABLE_SSE2 0
 #endif
+#if !DEGITX_DETAIL_HASH_TABLE_SSE2 && defined(__aarch64__) && defined(__ARM_NEON)
+#define DEGITX_DETAIL_HASH_TABLE_NEON 1
+#include <arm_neon.h>
+#else
+#define DEGITX_DETAIL_HASH_TABLE_NEON 0
+#endif
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
 // MSVC /GS puts a stack cookie on a function with a range-for over a BitMask next to a Group (a
@@ -73,10 +79,12 @@ alignas(kGroupWidth) inline constexpr Ctrl kEmptyGroup[kGroupWidth] = {
     kEmpty,    kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty,
 };
 
-// The slots of a group that match a condition: bit i is slot i. Iterable over slot indices.
-class BitMask {
+// The slots of a group that match a condition: bit i << kShift is slot i (NEON gives one bit per
+// 4-bit nibble, kShift 2; SSE2 and SWAR one bit per slot). Iterable over slot indices.
+template <class Word, int kShift>
+class BasicBitMask {
 public:
-    constexpr explicit BitMask(std::uint32_t bits) noexcept : bits_(bits) {}
+    constexpr explicit BasicBitMask(Word bits) noexcept : bits_(bits) {}
 
     [[nodiscard]] constexpr explicit operator bool() const noexcept { return bits_ != 0; }
     // Requires a non-empty mask.
@@ -85,26 +93,33 @@ public:
         // MSVC's std::countr_zero checks the CPU on every call (tzcnt or bsf); the mask is never
         // zero here, where bsf is exact. `index` is left uninitialized: an initializer becomes a
         // store to the stack in every probe.
+        static_assert(sizeof(Word) == 4 && kShift == 0);
         unsigned long index;
         _BitScanForward(&index, bits_);
         return index;
 #else
-        return static_cast<std::size_t>(std::countr_zero(bits_));
+        return static_cast<std::size_t>(std::countr_zero(bits_)) >> kShift;
 #endif
     }
 
     [[nodiscard]] std::size_t operator*() const noexcept { return lowest(); }
-    constexpr BitMask& operator++() noexcept {
+    constexpr BasicBitMask& operator++() noexcept {
         bits_ &= bits_ - 1;
         return *this;
     }
-    [[nodiscard]] constexpr BitMask begin() const noexcept { return *this; }
-    [[nodiscard]] static constexpr BitMask end() noexcept { return BitMask(0); }
-    [[nodiscard]] friend constexpr bool operator==(BitMask, BitMask) noexcept = default;
+    [[nodiscard]] constexpr BasicBitMask begin() const noexcept { return *this; }
+    [[nodiscard]] static constexpr BasicBitMask end() noexcept { return BasicBitMask(0); }
+    [[nodiscard]] friend constexpr bool operator==(BasicBitMask, BasicBitMask) noexcept = default;
 
 private:
-    std::uint32_t bits_;
+    Word bits_;
 };
+
+#if DEGITX_DETAIL_HASH_TABLE_NEON
+using BitMask = BasicBitMask<std::uint64_t, 2>;
+#else
+using BitMask = BasicBitMask<std::uint32_t, 0>;
+#endif
 
 #if DEGITX_DETAIL_HASH_TABLE_SSE2
 
@@ -137,6 +152,37 @@ private:
     }
 
     __m128i ctrl_;
+};
+
+#elif DEGITX_DETAIL_HASH_TABLE_NEON
+
+// NEON has no movemask: a compare gives 0x00/0xff per byte, and a shift-right-narrow of the
+// 16-bit lanes by 4 packs it into 4 bits per byte in one 64-bit word. Only the top bit of each
+// nibble is kept, so clearing the lowest set bit steps to the next slot.
+class Group {
+public:
+    explicit Group(const Ctrl* ctrl) noexcept : ctrl_(vld1q_s8(ctrl)) {}
+
+    [[nodiscard]] BitMask match(Ctrl h2) const noexcept {
+        return mask(vceqq_s8(vdupq_n_s8(h2), ctrl_));
+    }
+    [[nodiscard]] BitMask match_empty() const noexcept {
+        return mask(vceqq_s8(vdupq_n_s8(kEmpty), ctrl_));
+    }
+    [[nodiscard]] BitMask match_empty_or_deleted() const noexcept {
+        return mask(vcltq_s8(ctrl_, vdupq_n_s8(kSentinel)));
+    }
+    [[nodiscard]] BitMask match_full_or_sentinel() const noexcept {
+        return mask(vcgeq_s8(ctrl_, vdupq_n_s8(kSentinel)));
+    }
+
+private:
+    [[nodiscard]] static BitMask mask(uint8x16_t bytes) noexcept {
+        const uint8x8_t nibbles = vshrn_n_u16(vreinterpretq_u16_u8(bytes), 4);
+        return BitMask(vget_lane_u64(vreinterpret_u64_u8(nibbles), 0) & 0x8888888888888888ULL);
+    }
+
+    int8x16_t ctrl_;
 };
 
 #else
