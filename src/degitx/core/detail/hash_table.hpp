@@ -192,7 +192,7 @@ private:
 class Group {
 public:
     explicit Group(const Ctrl* ctrl) noexcept
-        : low_(load_le<std::uint64_t>(ctrl)), high_(load_le<std::uint64_t>(ctrl + 8)) {}
+        : low_(read_le<std::uint64_t>(ctrl)), high_(read_le<std::uint64_t>(ctrl + 8)) {}
 
     // May report a full slot whose h2 differs (a borrow out of a matching byte), never an empty
     // or deleted one: the caller compares keys anyway.

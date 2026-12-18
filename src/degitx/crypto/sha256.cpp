@@ -66,7 +66,7 @@ void compress_portable(State& state, const std::byte* blocks, std::size_t count)
         // a ring of 16 words as the rounds go.
         std::array<std::uint32_t, 64> w; // NOLINT(cppcoreguidelines-pro-type-member-init)
         for (std::size_t i = 0; i < 16; ++i) {
-            w[i] = load_be<std::uint32_t>(blocks + (4 * i));
+            w[i] = read_be<std::uint32_t>(blocks + (4 * i));
         }
         for (std::size_t i = 16; i < w.size(); ++i) {
             w[i] = w[i - 16] + small_sigma0(w[i - 15]) + w[i - 7] + small_sigma1(w[i - 2]);
@@ -262,7 +262,7 @@ Sha256::Digest Sha256::finish() noexcept {
         [this](const std::byte* blocks, std::size_t count) { kernel()(state_, blocks, count); });
     Digest digest; // NOLINT(cppcoreguidelines-pro-type-member-init)
     for (std::size_t i = 0; i < state_.size(); ++i) {
-        store_be(digest.data() + (4 * i), state_[i]);
+        write_be(digest.data() + (4 * i), state_[i]);
     }
     reset();
     return digest;

@@ -59,7 +59,7 @@ bool constant_time_equal(std::span<const std::byte> a, std::span<const std::byte
     std::uint64_t difference = 0;
     for (; remaining >= 8; remaining -= 8, left += 8, right += 8) {
         difference =
-            opaque(difference | (load_le<std::uint64_t>(left) ^ load_le<std::uint64_t>(right)));
+            opaque(difference | (read_le<std::uint64_t>(left) ^ read_le<std::uint64_t>(right)));
     }
     for (; remaining > 0; --remaining, ++left, ++right) {
         difference = opaque(difference | std::to_integer<std::uint64_t>(*left ^ *right));

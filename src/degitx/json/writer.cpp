@@ -100,7 +100,7 @@ void append_string(std::string& out, std::string_view text, const WriteOptions& 
     std::size_t i = 0;
     while (i < size) {
         // Skip eight plain ASCII bytes at a time.
-        if (size - i >= 8 && !needs_escape_check(load_le<std::uint64_t>(data + i))) {
+        if (size - i >= 8 && !needs_escape_check(read_le<std::uint64_t>(data + i))) {
             i += 8;
             continue;
         }

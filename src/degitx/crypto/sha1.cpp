@@ -72,7 +72,7 @@ void compress_portable(State& state, const std::byte* blocks, std::size_t count)
     for (; count != 0; --count, blocks += Sha1::kBlockSize) {
         std::array<std::uint32_t, 16> w; // NOLINT(cppcoreguidelines-pro-type-member-init)
         for (std::size_t i = 0; i < w.size(); ++i) {
-            w[i] = load_be<std::uint32_t>(blocks + (4 * i));
+            w[i] = read_be<std::uint32_t>(blocks + (4 * i));
         }
         std::uint32_t a = state[0];
         std::uint32_t b = state[1];
@@ -257,7 +257,7 @@ Sha1::Digest Sha1::finish() noexcept {
         [this](const std::byte* blocks, std::size_t count) { kernel()(state_, blocks, count); });
     Digest digest; // NOLINT(cppcoreguidelines-pro-type-member-init)
     for (std::size_t i = 0; i < state_.size(); ++i) {
-        store_be(digest.data() + (4 * i), state_[i]);
+        write_be(digest.data() + (4 * i), state_[i]);
     }
     reset();
     return digest;

@@ -256,7 +256,7 @@ void fill_random(G& rng, std::span<std::byte> out) noexcept(noexcept(rng())) {
     std::byte* p = out.data();
     std::size_t remaining = out.size();
     for (; remaining >= 8; remaining -= 8, p += 8) {
-        store_le(p, rng());
+        write_le(p, rng());
     }
     if (remaining != 0) {
         std::uint64_t value = rng();

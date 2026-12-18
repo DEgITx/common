@@ -682,12 +682,12 @@ namespace detail {
         return std::memcmp(x, y, size) == 0;
     }
     if (size >= 8) {
-        return ((load_le<std::uint64_t>(x) ^ load_le<std::uint64_t>(y)) |
-                (load_le<std::uint64_t>(x + size - 8) ^ load_le<std::uint64_t>(y + size - 8))) == 0;
+        return ((read_le<std::uint64_t>(x) ^ read_le<std::uint64_t>(y)) |
+                (read_le<std::uint64_t>(x + size - 8) ^ read_le<std::uint64_t>(y + size - 8))) == 0;
     }
     if (size >= 4) {
-        return ((load_le<std::uint32_t>(x) ^ load_le<std::uint32_t>(y)) |
-                (load_le<std::uint32_t>(x + size - 4) ^ load_le<std::uint32_t>(y + size - 4))) == 0;
+        return ((read_le<std::uint32_t>(x) ^ read_le<std::uint32_t>(y)) |
+                (read_le<std::uint32_t>(x + size - 4) ^ read_le<std::uint32_t>(y + size - 4))) == 0;
     }
     for (std::size_t i = 0; i < size; ++i) {
         if (x[i] != y[i]) {

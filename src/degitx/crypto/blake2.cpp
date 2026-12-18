@@ -102,7 +102,7 @@ void compress(std::array<typename P::Word, 8>& h, const std::byte* blocks, std::
          ++block, blocks += P::kBlockSize, counter += P::kBlockSize) {
         std::array<Word, 16> m; // NOLINT(cppcoreguidelines-pro-type-member-init): filled below
         for (std::size_t i = 0; i < m.size(); ++i) {
-            m[i] = load_le<Word>(blocks + (i * sizeof(Word)));
+            m[i] = read_le<Word>(blocks + (i * sizeof(Word)));
         }
         // BLAKE2s: the counter's high half; BLAKE2b: the high 64 bits of its 128-bit counter,
         // which stay zero.
@@ -177,7 +177,7 @@ void finish_into(std::array<typename P::Word, 8>& h, std::uint64_t length, std::
     secure_zero(buffer);
     std::array<std::byte, 8 * sizeof(Word)> digest{};
     for (std::size_t i = 0; i < h.size(); ++i) {
-        store_le(digest.data() + (i * sizeof(Word)), h[i]);
+        write_le(digest.data() + (i * sizeof(Word)), h[i]);
     }
     std::memcpy(out.data(), digest.data(), out.size());
     secure_zero(digest);

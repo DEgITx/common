@@ -65,9 +65,9 @@ inline void pad_and_finish(std::array<std::byte, BlockSize>& buffer, std::size_t
     }
     std::memset(buffer.data() + buffered, 0, BlockSize - 8 - buffered);
     if constexpr (LengthBytes == 16) {
-        store_be<std::uint64_t>(buffer.data() + BlockSize - 16, length >> 61U);
+        write_be<std::uint64_t>(buffer.data() + BlockSize - 16, length >> 61U);
     }
-    store_be<std::uint64_t>(buffer.data() + BlockSize - 8, length << 3U);
+    write_be<std::uint64_t>(buffer.data() + BlockSize - 8, length << 3U);
     compress(buffer.data(), 1);
     secure_zero(buffer);
 }

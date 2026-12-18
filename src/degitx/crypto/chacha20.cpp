@@ -79,7 +79,7 @@ void xor_portable_from(const ChaChaState& state, std::uint32_t counter, const st
     for (std::size_t block = 0; block < blocks; ++block, ++counter) {
         block_words(state, counter, words);
         for (std::size_t i = 0; i < words.size(); ++i) {
-            store_le(output + (4 * i), load_le<std::uint32_t>(input + (4 * i)) ^ words[i]);
+            write_le(output + (4 * i), read_le<std::uint32_t>(input + (4 * i)) ^ words[i]);
         }
         input += ChaCha20::kBlockSize;
         output += ChaCha20::kBlockSize;
@@ -413,11 +413,11 @@ void chacha20_init(ChaChaState& state, const std::byte* key, const std::byte* no
     state[2] = 0x79622d32;
     state[3] = 0x6b206574;
     for (std::size_t i = 0; i < 8; ++i) {
-        state[4 + i] = load_le<std::uint32_t>(key + (4 * i));
+        state[4 + i] = read_le<std::uint32_t>(key + (4 * i));
     }
     state[12] = counter;
     for (std::size_t i = 0; i < 3; ++i) {
-        state[13 + i] = load_le<std::uint32_t>(nonce + (4 * i));
+        state[13 + i] = read_le<std::uint32_t>(nonce + (4 * i));
     }
 }
 
@@ -430,7 +430,7 @@ void chacha20_keystream(const ChaChaState& state, std::byte* block) noexcept {
     std::array<std::uint32_t, 16> words; // NOLINT(cppcoreguidelines-pro-type-member-init)
     block_words(state, state[12], words);
     for (std::size_t i = 0; i < words.size(); ++i) {
-        store_le(block + (4 * i), words[i]);
+        write_le(block + (4 * i), words[i]);
     }
     secure_zero_object(words);
 }
@@ -456,7 +456,7 @@ void chacha20_keystream_up_to_4(const ChaChaState& state, std::byte* blocks,
     for (std::size_t block = 0; block < count; ++block) {
         block_words(state, state[12] + static_cast<std::uint32_t>(block), words);
         for (std::size_t i = 0; i < words.size(); ++i) {
-            store_le(blocks + (block * ChaCha20::kBlockSize) + (4 * i), words[i]);
+            write_le(blocks + (block * ChaCha20::kBlockSize) + (4 * i), words[i]);
         }
     }
     secure_zero_object(words);

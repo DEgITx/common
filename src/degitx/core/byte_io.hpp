@@ -46,7 +46,7 @@ public:
         if (remaining() < sizeof(T)) {
             return std::nullopt;
         }
-        const T value = load_le<T>(data_.data() + position_);
+        const T value = degitx::read_le<T>(data_.data() + position_);
         position_ += sizeof(T);
         return value;
     }
@@ -56,7 +56,7 @@ public:
         if (remaining() < sizeof(T)) {
             return std::nullopt;
         }
-        const T value = load_be<T>(data_.data() + position_);
+        const T value = degitx::read_be<T>(data_.data() + position_);
         position_ += sizeof(T);
         return value;
     }
@@ -112,7 +112,7 @@ public:
         if (remaining() < sizeof(T)) {
             return false;
         }
-        store_le(buffer_.data() + position_, value);
+        degitx::write_le(buffer_.data() + position_, value);
         position_ += sizeof(T);
         return true;
     }
@@ -122,7 +122,7 @@ public:
         if (remaining() < sizeof(T)) {
             return false;
         }
-        store_be(buffer_.data() + position_, value);
+        degitx::write_be(buffer_.data() + position_, value);
         position_ += sizeof(T);
         return true;
     }

@@ -67,8 +67,8 @@ using Kernel = std::uint32_t (*)(std::uint32_t, const unsigned char*, std::size_
 std::uint32_t slicing_by_8(const Tables& t, std::uint32_t crc, const unsigned char* p,
                            std::size_t n) noexcept {
     while (n >= 8) {
-        const std::uint32_t one = load_le<std::uint32_t>(p) ^ crc;
-        const auto two = load_le<std::uint32_t>(p + 4);
+        const std::uint32_t one = read_le<std::uint32_t>(p) ^ crc;
+        const auto two = read_le<std::uint32_t>(p + 4);
         crc = t[7][one & 0xFFU] ^ t[6][(one >> 8U) & 0xFFU] ^ t[5][(one >> 16U) & 0xFFU] ^
               t[4][one >> 24U] ^ t[3][two & 0xFFU] ^ t[2][(two >> 8U) & 0xFFU] ^
               t[1][(two >> 16U) & 0xFFU] ^ t[0][two >> 24U];
@@ -96,14 +96,14 @@ DEGITX_TARGET_SSE42 std::uint32_t crc32c_sse42(std::uint32_t crc, const unsigned
 #if DEGITX_ARCH_X64
     std::uint64_t wide = crc;
     for (; n >= 8; n -= 8, p += 8) {
-        wide = _mm_crc32_u64(wide, load_le<std::uint64_t>(p));
+        wide = _mm_crc32_u64(wide, read_le<std::uint64_t>(p));
     }
     auto narrow = static_cast<std::uint32_t>(wide);
 #else
     // 32-bit x86 has no 64-bit form of the instruction: 4 bytes per step.
     std::uint32_t narrow = crc;
     for (; n >= 4; n -= 4, p += 4) {
-        narrow = _mm_crc32_u32(narrow, load_le<std::uint32_t>(p));
+        narrow = _mm_crc32_u32(narrow, read_le<std::uint32_t>(p));
     }
 #endif
     for (; n > 0; --n, ++p) {
@@ -117,7 +117,7 @@ DEGITX_TARGET_SSE42 std::uint32_t crc32c_sse42(std::uint32_t crc, const unsigned
 DEGITX_TARGET_ARM_CRC std::uint32_t crc32_arm(std::uint32_t crc, const unsigned char* p,
                                               std::size_t n) noexcept {
     for (; n >= 8; n -= 8, p += 8) {
-        crc = __crc32d(crc, load_le<std::uint64_t>(p));
+        crc = __crc32d(crc, read_le<std::uint64_t>(p));
     }
     for (; n > 0; --n, ++p) {
         crc = __crc32b(crc, *p);
@@ -128,7 +128,7 @@ DEGITX_TARGET_ARM_CRC std::uint32_t crc32_arm(std::uint32_t crc, const unsigned 
 DEGITX_TARGET_ARM_CRC std::uint32_t crc32c_arm(std::uint32_t crc, const unsigned char* p,
                                                std::size_t n) noexcept {
     for (; n >= 8; n -= 8, p += 8) {
-        crc = __crc32cd(crc, load_le<std::uint64_t>(p));
+        crc = __crc32cd(crc, read_le<std::uint64_t>(p));
     }
     for (; n > 0; --n, ++p) {
         crc = __crc32cb(crc, *p);

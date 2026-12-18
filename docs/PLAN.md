@@ -193,7 +193,7 @@ RSS ← 5, 6, 8; API ← 6, 7, 9; app/MVP ← 3, 11; client SDK ← 7; sources �
 - `platform.hpp`, `compiler.hpp` (force-inline, no-unique-address incl. MSVC spelling,
   likely/unlikely helpers, debug break), `assert.hpp`, `scope_exit.hpp`.
 - `Error`, `Errc`, `Result<T>`, `Status`, `DEGITX_TRY*` macros (ARCHITECTURE §6.1).
-- `endian.hpp` / `byte_io.hpp`: byteswap, unaligned load/store LE/BE, bounds-checked
+- `endian.hpp` / `byte_io.hpp`: byteswap, unaligned read/write LE/BE, bounds-checked
   `ByteReader`/`ByteWriter`, append helpers (bit tricks come from `<bit>`).
 - Hashing: fast 64-bit non-crypto hash (algorithm chosen by benchmark, ADR), `hash_combine`,
   hasher for heterogeneous lookup in `std::unordered_*`; `crc32` (zlib polynomial) and
@@ -550,7 +550,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `assert.hpp` | `DEGITX_ASSERT[_MSG]`, `DEGITX_CHECK[_MSG]`, `DEGITX_UNREACHABLE`, `set_assert_handler` | dx, ii |
 | `error.hpp`, `result.hpp` | `Errc`, `ErrorDomain`, `Error`, `Result<T>`, `Status`, `DEGITX_TRY`, `DEGITX_TRY_ASSIGN`, `DEGITX_CO_TRY[_ASSIGN]` | ii, dx |
 | `scope_exit.hpp` | `ScopeExit` | new |
-| `endian.hpp`, `byte_io.hpp` | `byteswap`, `load_le/be<T>`, `store_le/be<T>`, `ByteReader`, `ByteWriter`, `append_le/be` (bit tricks: `<bit>`) | L `bittorrent/byte_io` |
+| `endian.hpp`, `byte_io.hpp` | `byteswap`, `read_le/be<T>`, `write_le/be<T>`, `ByteReader`, `ByteWriter`, `append_le/be` (bit tricks: `<bit>`) | L `bittorrent/byte_io` |
 | `hash.hpp` | `hash_bytes` (rapidhash V3), `hash_mix`, `hash_combine`, `Hash<T>`, `TransparentHash` | rapidhash (MIT) + dx mixers, ADR 0002 |
 | `crc.hpp` | `crc32`, `crc32c` | new |
 | `small_vector.hpp` | `SmallVector<T, N>`, `erase`, `erase_if` | ii |

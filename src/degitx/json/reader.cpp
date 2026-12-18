@@ -87,7 +87,7 @@ bool Scanner::read_string() {
     for (;;) {
         // Eight bytes at a time while none is '"', '\\' or a control character.
         while (end_ - s >= 8) {
-            const auto word = load_le<std::uint64_t>(s);
+            const auto word = read_le<std::uint64_t>(s);
             if (has_zero_byte(word ^ (kOnes * '"')) || has_zero_byte(word ^ (kOnes * '\\')) ||
                 has_byte_below(word, 0x20)) {
                 break;
@@ -168,7 +168,7 @@ bool Scanner::decode_escapes(const char* start) {
     for (;;) {
         // Eight bytes at a time while none is '"', '\\' or a control character.
         while (end_ - s >= 8) {
-            const auto word = load_le<std::uint64_t>(s);
+            const auto word = read_le<std::uint64_t>(s);
             if (has_zero_byte(word ^ (kOnes * '"')) || has_zero_byte(word ^ (kOnes * '\\')) ||
                 has_byte_below(word, 0x20)) {
                 break;

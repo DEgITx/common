@@ -69,7 +69,7 @@ void compress(std::array<std::uint64_t, 8>& state, const std::byte* blocks,
     for (; count != 0; --count, blocks += Sha512::kBlockSize) {
         std::array<std::uint64_t, 16> w; // NOLINT(cppcoreguidelines-pro-type-member-init)
         for (std::size_t i = 0; i < w.size(); ++i) {
-            w[i] = load_be<std::uint64_t>(blocks + (8 * i));
+            w[i] = read_be<std::uint64_t>(blocks + (8 * i));
         }
         std::uint64_t a = state[0];
         std::uint64_t b = state[1];
@@ -122,7 +122,7 @@ Sha512::Digest Sha512::finish() noexcept {
         [this](const std::byte* blocks, std::size_t count) { compress(state_, blocks, count); });
     Digest digest; // NOLINT(cppcoreguidelines-pro-type-member-init)
     for (std::size_t i = 0; i < state_.size(); ++i) {
-        store_be(digest.data() + (8 * i), state_[i]);
+        write_be(digest.data() + (8 * i), state_[i]);
     }
     reset();
     return digest;

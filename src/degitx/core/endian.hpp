@@ -1,8 +1,8 @@
 #pragma once
 
-// Byte order: byteswap (C++23 std::byteswap) and unaligned little/big-endian loads and stores.
+// Byte order: byteswap (C++23 std::byteswap) and unaligned little/big-endian reads and writes.
 //
-// load_le / load_be / store_le / store_be work on any address (no alignment requirement) and
+// read_le / read_be / write_le / write_be work on any address (no alignment requirement) and
 // compile to a single (possibly byte-swapping) move. They do not check bounds; use ByteReader /
 // ByteWriter (byte_io.hpp) for parsing untrusted input.
 
@@ -84,13 +84,13 @@ template <ByteOrderInteger T>
 
 // Reads sizeof(T) bytes at `source` (any alignment).
 template <ByteOrderInteger T>
-[[nodiscard]] inline T load_le(const void* source) noexcept {
+[[nodiscard]] inline T read_le(const void* source) noexcept {
     T value{};
     std::memcpy(&value, source, sizeof(T));
     return from_le(value);
 }
 template <ByteOrderInteger T>
-[[nodiscard]] inline T load_be(const void* source) noexcept {
+[[nodiscard]] inline T read_be(const void* source) noexcept {
     T value{};
     std::memcpy(&value, source, sizeof(T));
     return from_be(value);
@@ -98,12 +98,12 @@ template <ByteOrderInteger T>
 
 // Writes sizeof(T) bytes at `target` (any alignment).
 template <ByteOrderInteger T>
-inline void store_le(void* target, T value) noexcept {
+inline void write_le(void* target, T value) noexcept {
     const T ordered = to_le(value);
     std::memcpy(target, &ordered, sizeof(T));
 }
 template <ByteOrderInteger T>
-inline void store_be(void* target, T value) noexcept {
+inline void write_be(void* target, T value) noexcept {
     const T ordered = to_be(value);
     std::memcpy(target, &ordered, sizeof(T));
 }

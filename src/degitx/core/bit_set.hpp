@@ -242,7 +242,7 @@ public:
             const Word wire = order == BitOrder::msb_first ? reverse_bits_in_bytes(word) : word;
             const std::size_t count = (std::min)(sizeof(Word), out.size() - offset);
             if (count == sizeof(Word)) {
-                store_le(out.data() + offset, wire);
+                write_le(out.data() + offset, wire);
             } else {
                 for (std::size_t i = 0; i < count; ++i) {
                     out[offset + i] = static_cast<std::byte>(wire >> (8 * i));
@@ -278,7 +278,7 @@ public:
             const std::size_t count = (std::min)(sizeof(Word), bytes.size() - offset);
             Word wire = 0;
             if (count == sizeof(Word)) {
-                wire = load_le<Word>(bytes.data() + offset);
+                wire = read_le<Word>(bytes.data() + offset);
             } else {
                 for (std::size_t i = 0; i < count; ++i) {
                     wire |= Word{static_cast<std::uint8_t>(bytes[offset + i])} << (8 * i);

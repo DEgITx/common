@@ -82,7 +82,7 @@ DEGITX_FORCEINLINE constexpr std::uint64_t read64(const char* p) noexcept {
         }
         return value;
     }
-    return load_le<std::uint64_t>(p);
+    return read_le<std::uint64_t>(p);
 }
 
 DEGITX_FORCEINLINE constexpr std::uint64_t read32(const char* p) noexcept {
@@ -93,7 +93,7 @@ DEGITX_FORCEINLINE constexpr std::uint64_t read32(const char* p) noexcept {
         }
         return value;
     }
-    return load_le<std::uint32_t>(p);
+    return read_le<std::uint32_t>(p);
 }
 
 DEGITX_FORCEINLINE constexpr std::uint64_t finish(std::uint64_t a, std::uint64_t b,

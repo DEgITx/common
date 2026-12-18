@@ -27,21 +27,21 @@ TEST(Endian, RuntimeByteswapMatchesConstexpr) {
 TEST(Endian, UnalignedLoadAndStore) {
     std::array<unsigned char, 16> buffer{};
     // Offset 1 is misaligned for every multi-byte type.
-    degitx::store_be<std::uint32_t>(buffer.data() + 1, 0x11223344U);
+    degitx::write_be<std::uint32_t>(buffer.data() + 1, 0x11223344U);
     EXPECT_EQ(buffer[1], 0x11);
     EXPECT_EQ(buffer[4], 0x44);
-    EXPECT_EQ(degitx::load_be<std::uint32_t>(buffer.data() + 1), 0x11223344U);
-    EXPECT_EQ(degitx::load_le<std::uint32_t>(buffer.data() + 1), 0x44332211U);
+    EXPECT_EQ(degitx::read_be<std::uint32_t>(buffer.data() + 1), 0x11223344U);
+    EXPECT_EQ(degitx::read_le<std::uint32_t>(buffer.data() + 1), 0x44332211U);
 
-    degitx::store_le<std::uint64_t>(buffer.data() + 3, 0x0102030405060708ULL);
+    degitx::write_le<std::uint64_t>(buffer.data() + 3, 0x0102030405060708ULL);
     EXPECT_EQ(buffer[3], 0x08);
     EXPECT_EQ(buffer[10], 0x01);
-    EXPECT_EQ(degitx::load_le<std::uint64_t>(buffer.data() + 3), 0x0102030405060708ULL);
+    EXPECT_EQ(degitx::read_le<std::uint64_t>(buffer.data() + 3), 0x0102030405060708ULL);
 
-    degitx::store_be<std::int16_t>(buffer.data() + 11, -2);
+    degitx::write_be<std::int16_t>(buffer.data() + 11, -2);
     EXPECT_EQ(buffer[11], 0xFF);
     EXPECT_EQ(buffer[12], 0xFE);
-    EXPECT_EQ(degitx::load_be<std::int16_t>(buffer.data() + 11), -2);
+    EXPECT_EQ(degitx::read_be<std::int16_t>(buffer.data() + 11), -2);
 }
 
 } // namespace

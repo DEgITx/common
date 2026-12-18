@@ -33,10 +33,10 @@ struct Radix64 {
 
     static void init(Limbs& r, Limbs& h, Pad& s, const std::byte* key) noexcept {
         // r with the bits RFC 8439 §2.5 clears ("clamping") already cleared.
-        r = {load_le<std::uint64_t>(key) & 0x0ffffffc0fffffffU,
-             load_le<std::uint64_t>(key + 8) & 0x0ffffffc0ffffffcU, 0, 0, 0};
+        r = {read_le<std::uint64_t>(key) & 0x0ffffffc0fffffffU,
+             read_le<std::uint64_t>(key + 8) & 0x0ffffffc0ffffffcU, 0, 0, 0};
         h = {};
-        s = {load_le<std::uint64_t>(key + 16), load_le<std::uint64_t>(key + 24)};
+        s = {read_le<std::uint64_t>(key + 16), read_le<std::uint64_t>(key + 24)};
     }
 
     static void blocks(const Limbs& r, Limbs& h, const std::byte* m, std::size_t count,
@@ -53,9 +53,9 @@ struct Radix64 {
         std::uint64_t h2 = h[2];
         for (std::size_t i = 0; i < count; ++i, m += Poly1305::kBlockSize) {
             // h += the block, with its 2^128 bit
-            detail::U128 t = widen(h0) + load_le<std::uint64_t>(m);
+            detail::U128 t = widen(h0) + read_le<std::uint64_t>(m);
             h0 = lo(t);
-            t = widen(h1) + load_le<std::uint64_t>(m + 8) + hi(t);
+            t = widen(h1) + read_le<std::uint64_t>(m + 8) + hi(t);
             h1 = lo(t);
             h2 += hi(t) + high_bit;
 
@@ -96,9 +96,9 @@ struct Radix64 {
         // tag = (h + s) mod 2^128
         t = widen(h0) + s[0];
         Poly1305::Tag tag; // NOLINT(cppcoreguidelines-pro-type-member-init)
-        store_le(tag.data(), lo(t));
+        write_le(tag.data(), lo(t));
         t = widen(h1) + s[1] + hi(t);
-        store_le(tag.data() + 8, lo(t));
+        write_le(tag.data() + 8, lo(t));
         return tag;
     }
 };
@@ -110,13 +110,13 @@ struct Radix26 {
     static constexpr std::uint64_t kFullBlock = 1U << 24U; // 2^128 in limb 4
 
     static void init(Limbs& r, Limbs& h, Pad& s, const std::byte* key) noexcept {
-        r = {load_le<std::uint32_t>(key) & 0x3ffffffU,
-             (load_le<std::uint32_t>(key + 3) >> 2U) & 0x3ffff03U,
-             (load_le<std::uint32_t>(key + 6) >> 4U) & 0x3ffc0ffU,
-             (load_le<std::uint32_t>(key + 9) >> 6U) & 0x3f03fffU,
-             (load_le<std::uint32_t>(key + 12) >> 8U) & 0x00fffffU};
+        r = {read_le<std::uint32_t>(key) & 0x3ffffffU,
+             (read_le<std::uint32_t>(key + 3) >> 2U) & 0x3ffff03U,
+             (read_le<std::uint32_t>(key + 6) >> 4U) & 0x3ffc0ffU,
+             (read_le<std::uint32_t>(key + 9) >> 6U) & 0x3f03fffU,
+             (read_le<std::uint32_t>(key + 12) >> 8U) & 0x00fffffU};
         h = {};
-        s = {load_le<std::uint64_t>(key + 16), load_le<std::uint64_t>(key + 24)};
+        s = {read_le<std::uint64_t>(key + 16), read_le<std::uint64_t>(key + 24)};
     }
 
     static void blocks(const Limbs& r, Limbs& h, const std::byte* m, std::size_t count,
@@ -138,11 +138,11 @@ struct Radix26 {
         auto h4 = static_cast<std::uint32_t>(h[4]);
         const auto high = static_cast<std::uint32_t>(high_bit);
         for (std::size_t i = 0; i < count; ++i, m += Poly1305::kBlockSize) {
-            h0 += load_le<std::uint32_t>(m) & kMask26;
-            h1 += (load_le<std::uint32_t>(m + 3) >> 2U) & kMask26;
-            h2 += (load_le<std::uint32_t>(m + 6) >> 4U) & kMask26;
-            h3 += (load_le<std::uint32_t>(m + 9) >> 6U) & kMask26;
-            h4 += (load_le<std::uint32_t>(m + 12) >> 8U) | high;
+            h0 += read_le<std::uint32_t>(m) & kMask26;
+            h1 += (read_le<std::uint32_t>(m + 3) >> 2U) & kMask26;
+            h2 += (read_le<std::uint32_t>(m + 6) >> 4U) & kMask26;
+            h3 += (read_le<std::uint32_t>(m + 9) >> 6U) & kMask26;
+            h4 += (read_le<std::uint32_t>(m + 12) >> 8U) | high;
 
             const std::uint64_t d0 = multiply_32x32(h0, r0) + multiply_32x32(h1, s4) +
                                      multiply_32x32(h2, s3) + multiply_32x32(h3, s2) +
@@ -231,13 +231,13 @@ struct Radix26 {
         const std::uint32_t w3 = (h3 >> 18U) | (h4 << 8U);
         std::uint64_t f = std::uint64_t{w0} + static_cast<std::uint32_t>(s[0]);
         Poly1305::Tag tag; // NOLINT(cppcoreguidelines-pro-type-member-init)
-        store_le(tag.data(), static_cast<std::uint32_t>(f));
+        write_le(tag.data(), static_cast<std::uint32_t>(f));
         f = std::uint64_t{w1} + static_cast<std::uint32_t>(s[0] >> 32U) + (f >> 32U);
-        store_le(tag.data() + 4, static_cast<std::uint32_t>(f));
+        write_le(tag.data() + 4, static_cast<std::uint32_t>(f));
         f = std::uint64_t{w2} + static_cast<std::uint32_t>(s[1]) + (f >> 32U);
-        store_le(tag.data() + 8, static_cast<std::uint32_t>(f));
+        write_le(tag.data() + 8, static_cast<std::uint32_t>(f));
         f = std::uint64_t{w3} + static_cast<std::uint32_t>(s[1] >> 32U) + (f >> 32U);
-        store_le(tag.data() + 12, static_cast<std::uint32_t>(f));
+        write_le(tag.data() + 12, static_cast<std::uint32_t>(f));
         return tag;
     }
 };
@@ -362,8 +362,8 @@ Poly1305::Tag poly1305_aead_tag(std::span<const std::byte, 32> key, std::span<co
     Engine::init(x.r, x.h, x.s, key.data());
     absorb_padded<Engine>(x, aad);
     absorb_padded<Engine>(x, ciphertext);
-    store_le(x.block.data(), static_cast<std::uint64_t>(aad.size()));
-    store_le(x.block.data() + 8, static_cast<std::uint64_t>(ciphertext.size()));
+    write_le(x.block.data(), static_cast<std::uint64_t>(aad.size()));
+    write_le(x.block.data() + 8, static_cast<std::uint64_t>(ciphertext.size()));
     Engine::blocks(x.r, x.h, x.block.data(), 1, Engine::kFullBlock);
     const Poly1305::Tag tag = Engine::finish(x.h, x.s);
     secure_zero_object(x);

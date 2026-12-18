@@ -5,6 +5,10 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `core`: the unaligned byte-order functions of `endian.hpp` are named `read_le` / `read_be` and
+  `write_le` / `write_be` (were `load_*` and `store_*`), the words `ByteReader` and `ByteWriter`
+  already use. Migration: rename the calls; the old names are gone.
+
 - The repository is renamed from `common` to `libdegitx` (github.com/DEgITx/libdegitx; the old
   URL redirects). The CMake project is `libdegitx` (was `degitx_common`), so its variables are
   `libdegitx_VERSION`, `libdegitx_SOURCE_DIR` and so on; the vcpkg manifest name is `libdegitx`.
@@ -170,7 +174,7 @@ Versions are `0.x` until the API settles; consumers pin commits.
 - `degitx::core`: `compiler.hpp` macros, assertions (`DEGITX_ASSERT*`, `DEGITX_CHECK*`,
   `DEGITX_UNREACHABLE`, `set_assert_handler`), `ScopeExit`, `Error`/`Errc`/`ErrorDomain`,
   `Result<T>`/`Status` and the `DEGITX_TRY*` / `DEGITX_CO_TRY*` macros (ADR 0001).
-- `degitx::core`: `endian.hpp` (`byteswap`, `load_le/be`, `store_le/be`), `byte_io.hpp`
+- `degitx::core`: `endian.hpp` (`byteswap`, `read_le/be`, `write_le/be`), `byte_io.hpp`
   (`ByteReader`, `ByteWriter`, `append_le/be/bytes`), `hash.hpp` (`hash_bytes` = rapidhash V3,
   `hash_mix`, `hash_combine`, `Hash<T>`, `TransparentHash`; ADR 0002), `crc.hpp` (`crc32`,
   `crc32c` with SSE4.2 / ARMv8 CRC acceleration).

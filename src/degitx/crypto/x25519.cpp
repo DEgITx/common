@@ -32,10 +32,10 @@ struct Fe51 {
 
     // The low 255 bits of a little-endian number; bit 255 is ignored (RFC 7748 §5).
     static Limbs load(const std::byte* b) noexcept {
-        return {load_le<std::uint64_t>(b) & kMask, (load_le<std::uint64_t>(b + 6) >> 3U) & kMask,
-                (load_le<std::uint64_t>(b + 12) >> 6U) & kMask,
-                (load_le<std::uint64_t>(b + 19) >> 1U) & kMask,
-                (load_le<std::uint64_t>(b + 24) >> 12U) & kMask};
+        return {read_le<std::uint64_t>(b) & kMask, (read_le<std::uint64_t>(b + 6) >> 3U) & kMask,
+                (read_le<std::uint64_t>(b + 12) >> 6U) & kMask,
+                (read_le<std::uint64_t>(b + 19) >> 1U) & kMask,
+                (read_le<std::uint64_t>(b + 24) >> 12U) & kMask};
     }
 
     // The canonical encoding: the value reduced below p.
@@ -68,10 +68,10 @@ struct Fe51 {
         h[4] += h[3] >> 51U;
         h[3] &= kMask;
         h[4] &= kMask; // drops 2^255, i.e. subtracts p together with the 19 added above
-        store_le(out, h[0] | (h[1] << 51U));
-        store_le(out + 8, (h[1] >> 13U) | (h[2] << 38U));
-        store_le(out + 16, (h[2] >> 26U) | (h[3] << 25U));
-        store_le(out + 24, (h[3] >> 39U) | (h[4] << 12U));
+        write_le(out, h[0] | (h[1] << 51U));
+        write_le(out + 8, (h[1] >> 13U) | (h[2] << 38U));
+        write_le(out + 16, (h[2] >> 26U) | (h[3] << 25U));
+        write_le(out + 24, (h[3] >> 39U) | (h[4] << 12U));
     }
 
     static Limbs add(const Limbs& a, const Limbs& b) noexcept {
@@ -218,7 +218,7 @@ struct Fe25 {
             }
         }
         for (std::size_t i = 0; i < words.size(); ++i) {
-            store_le(out + (8 * i), words[i]);
+            write_le(out + (8 * i), words[i]);
         }
     }
 
