@@ -228,13 +228,16 @@ std::uint64_t hash_bytes(Pointer, Integer) = delete;
 // --- Hash<T> ---------------------------------------------------------------------------------
 
 // Customization point. A specialization must be a pure function of the value: equal values give
-// equal hashes in every process.
+// equal hashes in every process. One that spreads its output over all bits declares
+// `using is_avalanching = void;`, which lets HashMap / HashSet use the hash without mixing it
+// again; every specialization here does.
 template <class T>
 struct Hash;
 
 template <class T>
     requires std::integral<T> || std::is_enum_v<T>
 struct Hash<T> {
+    using is_avalanching = void;
     [[nodiscard]] constexpr std::size_t operator()(T value) const noexcept {
         if constexpr (std::is_enum_v<T>) {
             return Hash<std::underlying_type_t<T>>{}(static_cast<std::underlying_type_t<T>>(value));
@@ -248,6 +251,7 @@ struct Hash<T> {
 template <class T>
     requires std::floating_point<T>
 struct Hash<T> {
+    using is_avalanching = void;
     [[nodiscard]] std::size_t operator()(T value) const noexcept {
         // +0.0 == -0.0, so they must hash equally. NaN != NaN, so any hash will do.
         const T normalized = value == T{0} ? T{0} : value;
@@ -264,6 +268,7 @@ struct Hash<T> {
 
 template <class T>
 struct Hash<T*> {
+    using is_avalanching = void;
     [[nodiscard]] std::size_t operator()(T* pointer) const noexcept {
         return static_cast<std::size_t>(hash_mix(reinterpret_cast<std::uintptr_t>(pointer)));
     }
@@ -273,6 +278,7 @@ struct Hash<T*> {
 template <>
 struct Hash<std::string_view> {
     using is_transparent = void;
+    using is_avalanching = void;
     [[nodiscard]] constexpr std::size_t operator()(std::string_view text) const noexcept {
         return static_cast<std::size_t>(hash_bytes(text));
     }

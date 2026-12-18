@@ -5,12 +5,14 @@ degitx_add_component(core
         ascii.hpp
         assert.cpp
         assert.hpp
+        bit_set.hpp
         byte_io.hpp
         compiler.hpp
         cpu_relax.hpp
         crc.cpp
         crc.hpp
         detail/callable.hpp
+        detail/hash_table.hpp
         detail/immortal.hpp
         detail/int128.hpp
         detail/uninitialized.hpp
@@ -19,10 +21,16 @@ degitx_add_component(core
         endian.hpp
         error.cpp
         error.hpp
+        ewma.hpp
+        expiring_map.hpp
         export.hpp
         function_ref.hpp
         hash.hpp
+        hash_map.hpp
+        hash_set.hpp
         inplace_function.hpp
+        interval_set.hpp
+        lru_cache.hpp
         memory.hpp
         mpmc_queue.hpp
         parse.cpp
@@ -30,22 +38,26 @@ degitx_add_component(core
         platform.hpp
         platform/cpu_features.hpp
         random.hpp
+        rate_meter.hpp
         result.cpp
         result.hpp
         ring_buffer.hpp
         scope_exit.hpp
+        slot_map.hpp
         small_vector.hpp
         spsc_queue.hpp
         stopwatch.hpp
         strings.hpp
         time.cpp
         time.hpp
+        type_id.hpp
         utf16.cpp
         utf16.hpp
         utf8.cpp
         utf8.hpp
         version.cpp
         version.hpp
+        windowed_filter.hpp
     WINDOWS_SOURCES
         platform/cpu_features_windows.cpp
         platform/cpuid_x86.hpp

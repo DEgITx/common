@@ -1,7 +1,9 @@
 degitx_add_bench(core
     SOURCES
+        collections_bench.cpp
         container_bench.cpp
         hash_bench.cpp
+        hash_map_bench.cpp
         memory_bench.cpp
         queue_bench.cpp
         random_bench.cpp

@@ -44,3 +44,4 @@ What becomes easier or harder; follow-up work.
 | [0019](0019-install-and-package.md) | Install and the CMake package: one export set, public headers as file sets, embed or find but never both | Accepted |
 | [0020](0020-shared-library-exports.md) | Shared library: one degitx library, DEGITX_API on out-of-line functions, a shared preset that proves it | Accepted |
 | [0021](0021-ciphers-and-key-agreement.md) | Ciphers and key agreement: X25519, ChaCha20-Poly1305 and BLAKE2 from the RFCs, vector kernels chosen at run time | Accepted |
+| [0022](0022-shared-containers-and-estimators.md) | Shared containers and estimators: Swiss-layout HashMap, SlotMap, BitSet, IntervalSet, TypeId, LRU and expiry, windowed estimators | Accepted |

@@ -5,6 +5,38 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `core`: containers and estimators that dx and librats each wrote for themselves (ADR 0022,
+  stage 14), header-only:
+  - `HashMap<K, V>` / `HashSet<K>`: open addressing with 16-slot control-byte groups (SSE2, or
+    SWAR elsewhere), heterogeneous lookup and `try_emplace` for string keys, `erase_if`. Against
+    `std::unordered_map` with the same hash (MSVC x64), it is faster at:
+    - inserts, 2.4-3.7x;
+    - insert/erase churn, 2.0-4.9x;
+    - iteration, 9.8x;
+    - set insert + lookup, 3.5x;
+    - lookups in a large table, 1.4x for a hit and 1.1x for a miss;
+    - string lookups, at parity to 1.2x.
+    Integer lookups in a small table that fits in cache are about 1 ns slower (2.6 vs 1.6 ns for
+    a hit). That is after removing MSVC code-generation traps from the lookup: a `/GS` stack
+    cookie, a lookup not inlined, and a store-forwarding stall in `find()`. Without those fixes a
+    small-table hit took 3.4 ns and a miss 3.1 ns.
+  - `SlotMap<T>`: objects addressed by 8-byte generational keys that stop matching once the
+    object is erased; 2.3-5.5x faster lookups and 9x faster churn than an id-keyed
+    `std::unordered_map`.
+  - `BitSet`: run-time size, word-at-a-time `count` / `find_next(_unset)` / `for_each_set`,
+    set operations, and the BEP 3 `bitfield` wire form (`from_bytes` is strict; new fuzz target
+    `bit_set`).
+  - `IntervalSet<T>`: merged half-open intervals with `insert` / `erase` returning the change,
+    `contains`, `first_missing`, `gaps`; reassembling reordered chunks is 14x faster than a
+    `std::map` of ranges.
+  - `TypeId`, `type_name<T>()`, `type_id<T>()`: type identity without RTTI, the same names under
+    GCC, Clang and MSVC.
+  - `LruCache<K, V>` and `ExpiringMap<K, V, Time>` (entries with deadlines, `expire(now)`,
+    `next_expiry()`).
+  - `Ewma`, `WindowedMax` / `WindowedMin` (Nichols' windowed filter, as in BBR) and `RateMeter`.
+  Other changes: every `degitx::Hash` specialization declares `is_avalanching` (additive), which
+  lets the new tables use the hash without mixing it again.
+
 - `json`: faster and smaller, for librats, whose previous JSON it replaces (librats' `bench_json`
   and `bench_mem`, MSVC x64; the old `librats::Json` as the reference): every benchmark is faster
   or at parity except a 256-level nesting (1.15-1.2x slower), most by 1.3-2.9x; a parsed

@@ -1,0 +1,816 @@
+#pragma once
+
+// The open-addressing table behind HashMap and HashSet (ADR 0022). Not API.
+//
+// Layout: `capacity` slots in groups of 16, and one control byte per slot: kEmpty, kDeleted, or
+// for a full slot the low 7 bits of its hash (h2). A lookup goes over whole groups: it compares
+// the 16 control bytes of a group with h2 at once (SSE2, or SWAR on two 64-bit words elsewhere)
+// and touches a slot only where they match, so most misses never read a key. The group to start
+// in comes from the remaining hash bits (h1); the probe sequence visits groups in triangular
+// steps, which reach every group of a power-of-two table. A lookup ends at the first group that
+// has an empty slot: no key was ever placed past such a group.
+//
+// Erase marks a slot kEmpty if its group already has an empty slot (then no probe sequence
+// passed this group), otherwise kDeleted (a tombstone, reused by later inserts). Once a group
+// has no empty slot it never gets one back until the table is rebuilt; that is what keeps the
+// rule sound. The table is rebuilt when inserts have used up 7/8 of the slots, counting
+// tombstones: at the same capacity when most of the used slots are tombstones, at twice the
+// capacity otherwise.
+//
+// After the control bytes come 16 bytes of kSentinel, so iteration can scan by groups and stop
+// at end() without a bounds check. An empty table owns no memory: its control bytes point at a
+// static group whose first byte is the sentinel.
+
+#include <degitx/core/assert.hpp>
+#include <degitx/core/compiler.hpp>
+#include <degitx/core/endian.hpp>
+#include <degitx/core/hash.hpp>
+#include <degitx/core/scope_exit.hpp>
+
+#include <algorithm>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <new>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#define DEGITX_DETAIL_HASH_TABLE_SSE2 1
+#include <emmintrin.h>
+#else
+#define DEGITX_DETAIL_HASH_TABLE_SSE2 0
+#endif
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+// MSVC /GS puts a stack cookie on a function with a range-for over a BitMask next to a Group (a
+// store, a load and a call to __security_check_cookie on every lookup), though nothing in it is
+// an array. The lookups index nothing on the stack, so it is turned off for them. The range-for
+// stays on purpose: written as a plain loop, MSVC's string lookups in a large table came out 30%
+// slower (ADR 0022).
+#define DEGITX_DETAIL_HASH_TABLE_NO_GS __declspec(safebuffers)
+#else
+#define DEGITX_DETAIL_HASH_TABLE_NO_GS
+#endif
+
+namespace degitx::detail::hash_table {
+
+using Ctrl = std::int8_t;
+inline constexpr Ctrl kEmpty = -128;  // 0x80
+inline constexpr Ctrl kDeleted = -2;  // 0xfe
+inline constexpr Ctrl kSentinel = -1; // 0xff
+inline constexpr std::size_t kGroupWidth = 16;
+
+// The control bytes of an empty table: the sentinel first (begin() == end()), then empty slots
+// (a lookup stops at once). Never written.
+alignas(kGroupWidth) inline constexpr Ctrl kEmptyGroup[kGroupWidth] = {
+    kSentinel, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty,
+    kEmpty,    kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty,
+};
+
+// The slots of a group that match a condition: bit i is slot i. Iterable over slot indices.
+class BitMask {
+public:
+    constexpr explicit BitMask(std::uint32_t bits) noexcept : bits_(bits) {}
+
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return bits_ != 0; }
+    // Requires a non-empty mask.
+    [[nodiscard]] std::size_t lowest() const noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+        // MSVC's std::countr_zero checks the CPU on every call (tzcnt or bsf); the mask is never
+        // zero here, where bsf is exact. `index` is left uninitialized: an initializer becomes a
+        // store to the stack in every probe.
+        unsigned long index;
+        _BitScanForward(&index, bits_);
+        return index;
+#else
+        return static_cast<std::size_t>(std::countr_zero(bits_));
+#endif
+    }
+
+    [[nodiscard]] std::size_t operator*() const noexcept { return lowest(); }
+    constexpr BitMask& operator++() noexcept {
+        bits_ &= bits_ - 1;
+        return *this;
+    }
+    [[nodiscard]] constexpr BitMask begin() const noexcept { return *this; }
+    [[nodiscard]] static constexpr BitMask end() noexcept { return BitMask(0); }
+    [[nodiscard]] friend constexpr bool operator==(BitMask, BitMask) noexcept = default;
+
+private:
+    std::uint32_t bits_;
+};
+
+#if DEGITX_DETAIL_HASH_TABLE_SSE2
+
+class Group {
+public:
+    explicit Group(const Ctrl* ctrl) noexcept
+        : ctrl_(_mm_loadu_si128(reinterpret_cast<const __m128i*>(ctrl))) {}
+
+    // Full slots whose h2 equals `h2`.
+    [[nodiscard]] BitMask match(Ctrl h2) const noexcept {
+        return mask(_mm_cmpeq_epi8(_mm_set1_epi8(static_cast<char>(h2)), ctrl_));
+    }
+    [[nodiscard]] BitMask match_empty() const noexcept {
+        return mask(_mm_cmpeq_epi8(_mm_set1_epi8(static_cast<char>(kEmpty)), ctrl_));
+    }
+    [[nodiscard]] BitMask match_empty_or_deleted() const noexcept {
+        // Signed: kEmpty and kDeleted are below kSentinel, full slots (0..127) are above it.
+        return mask(_mm_cmpgt_epi8(_mm_set1_epi8(static_cast<char>(kSentinel)), ctrl_));
+    }
+    // Where iteration stops: a full slot or the sentinel.
+    [[nodiscard]] BitMask match_full_or_sentinel() const noexcept {
+        return BitMask(~static_cast<std::uint32_t>(_mm_movemask_epi8(
+                           _mm_cmpgt_epi8(_mm_set1_epi8(static_cast<char>(kSentinel)), ctrl_))) &
+                       0xffffU);
+    }
+
+private:
+    [[nodiscard]] static BitMask mask(__m128i bytes) noexcept {
+        return BitMask(static_cast<std::uint32_t>(_mm_movemask_epi8(bytes)));
+    }
+
+    __m128i ctrl_;
+};
+
+#else
+
+// SWAR: the 16 control bytes as two little-endian words; a condition yields the high bit of each
+// matching byte, which pack() gathers into one bit per slot.
+class Group {
+public:
+    explicit Group(const Ctrl* ctrl) noexcept
+        : low_(load_le<std::uint64_t>(ctrl)), high_(load_le<std::uint64_t>(ctrl + 8)) {}
+
+    // May report a full slot whose h2 differs (a borrow out of a matching byte), never an empty
+    // or deleted one: the caller compares keys anyway.
+    [[nodiscard]] BitMask match(Ctrl h2) const noexcept {
+        const std::uint64_t pattern = kLsbs * std::uint64_t{static_cast<std::uint8_t>(h2)};
+        return combine(zero_bytes(low_ ^ pattern), zero_bytes(high_ ^ pattern));
+    }
+    [[nodiscard]] BitMask match_empty() const noexcept {
+        // 0x80 is the only control byte with bit 7 set and bit 1 clear.
+        return combine(low_ & ~(low_ << 6) & kMsbs, high_ & ~(high_ << 6) & kMsbs);
+    }
+    [[nodiscard]] BitMask match_empty_or_deleted() const noexcept {
+        // 0x80 and 0xfe have bit 7 set and bit 0 clear; 0xff (sentinel) and full bytes do not.
+        return combine(low_ & ~(low_ << 7) & kMsbs, high_ & ~(high_ << 7) & kMsbs);
+    }
+    [[nodiscard]] BitMask match_full_or_sentinel() const noexcept {
+        return combine(~(low_ & ~(low_ << 7)) & kMsbs, ~(high_ & ~(high_ << 7)) & kMsbs);
+    }
+
+private:
+    static constexpr std::uint64_t kLsbs = 0x0101010101010101ULL;
+    static constexpr std::uint64_t kMsbs = 0x8080808080808080ULL;
+
+    [[nodiscard]] static constexpr std::uint64_t zero_bytes(std::uint64_t x) noexcept {
+        return (x - kLsbs) & ~x & kMsbs;
+    }
+    // Bit 8i+7 of `bits` -> bit i: the multiply lands every byte's flag in the top byte.
+    [[nodiscard]] static constexpr std::uint32_t pack(std::uint64_t bits) noexcept {
+        return static_cast<std::uint32_t>(((bits >> 7) * 0x0102040810204080ULL) >> 56);
+    }
+    [[nodiscard]] static constexpr BitMask combine(std::uint64_t low, std::uint64_t high) noexcept {
+        return BitMask(pack(low) | (pack(high) << 8));
+    }
+
+    std::uint64_t low_;
+    std::uint64_t high_;
+};
+
+#endif
+
+// --- Element policies -------------------------------------------------------------------------
+
+// Moves an element into new storage during a rebuild: by move if that cannot throw (or the
+// element cannot be copied), else by copy, so a throwing copy leaves the old table intact.
+template <class K>
+struct SetPolicy {
+    using key_type = K;
+    using value_type = K;
+
+    // Called on stored elements only.
+    // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
+    [[nodiscard]] static const K& key(const K& value) noexcept { return value; }
+
+    static void transfer(K* target, K* source) {
+        if constexpr (std::is_nothrow_move_constructible_v<K> || !std::is_copy_constructible_v<K>) {
+            std::construct_at(target, std::move(*source));
+        } else {
+            std::construct_at(target, std::as_const(*source));
+        }
+    }
+};
+
+template <class K, class V>
+struct MapPolicy {
+    using key_type = K;
+    using mapped_type = V;
+    using value_type = std::pair<const K, V>;
+
+    [[nodiscard]] static const K& key(const value_type& value) noexcept { return value.first; }
+
+    static void transfer(value_type* target, value_type* source) {
+        if constexpr ((std::is_nothrow_move_constructible_v<K> &&
+                       std::is_nothrow_move_constructible_v<V>) ||
+                      !std::is_copy_constructible_v<value_type>) {
+            // The source is destroyed right after this, as with a std node handle's key(): moving
+            // from the const key is what keeps a rebuild from copying every std::string key.
+            std::construct_at(target, std::piecewise_construct,
+                              // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                              std::forward_as_tuple(std::move(const_cast<K&>(source->first))),
+                              std::forward_as_tuple(std::move(source->second)));
+        } else {
+            std::construct_at(target, std::as_const(*source));
+        }
+    }
+};
+
+// --- Iterator ---------------------------------------------------------------------------------
+
+template <class Value, class Reference>
+class Iterator {
+public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = std::remove_const_t<Value>;
+    using difference_type = std::ptrdiff_t;
+    using reference = Reference;
+    using pointer = std::remove_reference_t<Reference>*;
+
+    Iterator() noexcept = default;
+    Iterator(const Ctrl* ctrl, Value* slot) noexcept : ctrl_(ctrl), slot_(slot) { skip_free(); }
+
+    // iterator -> const_iterator
+    template <class OtherValue, class OtherReference>
+        requires(!std::is_same_v<OtherValue, Value> && std::is_convertible_v<OtherValue*, Value*>)
+    Iterator(const Iterator<OtherValue, OtherReference>& other) noexcept
+        : ctrl_(other.ctrl_), slot_(other.slot_) {}
+
+    [[nodiscard]] reference operator*() const noexcept { return *slot_; }
+    [[nodiscard]] pointer operator->() const noexcept { return slot_; }
+
+    Iterator& operator++() noexcept {
+        ++ctrl_;
+        ++slot_;
+        skip_free();
+        return *this;
+    }
+    Iterator operator++(int) noexcept {
+        Iterator old = *this;
+        ++*this;
+        return old;
+    }
+
+    [[nodiscard]] friend bool operator==(const Iterator& a, const Iterator& b) noexcept {
+        return a.ctrl_ == b.ctrl_;
+    }
+
+private:
+    template <class, class>
+    friend class Iterator;
+    template <class, class, class>
+    friend class Table;
+
+    struct NoSkip {};
+    // An iterator to a full slot (a lookup or insert result) or to end(): nothing to skip.
+    Iterator(const Ctrl* ctrl, Value* slot, NoSkip /*tag*/) noexcept : ctrl_(ctrl), slot_(slot) {}
+
+    // Skips empty and deleted slots, a group at a time; the sentinel group after the last
+    // control byte stops the scan.
+    void skip_free() noexcept {
+        while (*ctrl_ < kSentinel) {
+            const BitMask stops = Group(ctrl_).match_full_or_sentinel();
+            const std::size_t shift = stops ? stops.lowest() : kGroupWidth;
+            ctrl_ += shift;
+            slot_ += shift;
+        }
+    }
+
+    const Ctrl* ctrl_ = nullptr;
+    Value* slot_ = nullptr;
+};
+
+// --- Table ------------------------------------------------------------------------------------
+
+template <class Policy, class Hasher, class KeyEqual>
+class Table {
+public:
+    using key_type = typename Policy::key_type;
+    using value_type = typename Policy::value_type;
+    using size_type = std::size_t;
+
+    static_assert(std::is_nothrow_destructible_v<value_type>,
+                  "hash table elements must not throw on destruction");
+
+    // Lookups by any type the hasher and the equality accept, without converting to key_type.
+    static constexpr bool kTransparent = requires {
+        typename Hasher::is_transparent;
+        typename KeyEqual::is_transparent;
+    };
+    // The hasher spreads its output over all bits (degitx::Hash, rapidhash): used as is.
+    // Otherwise (std::hash is the identity for integers in libstdc++) it is mixed first.
+    static constexpr bool kAvalanching = requires { typename Hasher::is_avalanching; };
+
+    Table() noexcept(std::is_nothrow_default_constructible_v<Hasher> &&
+                     std::is_nothrow_default_constructible_v<KeyEqual>) = default;
+
+    Table(const Hasher& hasher, const KeyEqual& equal) : hasher_(hasher), equal_(equal) {}
+
+    // Same capacity and layout as `other`, the elements copied in place.
+    Table(const Table& other) : hasher_(other.hasher_), equal_(other.equal_) {
+        if (other.size_ == 0) {
+            return;
+        }
+        Block block(other.capacity_);
+        std::memcpy(block.ctrl, other.ctrl_, other.capacity_ + kGroupWidth);
+        std::size_t copied = 0;
+        auto undo = ScopeExit{[&]() noexcept {
+            for (std::size_t i = 0; i < copied; ++i) {
+                if (block.ctrl[i] >= 0) {
+                    std::destroy_at(block.slots + i);
+                }
+            }
+        }};
+        for (; copied < other.capacity_; ++copied) {
+            if (other.ctrl_[copied] >= 0) {
+                std::construct_at(block.slots + copied, std::as_const(other.slots_[copied]));
+            }
+        }
+        undo.release();
+        adopt(block);
+        size_ = other.size_;
+        growth_left_ = other.growth_left_;
+    }
+
+    Table(Table&& other) noexcept
+        : hasher_(std::move(other.hasher_)),
+          equal_(std::move(other.equal_)),
+          ctrl_(std::exchange(other.ctrl_, empty_ctrl())),
+          slots_(std::exchange(other.slots_, nullptr)),
+          capacity_(std::exchange(other.capacity_, 0)),
+          size_(std::exchange(other.size_, 0)),
+          growth_left_(std::exchange(other.growth_left_, 0)) {}
+
+    Table& operator=(const Table& other) {
+        if (this != &other) {
+            Table(other).swap(*this);
+        }
+        return *this;
+    }
+    Table& operator=(Table&& other) noexcept {
+        if (this != &other) {
+            Table(std::move(other)).swap(*this);
+        }
+        return *this;
+    }
+
+    ~Table() {
+        destroy_elements();
+        deallocate();
+    }
+
+    // --- Iteration ----------------------------------------------------------------------------
+
+    using iterator = Iterator<value_type, value_type&>;
+    using const_iterator = Iterator<const value_type, const value_type&>;
+
+    [[nodiscard]] iterator begin() noexcept { return iterator(ctrl_, slots_); }
+    [[nodiscard]] const_iterator begin() const noexcept { return const_iterator(ctrl_, slots_); }
+    [[nodiscard]] iterator end() noexcept {
+        return iterator(ctrl_ + capacity_, slots_ + capacity_, typename iterator::NoSkip{});
+    }
+    [[nodiscard]] const_iterator end() const noexcept {
+        return const_iterator(ctrl_ + capacity_, slots_ + capacity_,
+                              typename const_iterator::NoSkip{});
+    }
+
+    // --- Capacity -----------------------------------------------------------------------------
+
+    [[nodiscard]] size_type size() const noexcept { return size_; }
+    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
+    // The number of slots (a power of two, at least 16, or 0). Up to 7/8 of them hold elements.
+    [[nodiscard]] size_type capacity() const noexcept { return capacity_; }
+    [[nodiscard]] static constexpr size_type max_size() noexcept { return max_load(kMaxCapacity); }
+
+    // Makes room for `count` elements in total without a rebuild.
+    void reserve(size_type count) {
+        const size_type needed = capacity_for(count);
+        if (needed > capacity_) {
+            rebuild(needed);
+        }
+    }
+
+    // Rebuilds at the smallest capacity that holds the elements; an empty table frees its memory.
+    void shrink_to_fit() {
+        if (size_ == 0) {
+            const Table released(std::move(*this)); // takes the block and frees it
+            return;
+        }
+        const size_type needed = capacity_for(size_);
+        if (needed < capacity_) {
+            rebuild(needed);
+        }
+    }
+
+    // --- Lookup -------------------------------------------------------------------------------
+
+    // find_slot() and find() are forced inline, though not tiny: MSVC calls them out of line
+    // otherwise (it does not inline a safebuffers function on its own), which costs a lookup in a
+    // small table 25% (ADR 0022).
+    template <class K>
+    [[nodiscard]] DEGITX_FORCEINLINE DEGITX_DETAIL_HASH_TABLE_NO_GS value_type*
+    find_slot(const K& key) const {
+        if (size_ == 0) {
+            return nullptr;
+        }
+        const std::uint64_t hash = hash_of(key);
+        const Ctrl h2 = h2_of(hash);
+        for (Probe probe(hash, capacity_);; probe.next()) {
+            const std::size_t base = probe.base();
+            const Group group(ctrl_ + base);
+            for (const std::size_t i : group.match(h2)) {
+                value_type* const slot = slots_ + base + i;
+                if (equal_(Policy::key(*slot), key)) {
+                    return slot;
+                }
+            }
+            if (group.match_empty()) {
+                return nullptr;
+            }
+        }
+    }
+
+    // One iterator built from an index, not `slot ? iterator_at(slot) : end()`: MSVC merges the
+    // two branches through a stack temporary written as two 8-byte stores and read back as one
+    // 16-byte load, a store-forwarding stall that tripled the cost of a hit.
+    template <class K>
+    [[nodiscard]] DEGITX_FORCEINLINE DEGITX_DETAIL_HASH_TABLE_NO_GS iterator
+    find(const K& key) noexcept {
+        const std::size_t index = index_or_end(find_slot(key));
+        return iterator(ctrl_ + index, slots_ + index, typename iterator::NoSkip{});
+    }
+    template <class K>
+    [[nodiscard]] DEGITX_FORCEINLINE DEGITX_DETAIL_HASH_TABLE_NO_GS const_iterator
+    find(const K& key) const noexcept {
+        const std::size_t index = index_or_end(find_slot(key));
+        return const_iterator(ctrl_ + index, slots_ + index, typename const_iterator::NoSkip{});
+    }
+
+    // --- Insertion ----------------------------------------------------------------------------
+
+    // Finds `key`, or calls construct(slot) to build a new element in a free slot. The table
+    // grows before construction (never when the key is present); if construction throws,
+    // nothing else changes.
+    template <class K, class Construct>
+    DEGITX_DETAIL_HASH_TABLE_NO_GS std::pair<iterator, bool>
+    find_or_construct(const K& key, const Construct& construct) {
+        const std::uint64_t hash = hash_of(key);
+        const Ctrl h2 = h2_of(hash);
+        std::size_t target = kNone;
+        if (capacity_ != 0) {
+            for (Probe probe(hash, capacity_);; probe.next()) {
+                const std::size_t base = probe.base();
+                const Group group(ctrl_ + base);
+                for (const std::size_t i : group.match(h2)) {
+                    value_type* const slot = slots_ + base + i;
+                    if (equal_(Policy::key(*slot), key)) {
+                        return {iterator_at(slot), false};
+                    }
+                }
+                if (target == kNone) {
+                    const BitMask free = group.match_empty_or_deleted();
+                    if (free) {
+                        target = base + free.lowest();
+                    }
+                }
+                if (group.match_empty()) {
+                    break;
+                }
+            }
+        }
+        // A tombstone can always be reused; an empty slot needs room under the load limit.
+        if (target == kNone || (ctrl_[target] == kEmpty && growth_left_ == 0)) {
+            // The new element is built in the new block before the others move, because the
+            // constructor arguments may refer to them.
+            target = rebuild(grown_capacity(), hash, &construct);
+            --growth_left_;
+            ++size_;
+            return {iterator_at(slots_ + target), true};
+        }
+        construct(slots_ + target);
+        if (ctrl_[target] == kEmpty) {
+            --growth_left_;
+        }
+        ctrl_[target] = h2;
+        ++size_;
+        return {iterator_at(slots_ + target), true};
+    }
+
+    // --- Erasure ------------------------------------------------------------------------------
+
+    template <class K>
+    size_type erase_key(const K& key) noexcept {
+        value_type* const slot = find_slot(key);
+        if (slot == nullptr) {
+            return 0;
+        }
+        erase_slot(slot);
+        return 1;
+    }
+
+    void erase_slot(value_type* slot) noexcept {
+        const auto index = static_cast<std::size_t>(slot - slots_);
+        DEGITX_ASSERT(index < capacity_ && ctrl_[index] >= 0);
+        std::destroy_at(slot);
+        --size_;
+        if (Group(ctrl_ + (index & ~(kGroupWidth - 1))).match_empty()) {
+            ctrl_[index] = kEmpty;
+            ++growth_left_;
+        } else {
+            ctrl_[index] = kDeleted;
+        }
+    }
+
+    // Erases every element for which pred(element) is true; returns how many.
+    template <class Predicate>
+    size_type erase_if(Predicate& pred) {
+        size_type erased = 0;
+        for (std::size_t i = 0; i < capacity_; ++i) {
+            if (ctrl_[i] >= 0 && pred(std::as_const(slots_[i]))) {
+                erase_slot(slots_ + i);
+                ++erased;
+            }
+        }
+        return erased;
+    }
+
+    // Destroys every element; keeps the slots.
+    void clear() noexcept {
+        if (capacity_ == 0) {
+            return;
+        }
+        destroy_elements();
+        std::memset(ctrl_, static_cast<std::uint8_t>(kEmpty), capacity_);
+        size_ = 0;
+        growth_left_ = max_load(capacity_);
+    }
+
+    void swap(Table& other) noexcept {
+        using std::swap;
+        swap(hasher_, other.hasher_);
+        swap(equal_, other.equal_);
+        swap(ctrl_, other.ctrl_);
+        swap(slots_, other.slots_);
+        swap(capacity_, other.capacity_);
+        swap(size_, other.size_);
+        swap(growth_left_, other.growth_left_);
+    }
+
+    [[nodiscard]] const Hasher& hasher() const noexcept { return hasher_; }
+    [[nodiscard]] const KeyEqual& key_equal() const noexcept { return equal_; }
+
+    // The index of a slot, or capacity() (end) for null.
+    [[nodiscard]] std::size_t index_or_end(const value_type* slot) const noexcept {
+        return slot != nullptr ? static_cast<std::size_t>(slot - slots_) : capacity_;
+    }
+
+    // Iterators to a full slot.
+    [[nodiscard]] iterator iterator_at(value_type* slot) noexcept {
+        const auto index = static_cast<std::size_t>(slot - slots_);
+        return iterator(ctrl_ + index, slot, typename iterator::NoSkip{});
+    }
+    [[nodiscard]] const_iterator const_iterator_at(const value_type* slot) const noexcept {
+        const auto index = static_cast<std::size_t>(slot - slots_);
+        return const_iterator(ctrl_ + index, slot, typename const_iterator::NoSkip{});
+    }
+    [[nodiscard]] static value_type* slot_of(const const_iterator& it) noexcept {
+        return const_cast<value_type*>(it.slot_); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    }
+
+private:
+    static constexpr std::size_t kNone = (std::numeric_limits<std::size_t>::max)();
+    static constexpr std::size_t kSlotAlignment = alignof(value_type);
+    // Slots, control bytes and the sentinel group must fit in a ptrdiff_t.
+    static constexpr std::size_t kMaxCapacity =
+        std::bit_floor((static_cast<std::size_t>((std::numeric_limits<std::ptrdiff_t>::max)()) -
+                        std::size_t{128}) /
+                       (sizeof(value_type) + 1));
+
+    // Never written through: an empty table has no slot to fill and grows before it writes.
+    [[nodiscard]] static Ctrl* empty_ctrl() noexcept {
+        return const_cast<Ctrl*>(&kEmptyGroup[0]); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    }
+
+    [[nodiscard]] static constexpr size_type max_load(size_type capacity) noexcept {
+        return capacity - (capacity / 8);
+    }
+
+    [[nodiscard]] static size_type capacity_for(size_type count) {
+        if (count == 0) {
+            return 0;
+        }
+        DEGITX_CHECK_MSG(count <= max_size(), "hash table: {} elements exceed max_size()", count);
+        size_type capacity = kGroupWidth;
+        while (max_load(capacity) < count) {
+            capacity *= 2;
+        }
+        return capacity;
+    }
+
+    // One allocation: the slots, then the control bytes and the sentinel group.
+    struct Block {
+        explicit Block(std::size_t slot_count)
+            : bytes(byte_size(slot_count)),
+              memory(allocate_bytes(bytes)),
+              slots(static_cast<value_type*>(memory)),
+              ctrl(reinterpret_cast<Ctrl*>(static_cast<std::byte*>(memory) +
+                                           ctrl_offset(slot_count))),
+              capacity(slot_count) {}
+        Block(const Block&) = delete;
+        Block& operator=(const Block&) = delete;
+        ~Block() {
+            if (memory != nullptr) {
+                deallocate_bytes(memory);
+            }
+        }
+
+        std::size_t bytes;
+        void* memory;
+        value_type* slots;
+        Ctrl* ctrl;
+        std::size_t capacity;
+    };
+
+    [[nodiscard]] static void* allocate_bytes(std::size_t bytes) {
+        if constexpr (kSlotAlignment > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            return ::operator new(bytes, std::align_val_t{kSlotAlignment});
+        } else {
+            return ::operator new(bytes);
+        }
+    }
+    // Unsized: sized deallocation is off by default in some toolchains (Clang for MinGW).
+    static void deallocate_bytes(void* memory) noexcept {
+        if constexpr (kSlotAlignment > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+            ::operator delete(memory, std::align_val_t{kSlotAlignment});
+        } else {
+            ::operator delete(memory);
+        }
+    }
+
+    [[nodiscard]] static constexpr std::size_t ctrl_offset(std::size_t capacity) noexcept {
+        const std::size_t slot_bytes = capacity * sizeof(value_type);
+        return (slot_bytes + kGroupWidth - 1) & ~(kGroupWidth - 1);
+    }
+    [[nodiscard]] static constexpr std::size_t byte_size(std::size_t capacity) noexcept {
+        return ctrl_offset(capacity) + capacity + kGroupWidth;
+    }
+
+    // Takes over a block whose control bytes are set up.
+    void adopt(Block& block) noexcept {
+        ctrl_ = block.ctrl;
+        slots_ = block.slots;
+        capacity_ = block.capacity;
+        block.memory = nullptr;
+    }
+
+    void deallocate() noexcept {
+        if (capacity_ != 0) {
+            deallocate_bytes(slots_);
+        }
+    }
+
+    void destroy_elements() noexcept {
+        if constexpr (!std::is_trivially_destructible_v<value_type>) {
+            for (std::size_t i = 0; i < capacity_; ++i) {
+                if (ctrl_[i] >= 0) {
+                    std::destroy_at(slots_ + i);
+                }
+            }
+        }
+    }
+
+    template <class K>
+    [[nodiscard]] std::uint64_t hash_of(const K& key) const {
+        const auto hash = static_cast<std::uint64_t>(hasher_(key));
+        if constexpr (kAvalanching) {
+            return hash;
+        } else {
+            return hash_mix(hash);
+        }
+    }
+    [[nodiscard]] static constexpr Ctrl h2_of(std::uint64_t hash) noexcept {
+        return static_cast<Ctrl>(hash & 0x7fU);
+    }
+
+    // Groups in triangular steps from the one h1 selects: 0, +1, +2, +3, ... (mod group count).
+    class Probe {
+    public:
+        Probe(std::uint64_t hash, std::size_t capacity) noexcept
+            : mask_((capacity / kGroupWidth) - 1),
+              group_(static_cast<std::size_t>(hash >> 7) & mask_) {}
+        [[nodiscard]] std::size_t base() const noexcept { return group_ * kGroupWidth; }
+        void next() noexcept {
+            ++step_;
+            group_ = (group_ + step_) & mask_;
+        }
+
+    private:
+        std::size_t mask_;
+        std::size_t group_;
+        std::size_t step_ = 0;
+    };
+
+    // The first empty or deleted slot on the probe sequence of `hash` (there always is one).
+    [[nodiscard]] static std::size_t find_free(const Ctrl* ctrl, std::size_t capacity,
+                                               std::uint64_t hash) noexcept {
+        for (Probe probe(hash, capacity);; probe.next()) {
+            const BitMask free = Group(ctrl + probe.base()).match_empty_or_deleted();
+            if (free) {
+                return probe.base() + free.lowest();
+            }
+        }
+    }
+
+    // The capacity of the next rebuild when the load limit is reached.
+    [[nodiscard]] std::size_t grown_capacity() const {
+        if (capacity_ == 0) {
+            return kGroupWidth;
+        }
+        if (size_ * 32 <= capacity_ * 25) {
+            return capacity_; // mostly tombstones: clean them out at the same size
+        }
+        DEGITX_CHECK_MSG(capacity_ < kMaxCapacity, "hash table: size overflow");
+        return capacity_ * 2;
+    }
+
+    struct NoElement {
+        void operator()(value_type* /*slot*/) const noexcept {}
+    };
+
+    void rebuild(std::size_t capacity) {
+        const NoElement none;
+        rebuild(capacity, 0, &none);
+    }
+
+    // Moves every element into a new block of `capacity` slots, after first building a new
+    // element with `construct` in the slot for `hash` (none for NoElement); returns that slot.
+    // Strong exception guarantee: elements are moved only when that cannot throw, otherwise
+    // copied, so the old block is intact until the end. The caller accounts for the new element.
+    template <class Construct>
+    DEGITX_NOINLINE std::size_t rebuild(std::size_t capacity, std::uint64_t hash,
+                                        const Construct* construct) {
+        DEGITX_CHECK_MSG(capacity <= kMaxCapacity, "hash table: {} slots exceed the maximum",
+                         capacity);
+        Block block(capacity);
+        std::memset(block.ctrl, static_cast<std::uint8_t>(kEmpty), capacity);
+        std::memset(block.ctrl + capacity, static_cast<std::uint8_t>(kSentinel), kGroupWidth);
+        const std::size_t target = [&] {
+            if constexpr (std::is_same_v<Construct, NoElement>) {
+                return kNone;
+            } else {
+                const std::size_t slot = find_free(block.ctrl, capacity, hash);
+                (*construct)(block.slots + slot);
+                block.ctrl[slot] = h2_of(hash);
+                return slot;
+            }
+        }();
+        auto undo = ScopeExit{[&]() noexcept {
+            for (std::size_t i = 0; i < capacity; ++i) {
+                if (block.ctrl[i] >= 0) {
+                    std::destroy_at(block.slots + i);
+                }
+            }
+        }};
+        for (std::size_t i = 0; i < capacity_; ++i) {
+            if (ctrl_[i] >= 0) {
+                const std::uint64_t element_hash = hash_of(Policy::key(slots_[i]));
+                const std::size_t slot = find_free(block.ctrl, capacity, element_hash);
+                Policy::transfer(block.slots + slot, slots_ + i);
+                block.ctrl[slot] = h2_of(element_hash);
+            }
+        }
+        undo.release();
+        destroy_elements();
+        deallocate();
+        adopt(block);
+        growth_left_ = max_load(capacity) - size_;
+        return target;
+    }
+
+    DEGITX_NO_UNIQUE_ADDRESS Hasher hasher_{};
+    DEGITX_NO_UNIQUE_ADDRESS KeyEqual equal_{};
+    Ctrl* ctrl_ = empty_ctrl();
+    value_type* slots_ = nullptr;
+    std::size_t capacity_ = 0;
+    std::size_t size_ = 0;
+    std::size_t growth_left_ = 0; // empty slots that may still be filled before a rebuild
+};
+
+} // namespace degitx::detail::hash_table

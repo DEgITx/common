@@ -97,6 +97,12 @@ written (backpressure, `write_timeout`), pongs deferred past a send in progress,
 in 16 KiB pieces with batched random keys, `PreparedMessage` for broadcast, failures final and
 cancelling the other operations; `ws::accept` (400 / 426, subprotocols) and `ws::connect`
 (ws / wss through `http::Client`); ADR 0017. Next: stage 8 (XML and text).
+**Stage 14 code complete** (pending CI) — shared containers and estimators from dx and librats,
+in core: `HashMap` / `HashSet` (open addressing, control-byte groups, heterogeneous lookup),
+`SlotMap` (generational keys), `BitSet` (wire form for BitTorrent bitfields; fuzz target
+`bit_set`), `IntervalSet`, `TypeId` / `type_name` without RTTI, `LruCache`, `ExpiringMap`,
+`Ewma`, `WindowedMax` / `WindowedMin`, `RateMeter`; benchmarks against `std` in
+`bench/core/hash_map_bench.cpp` and `collections_bench.cpp`; ADR 0022.
 Living document — update stage status as work lands.
 
 Stage numbers are referenced by `dxdemon/docs/PLAN.md` ("needs from common"); keep them
@@ -143,6 +149,7 @@ algorithms are reused, code is rewritten to common's style, API and error model.
 | 11 | Service host | `service` | dxdemon daemon | 3, 4 |
 | 12 | Mail | `mail` | dxdemon IMAP source | 5, 8 |
 | 13 | librats migration | install, iOS, `async`/`net` for callbacks, UDP, interface monitor, `crypto` AEAD/X25519/BLAKE2, `bencode` | librats | 4, 5 |
+| 14 | Shared containers and estimators | `core`: `HashMap`/`HashSet`, `SlotMap`, `BitSet`, `IntervalSet`, `TypeId`, `LruCache`, `ExpiringMap`, `Ewma`, windowed filters, `RateMeter` | librats, dx, `bus` (stage 9) | 1 |
 
 Stages 2, 3 and 8 depend only on core and can proceed in parallel with each other;
 stages 9–11 can proceed in parallel after 4.
@@ -434,6 +441,23 @@ common adds for it. Split into steps that can land independently:
 Not in common: P2P logic, Noise, STUN, the UDP transport protocol, DHT and BitTorrent. librats'
 UPnP needs `xml` (stage 8) for robust SOAP / device-description parsing.
 
+### Stage 14 — Shared containers and estimators
+
+Scoped 2026-12-18 from a review of what dx and librats each re-implement. Done in one step
+(ADR 0022), all in `core`, header-only:
+- `HashMap` / `HashSet` — taken only because they beat `std::unordered_map` in the benchmarks
+  (inserts, churn, iteration, sets, large-table and string lookups). Integer lookups in a small
+  table that fits in cache are about 1 ns slower under MSVC, after MSVC code-generation traps
+  were removed from the lookup; both are recorded in the ADR.
+- `SlotMap` (generational keys), `BitSet` (+ BEP 3 wire form, fuzz target `bit_set`),
+  `IntervalSet`, `TypeId` without RTTI (names agree across GCC, Clang and MSVC).
+- `LruCache`, `ExpiringMap` (deadline heap with lazy invalidation).
+- `Ewma`, `WindowedMax` / `WindowedMin` (Nichols' windowed filter), `RateMeter`.
+
+Open: GCC / Clang benchmark numbers for the ADR; moving `EventLoop`'s registration table onto
+`SlotMap`; librats adopting them in place of `Bitfield`, `RangeSet`, its EWMAs, BBR filters
+and hand-expired maps (stage 13).
+
 Related, not librats-specific: **shared library** — **markup done** (ADR 0020): `DEGITX_API` on
 every out-of-line function of the public headers, an experimental `DEGITX_SHARED` build of one
 `degitx` library, presets `windows-msvc-shared-debug` and `linux-gcc-shared-debug` in CI. Open:
@@ -542,6 +566,13 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 | `time.hpp` | `UtcTime`, `utc_now`, `UtcDateTime`/`to_date_time`, `make_utc_time`, `format_rfc3339`/`append_rfc3339`, `parse_rfc3339`, `format_http_date`, `parse_http_date`, `parse_rss_date` | new |
 | `random.hpp` | `Xoshiro256PlusPlus`, `SplitMix64`, `RandomGenerator64`, `uniform_below`, `uniform_int`, `uniform_double`, `bernoulli`, `shuffle`, `fill_random` | dx (PCG32), new; ADR 0003 |
 | `stopwatch.hpp` | `Stopwatch`, `BasicStopwatch<Clock>` (testable clock) | ii |
+| `hash_map.hpp`, `hash_set.hpp` | `HashMap<K, V>`, `HashSet<K>`, `erase_if` (stage 14) | dx `hash_map`, new; ADR 0022 |
+| `slot_map.hpp` | `SlotMap<T, Tag>`, `SlotKey<Tag>` (stage 14) | dx `rhi/handle` |
+| `bit_set.hpp` | `BitSet`, `BitOrder` (stage 14) | dx `bit_set`, L `bitfield` |
+| `interval_set.hpp` | `IntervalSet<T>`, `Interval<T>` (stage 14) | L `RangeSet` |
+| `type_id.hpp` | `TypeId`, `type_name<T>()`, `type_id<T>()` (stage 14) | dx `reflect/type_id` |
+| `lru_cache.hpp`, `expiring_map.hpp` | `LruCache<K, V>`, `ExpiringMap<K, V, Time>` (stage 14) | new |
+| `ewma.hpp`, `windowed_filter.hpp`, `rate_meter.hpp` | `Ewma`, `WindowedFilter`, `WindowedMax`, `WindowedMin`, `RateMeter` (stage 14) | L `bbr`, `file_transfer`, new |
 
 **sys** (`degitx::sys`): `last_os_error`, `File`/`OpenMode`, `read_file`, `write_file`,
 `write_file_atomic`, `rename_file`, `remove_file`, `create_directories` (new); `MappedFile`,
@@ -590,6 +621,6 @@ ADR 0010).
 `Poly1305`, `ChaCha20Poly1305`, `Blake2s`, `Blake2b` (13g, L `crypto/*`); loop group (13c);
 callback connect and watch for `net` sockets (13d); install/export (13a); iOS (13b).
 
-**Not taken:** dx `String`/`StringView`/`Span`/`Array`/`Optional` (std instead), dx `HashMap` (unless
-benchmarks demand), dx math and game-specific utilities, crest JSON, librats `logger`/`fs`/`notifier`/
+**Not taken:** dx `String`/`StringView`/`Span`/`Array`/`Optional` (std instead), dx math and
+game-specific utilities, crest JSON, librats `logger`/`fs`/`notifier`/
 `wakeup_pipe`/`service_registry`/`mpsc_queue` (superseded), all P2P logic.
