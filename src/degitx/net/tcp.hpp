@@ -2,11 +2,11 @@
 
 // TCP: TcpSocket (a connection) and TcpListener.
 //
-//   const net::Endpoint any{net::IpAddress::any(net::IpFamily::v4), 8080};
+//   const net::Address any{net::IpAddress::any(net::IpFamily::v4), 8080};
 //   DEGITX_CO_TRY_ASSIGN(net::TcpListener listener, net::TcpListener::listen(loop, any));
 //   DEGITX_CO_TRY_ASSIGN(net::TcpSocket client, co_await listener.accept());
 //
-//   DEGITX_CO_TRY_ASSIGN(net::TcpSocket socket, co_await net::TcpSocket::connect(endpoint));
+//   DEGITX_CO_TRY_ASSIGN(net::TcpSocket socket, co_await net::TcpSocket::connect(address));
 //   DEGITX_CO_TRY(co_await socket.write_all("ping"));
 //   DEGITX_CO_TRY_ASSIGN(std::size_t n, co_await socket.read_some(buffer));   // 0: end of stream
 //
@@ -29,8 +29,8 @@
 #include <degitx/async/task.hpp>
 #include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/detail/owned_socket.hpp>
-#include <degitx/net/endpoint.hpp>
 #include <degitx/net/io.hpp>
 #include <degitx/net/receive_buffer.hpp>
 #include <degitx/net/send_buffer.hpp>
@@ -55,10 +55,10 @@ public:
     [[nodiscard]] DEGITX_API static Result<TcpSocket> adopt(async::EventLoop& loop,
                                                             async::SocketHandle socket);
 
-    // Connects to `endpoint` on the task's loop. Cancellable; with_timeout bounds it (an
+    // Connects to `address` on the task's loop. Cancellable; with_timeout bounds it (an
     // unreachable host otherwise takes the OS's connect timeout, minutes on some systems). To
     // connect by name or to several addresses, use net::connect().
-    [[nodiscard]] DEGITX_API static async::Task<Result<TcpSocket>> connect(Endpoint endpoint);
+    [[nodiscard]] DEGITX_API static async::Task<Result<TcpSocket>> connect(Address address);
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }
@@ -103,8 +103,8 @@ public:
     // Closes with a reset: unsent data is dropped and the peer sees connection_reset.
     DEGITX_API void close_with_reset() noexcept;
 
-    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
-    [[nodiscard]] DEGITX_API Result<Endpoint> peer_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Address> local_address() const;
+    [[nodiscard]] DEGITX_API Result<Address> peer_address() const;
 
     // TCP_NODELAY: send small writes at once instead of coalescing them (Nagle).
     [[nodiscard]] DEGITX_API Status set_no_delay(bool enabled);
@@ -135,18 +135,18 @@ public:
     // Not open.
     TcpListener() noexcept = default;
 
-    // Binds `endpoint` (port 0: any free port, see local_endpoint()) and listens; waits run on
+    // Binds `address` (port 0: any free port, see local_address()) and listens; waits run on
     // `loop`. On POSIX the address is reusable while old connections linger in TIME_WAIT; on
     // Windows it is bound exclusively. Errc::address_in_use if taken.
     [[nodiscard]] DEGITX_API static Result<TcpListener>
-    listen(async::EventLoop& loop, const Endpoint& endpoint, const ListenOptions& options = {});
+    listen(async::EventLoop& loop, const Address& address, const ListenOptions& options = {});
 
     // The next connection, waiting for one. The socket belongs to the listener's loop.
     [[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> accept();
     // The next pending connection, nullopt if there is none.
     [[nodiscard]] DEGITX_API Result<std::optional<TcpSocket>> try_accept();
 
-    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Address> local_address() const;
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }

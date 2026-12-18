@@ -7,13 +7,13 @@
 
 namespace degitx::net {
 
-Result<UdpSocket> UdpSocket::bind(async::EventLoop& loop, const Endpoint& endpoint,
+Result<UdpSocket> UdpSocket::bind(async::EventLoop& loop, const Address& address,
                                   const UdpOptions& options) {
-    const auto failed = [&endpoint](Error error) {
-        return std::move(error).with_context(std::format("binding UDP {}", endpoint));
+    const auto failed = [&address](Error error) {
+        return std::move(error).with_context(std::format("binding UDP {}", address));
     };
     Result<async::SocketHandle> opened =
-        detail::open_socket(endpoint.address.family(), detail::SocketKind::udp);
+        detail::open_socket(address.ip.family(), detail::SocketKind::udp);
     if (!opened) {
         return failed(std::move(opened).error());
     }
@@ -29,12 +29,12 @@ Result<UdpSocket> UdpSocket::bind(async::EventLoop& loop, const Endpoint& endpoi
     if (status && options.broadcast) {
         status = detail::set_option(handle, detail::SocketOption::broadcast, 1);
     }
-    if (status && endpoint.address.is_v6()) {
+    if (status && address.ip.is_v6()) {
         status =
             detail::set_option(handle, detail::SocketOption::v6_only, options.dual_stack ? 0 : 1);
     }
     if (status) {
-        status = detail::bind_socket(handle, endpoint);
+        status = detail::bind_socket(handle, address);
     }
     if (!status) {
         return failed(std::move(status).error());
@@ -42,12 +42,12 @@ Result<UdpSocket> UdpSocket::bind(async::EventLoop& loop, const Endpoint& endpoi
     return UdpSocket(std::move(*socket));
 }
 
-Result<IoResult> UdpSocket::try_send_to(ConstBuffer data, const Endpoint& to) {
+Result<IoResult> UdpSocket::try_send_to(ConstBuffer data, const Address& to) {
     DEGITX_CHECK_MSG(is_open(), "send on a closed UdpSocket");
     return detail::send_to(socket_.get(), data, to);
 }
 
-async::Task<Status> UdpSocket::send_to(ConstBuffer data, Endpoint to) {
+async::Task<Status> UdpSocket::send_to(ConstBuffer data, Address to) {
     while (true) {
         DEGITX_CO_TRY_ASSIGN(const IoResult result, try_send_to(data, to));
         if (!result.would_block) {
@@ -80,9 +80,9 @@ async::Task<Result<Datagram>> UdpSocket::receive_from(MutableBuffer buffer) {
     }
 }
 
-Result<Endpoint> UdpSocket::local_endpoint() const {
-    DEGITX_CHECK_MSG(is_open(), "local_endpoint of a closed UdpSocket");
-    return detail::local_endpoint(socket_.get());
+Result<Address> UdpSocket::local_address() const {
+    DEGITX_CHECK_MSG(is_open(), "local_address of a closed UdpSocket");
+    return detail::local_address(socket_.get());
 }
 
 Status UdpSocket::set_receive_buffer_size(int bytes) {

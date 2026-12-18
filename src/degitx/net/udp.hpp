@@ -20,8 +20,8 @@
 #include <degitx/async/task.hpp>
 #include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/detail/owned_socket.hpp>
-#include <degitx/net/endpoint.hpp>
 #include <degitx/net/io.hpp>
 
 #include <cstddef>
@@ -32,7 +32,7 @@ namespace degitx::net {
 // A received datagram: `size` bytes at the front of the buffer, sent from `from`.
 struct Datagram {
     std::size_t size = 0;
-    Endpoint from;
+    Address from;
     // The datagram was larger than the buffer; its tail is lost.
     bool truncated = false;
 };
@@ -52,21 +52,21 @@ public:
     // Not open.
     UdpSocket() noexcept = default;
 
-    // Binds `endpoint` (port 0: any free port, see local_endpoint()); waits run on `loop`.
+    // Binds `address` (port 0: any free port, see local_address()); waits run on `loop`.
     [[nodiscard]] DEGITX_API static Result<UdpSocket>
-    bind(async::EventLoop& loop, const Endpoint& endpoint, const UdpOptions& options = {});
+    bind(async::EventLoop& loop, const Address& address, const UdpOptions& options = {});
 
     // Sends one datagram, waiting if the send buffer is full. A datagram is sent whole or not
     // at all; a too large one is an OS error.
-    [[nodiscard]] DEGITX_API async::Task<Status> send_to(ConstBuffer data, Endpoint to);
-    [[nodiscard]] DEGITX_API Result<IoResult> try_send_to(ConstBuffer data, const Endpoint& to);
+    [[nodiscard]] DEGITX_API async::Task<Status> send_to(ConstBuffer data, Address to);
+    [[nodiscard]] DEGITX_API Result<IoResult> try_send_to(ConstBuffer data, const Address& to);
 
     // Receives one datagram, waiting for it.
     [[nodiscard]] DEGITX_API async::Task<Result<Datagram>> receive_from(MutableBuffer buffer);
     // A pending datagram, nullopt if there is none.
     [[nodiscard]] DEGITX_API Result<std::optional<Datagram>> try_receive_from(MutableBuffer buffer);
 
-    [[nodiscard]] DEGITX_API Result<Endpoint> local_endpoint() const;
+    [[nodiscard]] DEGITX_API Result<Address> local_address() const;
     [[nodiscard]] DEGITX_API Status set_receive_buffer_size(int bytes);
     [[nodiscard]] DEGITX_API Status set_send_buffer_size(int bytes);
 

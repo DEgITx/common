@@ -2,8 +2,8 @@
 
 // Type identity without RTTI: type_name<T>() and type_id<T>(), computed at compile time.
 //
-//   type_name<net::Endpoint>()   "degitx::net::Endpoint"
-//   type_id<net::Endpoint>()     a 64-bit key: the hash of that name
+//   type_name<net::Address>()   "degitx::net::Address"
+//   type_id<net::Address>()     a 64-bit key: the hash of that name
 //
 // For registries keyed by type: an in-process bus (one topic per event type), a service
 // registry, ECS component tables. std::type_index needs RTTI, which some consumers turn off,
@@ -186,7 +186,7 @@ inline constexpr auto kStorage = make<T>();
 
 } // namespace detail::type_name
 
-// The normalized name of T, e.g. "degitx::net::Endpoint" or "std::vector<int>" (where the
+// The normalized name of T, e.g. "degitx::net::Address" or "std::vector<int>" (where the
 // standard library prints no defaults). Null-terminated, in static storage.
 template <class T>
 [[nodiscard]] constexpr std::string_view type_name() noexcept {

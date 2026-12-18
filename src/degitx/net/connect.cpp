@@ -13,15 +13,14 @@
 namespace degitx::net {
 namespace detail {
 
-std::vector<Endpoint> interleave_families(const std::vector<Endpoint>& endpoints) {
-    std::vector<Endpoint> first;
-    std::vector<Endpoint> second;
-    for (const Endpoint& endpoint : endpoints) {
-        (endpoint.address.family() == endpoints.front().address.family() ? first : second)
-            .push_back(endpoint);
+std::vector<Address> interleave_families(const std::vector<Address>& addresses) {
+    std::vector<Address> first;
+    std::vector<Address> second;
+    for (const Address& address : addresses) {
+        (address.ip.family() == addresses.front().ip.family() ? first : second).push_back(address);
     }
-    std::vector<Endpoint> order;
-    order.reserve(endpoints.size());
+    std::vector<Address> order;
+    order.reserve(addresses.size());
     for (std::size_t i = 0; i < std::max(first.size(), second.size()); ++i) {
         if (i < first.size()) {
             order.push_back(first[i]);
@@ -46,8 +45,8 @@ struct Race {
     async::Event changed;
 };
 
-async::Task<void> attempt(Endpoint endpoint, Race* race) {
-    Result<TcpSocket> socket = co_await TcpSocket::connect(endpoint);
+async::Task<void> attempt(Address address, Race* race) {
+    Result<TcpSocket> socket = co_await TcpSocket::connect(address);
     --race->running;
     if (socket) {
         if (!race->winner) {
@@ -65,14 +64,14 @@ async::Task<Status> wait_for_change(async::Event* changed) {
 
 } // namespace
 
-async::Task<Result<TcpSocket>> connect(std::vector<Endpoint> endpoints, ConnectOptions options) {
-    if (endpoints.empty()) {
+async::Task<Result<TcpSocket>> connect(std::vector<Address> addresses, ConnectOptions options) {
+    if (addresses.empty()) {
         co_return Error(Errc::invalid_argument, "connecting to an empty list of addresses");
     }
-    if (endpoints.size() == 1) {
-        co_return co_await TcpSocket::connect(endpoints.front());
+    if (addresses.size() == 1) {
+        co_return co_await TcpSocket::connect(addresses.front());
     }
-    const std::vector<Endpoint> order = detail::interleave_families(endpoints);
+    const std::vector<Address> order = detail::interleave_families(addresses);
     const auto attempt_delay =
         std::max<std::chrono::milliseconds>(options.attempt_delay, std::chrono::milliseconds(10));
 
@@ -118,17 +117,16 @@ async::Task<Result<TcpSocket>> connect(std::vector<Endpoint> endpoints, ConnectO
 async::Task<Result<TcpSocket>> connect(async::ThreadPool& pool, std::string_view host_text,
                                        std::uint16_t port, ConnectOptions options) {
     const std::string host(host_text); // copied before the first suspension
-    Result<std::vector<IpAddress>> addresses =
-        co_await resolve(pool, host, {.family = options.family});
-    if (!addresses) {
-        co_return std::move(addresses).error();
+    Result<std::vector<IpAddress>> ips = co_await resolve(pool, host, {.family = options.family});
+    if (!ips) {
+        co_return std::move(ips).error();
     }
-    std::vector<Endpoint> endpoints;
-    endpoints.reserve(addresses->size());
-    for (const IpAddress& address : *addresses) {
-        endpoints.push_back(Endpoint{.address = address, .port = port});
+    std::vector<Address> addresses;
+    addresses.reserve(ips->size());
+    for (const IpAddress& ip : *ips) {
+        addresses.push_back(Address{.ip = ip, .port = port});
     }
-    Result<TcpSocket> socket = co_await connect(std::move(endpoints), options);
+    Result<TcpSocket> socket = co_await connect(std::move(addresses), options);
     if (!socket && socket.error() != Errc::cancelled) {
         co_return std::move(socket).error().with_context(
             std::format("connecting to {}:{}", host, port));

@@ -96,9 +96,9 @@ Result<std::vector<NetworkInterface>> network_interfaces() {
         } else if (address->sa_family == AF_INET6) {
             size = sizeof(sockaddr_in6);
         }
-        if (const auto endpoint = detail::from_sockaddr(address, size)) {
+        if (const auto parsed = detail::from_sockaddr(address, size)) {
             nic->addresses.push_back(InterfaceAddress{
-                .address = endpoint->address,
+                .ip = parsed->ip,
                 .prefix_length = prefix_length(entry->ifa_netmask, address->sa_family)});
         }
     }

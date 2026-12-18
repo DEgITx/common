@@ -38,7 +38,7 @@ class TcpTest : public async::test::LoopTest {};
 INSTANTIATE_TEST_SUITE_P(Backends, TcpTest, ::testing::ValuesIn(async::test::backends()),
                          async::test::backend_name);
 
-const Endpoint kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
+const Address kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
 
 std::span<const std::byte> bytes(std::string_view text) {
     return std::as_bytes(std::span(text));
@@ -76,14 +76,14 @@ Task<Result<std::string>> read_to_end(TcpSocket* socket) {
 TEST_P(TcpTest, ConnectsAndEchoes) {
     const auto loop = make_loop();
     TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
-    const Endpoint target = listener.local_endpoint().value();
-    EXPECT_EQ(target.address, IpAddress::loopback(IpFamily::v4));
+    const Address target = listener.local_address().value();
+    EXPECT_EQ(target.ip, IpAddress::loopback(IpFamily::v4));
     EXPECT_NE(target.port, 0);
 
-    const auto client = [](Endpoint remote) -> Task<Result<std::string>> {
+    const auto client = [](Address remote) -> Task<Result<std::string>> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket socket, co_await TcpSocket::connect(remote));
-        EXPECT_EQ(socket.peer_endpoint().value(), remote);
-        EXPECT_EQ(socket.local_endpoint().value().address, IpAddress::loopback(IpFamily::v4));
+        EXPECT_EQ(socket.peer_address().value(), remote);
+        EXPECT_EQ(socket.local_address().value().ip, IpAddress::loopback(IpFamily::v4));
         DEGITX_CO_TRY(co_await socket.write_all("hello, "));
         DEGITX_CO_TRY(co_await socket.write_all(bytes("echo")));
         DEGITX_CO_TRY(socket.shutdown_write());
@@ -106,9 +106,9 @@ char pattern(std::size_t i) {
 TEST_P(TcpTest, TransfersMegabytesWithBackpressure) {
     const auto loop = make_loop();
     TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
-    const Endpoint target = listener.local_endpoint().value();
+    const Address target = listener.local_address().value();
 
-    const auto sender = [](Endpoint remote) -> Task<Status> {
+    const auto sender = [](Address remote) -> Task<Status> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket socket, co_await TcpSocket::connect(remote));
         DEGITX_CO_TRY(socket.set_send_buffer_size(64 * 1024));
         std::string all(kTotal, '\0');
@@ -169,7 +169,7 @@ TEST_P(TcpTest, ReadExactReportsAnEarlyEnd) {
         DEGITX_CO_TRY(co_await peer.write_all("abcde12"));
         co_return Status(); // closed here
     };
-    const auto client = [](Endpoint remote) -> Task<Result<std::string>> {
+    const auto client = [](Address remote) -> Task<Result<std::string>> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket socket, co_await TcpSocket::connect(remote));
         std::array<std::byte, 5> first{};
         DEGITX_CO_TRY(co_await socket.read_exact(first));
@@ -179,17 +179,17 @@ TEST_P(TcpTest, ReadExactReportsAnEarlyEnd) {
         co_return text(first);
     };
     auto [served, read] = async::sync_wait(
-        *loop, async::when_all(server(&listener), client(listener.local_endpoint().value())));
+        *loop, async::when_all(server(&listener), client(listener.local_address().value())));
     EXPECT_TRUE(served.has_value());
     EXPECT_EQ(read.value(), "abcde");
 }
 
 TEST_P(TcpTest, ConnectionRefused) {
     const auto loop = make_loop();
-    Endpoint target;
+    Address target;
     {
         const TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
-        target = listener.local_endpoint().value();
+        target = listener.local_address().value();
     }
     const Result<TcpSocket> socket = async::sync_wait(*loop, TcpSocket::connect(target));
     ASSERT_FALSE(socket.has_value());
@@ -207,7 +207,7 @@ TEST_P(TcpTest, WaitsAreCancellable) {
 
     const auto scenario = [](TcpListener* acceptor) -> Task<Status> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket client,
-                             co_await TcpSocket::connect(acceptor->local_endpoint().value()));
+                             co_await TcpSocket::connect(acceptor->local_address().value()));
         DEGITX_CO_TRY_ASSIGN(TcpSocket server, co_await acceptor->accept());
         std::array<std::byte, 16> buffer{};
         // Nothing sent: the read times out...
@@ -229,7 +229,7 @@ TEST_P(TcpTest, ResetIsReported) {
     TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
     const auto scenario = [](TcpListener* acceptor) -> Task<Result<std::size_t>> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket client,
-                             co_await TcpSocket::connect(acceptor->local_endpoint().value()));
+                             co_await TcpSocket::connect(acceptor->local_address().value()));
         DEGITX_CO_TRY_ASSIGN(TcpSocket server, co_await acceptor->accept());
         server.close_with_reset();
         EXPECT_FALSE(server.is_open());
@@ -248,7 +248,7 @@ TEST_P(TcpTest, TryOperationsNeverWait) {
 
     const auto scenario = [](TcpListener* acceptor) -> Task<Status> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket client,
-                             co_await TcpSocket::connect(acceptor->local_endpoint().value()));
+                             co_await TcpSocket::connect(acceptor->local_address().value()));
         DEGITX_CO_TRY_ASSIGN(TcpSocket server, co_await acceptor->accept());
         std::array<std::byte, 8> buffer{};
         DEGITX_CO_TRY_ASSIGN(const IoResult idle, client.try_read_some(buffer));
@@ -296,7 +296,7 @@ TEST_P(TcpTest, MovedSocketsKeepWorking) {
     EXPECT_FALSE(listener.is_open()); // NOLINT(bugprone-use-after-move): defined state
     const auto scenario = [](TcpListener* acceptor) -> Task<Status> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket client,
-                             co_await TcpSocket::connect(acceptor->local_endpoint().value()));
+                             co_await TcpSocket::connect(acceptor->local_address().value()));
         DEGITX_CO_TRY_ASSIGN(TcpSocket server, co_await acceptor->accept());
         TcpSocket other;
         other = std::move(client);
@@ -311,7 +311,7 @@ TEST_P(TcpTest, MovedSocketsKeepWorking) {
 TEST_P(TcpTest, AddressInUse) {
     const auto loop = make_loop();
     const TcpListener first = TcpListener::listen(*loop, kLoopbackAnyPort).value();
-    const Result<TcpListener> second = TcpListener::listen(*loop, first.local_endpoint().value());
+    const Result<TcpListener> second = TcpListener::listen(*loop, first.local_address().value());
     ASSERT_FALSE(second.has_value());
     EXPECT_EQ(second.error(), Errc::address_in_use) << second.error().message();
     EXPECT_NE(second.error().message().find("listening on 127.0.0.1:"), std::string::npos);
@@ -322,7 +322,7 @@ TEST_P(TcpTest, Options) {
     TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort, {.backlog = 4}).value();
     const auto scenario = [](TcpListener* acceptor) -> Task<Status> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket client,
-                             co_await TcpSocket::connect(acceptor->local_endpoint().value()));
+                             co_await TcpSocket::connect(acceptor->local_address().value()));
         DEGITX_CO_TRY(client.set_no_delay(true));
         DEGITX_CO_TRY(client.set_keep_alive(true));
         DEGITX_CO_TRY(client.set_receive_buffer_size(128 * 1024));
@@ -336,7 +336,7 @@ TEST_P(TcpTest, Options) {
 
 // IPv6 may be missing on CI machines and containers: those tests skip.
 Result<TcpListener> listen_v6(async::EventLoop& loop, const IpAddress& address, bool dual_stack) {
-    return TcpListener::listen(loop, Endpoint{address, 0}, {.dual_stack = dual_stack});
+    return TcpListener::listen(loop, Address{address, 0}, {.dual_stack = dual_stack});
 }
 
 TEST_P(TcpTest, Ipv6Loopback) {
@@ -345,9 +345,9 @@ TEST_P(TcpTest, Ipv6Loopback) {
     if (!listener) {
         GTEST_SKIP() << "no IPv6: " << listener.error().message();
     }
-    const Endpoint target = listener->local_endpoint().value();
-    EXPECT_EQ(target.address, IpAddress::loopback(IpFamily::v6));
-    const auto client = [](Endpoint remote) -> Task<Result<std::string>> {
+    const Address target = listener->local_address().value();
+    EXPECT_EQ(target.ip, IpAddress::loopback(IpFamily::v6));
+    const auto client = [](Address remote) -> Task<Result<std::string>> {
         DEGITX_CO_TRY_ASSIGN(TcpSocket socket, co_await TcpSocket::connect(remote));
         DEGITX_CO_TRY(co_await socket.write_all("six"));
         DEGITX_CO_TRY(socket.shutdown_write());
@@ -365,19 +365,19 @@ TEST_P(TcpTest, DualStackListenerSeesMappedPeers) {
     if (!listener) {
         GTEST_SKIP() << "no IPv6: " << listener.error().message();
     }
-    const std::uint16_t port = listener->local_endpoint().value().port;
+    const std::uint16_t port = listener->local_address().value().port;
     const auto scenario = [](TcpListener* acceptor,
-                             std::uint16_t remote_port) -> Task<Result<Endpoint>> {
+                             std::uint16_t remote_port) -> Task<Result<Address>> {
         DEGITX_CO_TRY_ASSIGN(
             TcpSocket client,
-            co_await TcpSocket::connect(Endpoint{IpAddress::loopback(IpFamily::v4), remote_port}));
+            co_await TcpSocket::connect(Address{IpAddress::loopback(IpFamily::v4), remote_port}));
         DEGITX_CO_TRY_ASSIGN(TcpSocket server, co_await acceptor->accept());
-        co_return server.peer_endpoint();
+        co_return server.peer_address();
     };
-    const Result<Endpoint> peer = async::sync_wait(*loop, scenario(&*listener, port));
+    const Result<Address> peer = async::sync_wait(*loop, scenario(&*listener, port));
     ASSERT_TRUE(peer.has_value()) << peer.error().message();
-    EXPECT_TRUE(peer->address.is_v4_mapped()) << peer->to_string();
-    EXPECT_EQ(peer->address.unmapped(), IpAddress::loopback(IpFamily::v4));
+    EXPECT_TRUE(peer->ip.is_v4_mapped()) << peer->to_string();
+    EXPECT_EQ(peer->ip.unmapped(), IpAddress::loopback(IpFamily::v4));
 }
 
 TEST(TcpDeathTest, ClosedSocketsAreChecked) {

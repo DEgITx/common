@@ -89,7 +89,7 @@ TEST(ClientTlsTest, FetchesOverTls) {
     Client trusting(*pool, {.tls = tls::Context::client({.trust = &roots}).value()});
     Client system(*pool);
     const std::string base =
-        std::format("https://{}", listener.local_endpoint().value().to_string());
+        std::format("https://{}", listener.local_address().value().to_string());
     const Status result = async::sync_wait(
         *loop, scenario(&server, &listener, fetch_twice(&trusting, &system, base)));
     EXPECT_TRUE(result) << result.error().message();

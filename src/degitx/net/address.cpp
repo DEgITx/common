@@ -1,6 +1,6 @@
 #include <degitx/core/ascii.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/detail/parse.hpp>
-#include <degitx/net/endpoint.hpp>
 
 #include <array>
 #include <charconv>
@@ -59,26 +59,26 @@ struct SplitText {
 
 } // namespace
 
-Result<Endpoint> Endpoint::parse(std::string_view text) {
+Result<Address> Address::parse(std::string_view text) {
     const auto parts = split(text);
     if (parts) {
-        const auto address = detail::parse_ip(parts->host);
+        const auto ip = detail::parse_ip(parts->host);
         const auto port = detail::parse_port(parts->port);
         // Brackets exactly for IPv6, so that parse(to_string(e)) == e and nothing else parses.
-        if (address && port && address->is_v6() == parts->bracketed) {
-            return Endpoint{.address = *address, .port = *port};
+        if (ip && port && ip->is_v6() == parts->bracketed) {
+            return Address{.ip = *ip, .port = *port};
         }
     }
-    return Error(Errc::parse_error, R"(not an IP endpoint ("a.b.c.d:port" or "[v6]:port"))");
+    return Error(Errc::parse_error, R"(not an IP and port ("a.b.c.d:port" or "[v6]:port"))");
 }
 
-void Endpoint::append_to(std::string& out) const {
-    if (address.is_v6()) {
+void Address::append_to(std::string& out) const {
+    if (ip.is_v6()) {
         out.push_back('[');
-        address.append_to(out);
+        ip.append_to(out);
         out.push_back(']');
     } else {
-        address.append_to(out);
+        ip.append_to(out);
     }
     std::array<char, 8> buffer{};
     buffer[0] = ':';
@@ -86,7 +86,7 @@ void Endpoint::append_to(std::string& out) const {
     out.append(buffer.data(), end);
 }
 
-std::string Endpoint::to_string() const {
+std::string Address::to_string() const {
     std::string text;
     append_to(text);
     return text;

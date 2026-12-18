@@ -1,9 +1,9 @@
 degitx_add_test(net
     SOURCES
+        address_test.cpp
         any_stream_test.cpp
         buffer_test.cpp
         connect_test.cpp
-        endpoint_test.cpp
         ip_address_test.cpp
         tcp_test.cpp
         udp_test.cpp

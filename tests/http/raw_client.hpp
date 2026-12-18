@@ -8,8 +8,8 @@
 #include <degitx/http/headers.hpp>
 #include <degitx/http/message.hpp>
 #include <degitx/http/parser.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/any_stream.hpp>
-#include <degitx/net/endpoint.hpp>
 #include <degitx/net/receive_buffer.hpp>
 #include <degitx/net/tcp.hpp>
 
@@ -42,7 +42,7 @@ public:
     RawClient() = default;
     explicit RawClient(net::AnyStream stream) : stream_(std::move(stream)) {}
 
-    [[nodiscard]] static async::Task<Result<RawClient>> connect(net::Endpoint target) {
+    [[nodiscard]] static async::Task<Result<RawClient>> connect(net::Address target) {
         DEGITX_CO_TRY_ASSIGN(net::TcpSocket socket, co_await net::TcpSocket::connect(target));
         co_return RawClient(net::AnyStream(std::move(socket)));
     }

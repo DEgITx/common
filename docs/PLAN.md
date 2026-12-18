@@ -36,7 +36,7 @@ tokens, coalesced `post`, `defer`, `Watch`), timers (indexed 4-ary heap, `Timer`
 `Semaphore`, `Mutex`, cross-thread `Channel<T>`, `offload`, `Readiness`; ADR 0007,
 `docs/components/async.md`.
 **Stage 5a done** (stage 5 is split into 5a `net`, 5b `crypto`, 5c `tls`) —
-`degitx::net`: `IpAddress` (strict RFC 4291 parser, RFC 5952 text), `Endpoint`, `split_host_port`,
+`degitx::net`: `IpAddress` (strict RFC 4291 parser, RFC 5952 text), `Address`, `split_host_port`,
 `TcpSocket` / `TcpListener` / `UdpSocket` on the event loop (task and `try_` operations, vectored
 writes, options, dual stack), `resolve` (OS resolver on the pool, abandoned on cancellation),
 Happy Eyeballs `connect`, `Stream` concept, `ReceiveBuffer`, `SendBuffer`, `TokenBucket`,
@@ -285,7 +285,7 @@ Android: first stage whose tests must also pass on a device (`tools/android-test
 Split in three: **5a** = `net` (code complete, ADR 0008), **5b** = `crypto` (code complete,
 ADR 0009), **5c** = `tls` (code complete, ADR 0010).
 
-- `net`: `IpAddress`, `Endpoint` (parse/format incl. `[v6]:port`, v4-mapped handling,
+- `net`: `IpAddress`, `Address` (parse/format incl. `[v6]:port`, v4-mapped handling,
   `<=>`, hash); RAII `TcpSocket`, `TcpListener`, `UdpSocket`; async `connect` (timeout,
   Happy Eyeballs RFC 8305), `read_some`, `write_all`, vectored writes, `accept`, `send_to`,
   `receive_from`; socket options; DNS via `offload(getaddrinfo)` (`GetAddrInfoExW` async on
@@ -303,7 +303,7 @@ Reference: librats `core/socket`, `ip_address`, `address`, `receive_buffer`,
 setup).
 Benchmarks: loopback TCP throughput and small-message latency, SHA throughput (vs OpenSSL),
 TLS handshake rate and bulk throughput.
-Fuzz: address/endpoint parsing.
+Fuzz: IP address and `Address` parsing.
 
 ### Stage 6 — URL, compression, HTTP
 
@@ -597,7 +597,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `StopSource`/`StopToken`/`StopCallback`, `TaskScope`, `sleep_for`, `with_timeout`, `when_all`, `when_any`,
 `Event`, `Semaphore`, `Mutex`, `Channel<T>`, `Readiness` (new); `ThreadPool`, `offload` (ii + new).
 
-**net / crypto / tls**: `net::IpAddress`, `Endpoint`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
+**net / crypto / tls**: `net::IpAddress`, `Address`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
 `UdpSocket`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
 `Stream` concept, `network_interfaces` (new; ADR 0008), `AnyStream` (new; ADR 0014);
 `crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<Hash>`, `HashFunction`, `hkdf_extract`, `hkdf_expand`, `hkdf`,

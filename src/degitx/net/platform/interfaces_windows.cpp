@@ -45,10 +45,10 @@ Result<std::vector<NetworkInterface>> network_interfaces() {
         for (const IP_ADAPTER_UNICAST_ADDRESS* unicast = adapter->FirstUnicastAddress;
              unicast != nullptr; unicast = unicast->Next) {
             const SOCKET_ADDRESS& address = unicast->Address;
-            if (const auto endpoint = detail::from_sockaddr(
+            if (const auto parsed = detail::from_sockaddr(
                     address.lpSockaddr, static_cast<std::size_t>(address.iSockaddrLength))) {
                 nic.addresses.push_back(InterfaceAddress{
-                    .address = endpoint->address,
+                    .ip = parsed->ip,
                     .prefix_length = static_cast<std::uint8_t>(unicast->OnLinkPrefixLength)});
             }
         }

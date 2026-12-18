@@ -134,38 +134,38 @@ TEST(ResolveTest, CancellationAbandonsTheLookup) {
 
 // --- connect ---------------------------------------------------------------------------------
 
-Endpoint ep(std::string_view text) {
-    return Endpoint::parse(text).value();
+Address ep(std::string_view text) {
+    return Address::parse(text).value();
 }
 
 TEST(ConnectTest, InterleavesFamilies) {
-    const std::vector<Endpoint> input = {ep("[::1]:1"), ep("[::2]:1"), ep("1.0.0.1:1"),
-                                         ep("1.0.0.2:1"), ep("[::3]:1")};
+    const std::vector<Address> input = {ep("[::1]:1"), ep("[::2]:1"), ep("1.0.0.1:1"),
+                                        ep("1.0.0.2:1"), ep("[::3]:1")};
     EXPECT_EQ(detail::interleave_families(input),
-              (std::vector<Endpoint>{ep("[::1]:1"), ep("1.0.0.1:1"), ep("[::2]:1"), ep("1.0.0.2:1"),
-                                     ep("[::3]:1")}));
-    const std::vector<Endpoint> v4_first = {ep("1.0.0.1:1"), ep("[::1]:1"), ep("[::2]:1")};
+              (std::vector<Address>{ep("[::1]:1"), ep("1.0.0.1:1"), ep("[::2]:1"), ep("1.0.0.2:1"),
+                                    ep("[::3]:1")}));
+    const std::vector<Address> v4_first = {ep("1.0.0.1:1"), ep("[::1]:1"), ep("[::2]:1")};
     EXPECT_EQ(detail::interleave_families(v4_first),
-              (std::vector<Endpoint>{ep("1.0.0.1:1"), ep("[::1]:1"), ep("[::2]:1")}));
-    const std::vector<Endpoint> one_family = {ep("1.0.0.2:1"), ep("1.0.0.1:1")};
+              (std::vector<Address>{ep("1.0.0.1:1"), ep("[::1]:1"), ep("[::2]:1")}));
+    const std::vector<Address> one_family = {ep("1.0.0.2:1"), ep("1.0.0.1:1")};
     EXPECT_EQ(detail::interleave_families(one_family), one_family);
 }
 
 // A listener on 127.0.0.1 and a port on which nothing listens.
 struct Targets {
     TcpListener listener;
-    Endpoint open;
-    Endpoint closed;
+    Address open;
+    Address closed;
 };
 
 Targets make_targets(async::EventLoop& loop) {
     Targets targets;
     targets.listener =
-        TcpListener::listen(loop, Endpoint{IpAddress::loopback(IpFamily::v4), 0}).value();
-    targets.open = targets.listener.local_endpoint().value();
+        TcpListener::listen(loop, Address{IpAddress::loopback(IpFamily::v4), 0}).value();
+    targets.open = targets.listener.local_address().value();
     const TcpListener gone =
-        TcpListener::listen(loop, Endpoint{IpAddress::loopback(IpFamily::v4), 0}).value();
-    targets.closed = gone.local_endpoint().value();
+        TcpListener::listen(loop, Address{IpAddress::loopback(IpFamily::v4), 0}).value();
+    targets.closed = gone.local_address().value();
     return targets;
 }
 
@@ -175,7 +175,7 @@ TEST(ConnectTest, FirstToAcceptWins) {
     const Result<TcpSocket> socket =
         async::sync_wait(*loop, connect({targets.closed, targets.open}, {.attempt_delay = 50ms}));
     ASSERT_TRUE(socket.has_value()) << socket.error().message();
-    EXPECT_EQ(socket->peer_endpoint().value(), targets.open);
+    EXPECT_EQ(socket->peer_address().value(), targets.open);
 }
 
 TEST(ConnectTest, EveryAttemptFailing) {
@@ -185,12 +185,12 @@ TEST(ConnectTest, EveryAttemptFailing) {
         async::sync_wait(*loop, connect({targets.closed, targets.closed}, {.attempt_delay = 50ms}));
     ASSERT_FALSE(socket.has_value());
     EXPECT_EQ(socket.error(), Errc::connection_refused) << socket.error().message();
-    EXPECT_EQ(async::sync_wait(*loop, connect(std::vector<Endpoint>{})).error(),
+    EXPECT_EQ(async::sync_wait(*loop, connect(std::vector<Address>{})).error(),
               Errc::invalid_argument);
 }
 
 // TEST-NET-1 (RFC 5737) is never routed: a connect there hangs or fails at once.
-const Endpoint kBlackhole = ep("192.0.2.1:9");
+const Address kBlackhole = ep("192.0.2.1:9");
 
 TEST(ConnectTest, ASlowAttemptDoesNotStallTheNext) {
     const auto loop = make_loop();
@@ -199,7 +199,7 @@ TEST(ConnectTest, ASlowAttemptDoesNotStallTheNext) {
     const Result<TcpSocket> socket =
         async::sync_wait(*loop, connect({kBlackhole, targets.open}, {.attempt_delay = 50ms}));
     ASSERT_TRUE(socket.has_value()) << socket.error().message();
-    EXPECT_EQ(socket->peer_endpoint().value(), targets.open);
+    EXPECT_EQ(socket->peer_address().value(), targets.open);
     EXPECT_LT(std::chrono::steady_clock::now() - started, 5s);
 }
 
@@ -221,7 +221,7 @@ TEST(ConnectTest, ByName) {
     const Result<TcpSocket> socket =
         async::sync_wait(*loop, connect(*pool, "localhost", targets.open.port));
     ASSERT_TRUE(socket.has_value()) << socket.error().message();
-    EXPECT_EQ(socket->peer_endpoint().value(), targets.open);
+    EXPECT_EQ(socket->peer_address().value(), targets.open);
 
     const Result<TcpSocket> refused =
         async::sync_wait(*loop, connect(*pool, "127.0.0.1", targets.closed.port));
@@ -239,8 +239,8 @@ TEST(NetworkInterfacesTest, ListsALoopbackAddress) {
     for (const NetworkInterface& nic : *interfaces) {
         EXPECT_FALSE(nic.name.empty());
         for (const InterfaceAddress& address : nic.addresses) {
-            EXPECT_LE(address.prefix_length, address.address.is_v4() ? 32 : 128);
-            loopback = loopback || address.address == IpAddress::loopback(IpFamily::v4);
+            EXPECT_LE(address.prefix_length, address.ip.is_v4() ? 32 : 128);
+            loopback = loopback || address.ip == IpAddress::loopback(IpFamily::v4);
         }
     }
     EXPECT_TRUE(loopback);

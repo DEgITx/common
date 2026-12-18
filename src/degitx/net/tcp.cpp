@@ -56,17 +56,17 @@ Result<TcpSocket> TcpSocket::adopt(async::EventLoop& loop, async::SocketHandle s
     return TcpSocket(std::move(owned));
 }
 
-async::Task<Result<TcpSocket>> TcpSocket::connect(Endpoint endpoint) {
+async::Task<Result<TcpSocket>> TcpSocket::connect(Address address) {
     async::EventLoop& loop = co_await async::current_loop();
-    const auto failed = [&endpoint](Error error) {
-        return std::move(error).with_context(std::format("connecting to {}", endpoint));
+    const auto failed = [&address](Error error) {
+        return std::move(error).with_context(std::format("connecting to {}", address));
     };
     Result<detail::OwnedSocket> socket =
-        open_owned(loop, endpoint.address.family(), detail::SocketKind::tcp);
+        open_owned(loop, address.ip.family(), detail::SocketKind::tcp);
     if (!socket) {
         co_return failed(std::move(socket).error());
     }
-    const Result<bool> connected = detail::connect_socket(socket->get(), endpoint);
+    const Result<bool> connected = detail::connect_socket(socket->get(), address);
     if (!connected) {
         co_return failed(connected.error());
     }
@@ -231,14 +231,14 @@ void TcpSocket::close_with_reset() noexcept {
     }
 }
 
-Result<Endpoint> TcpSocket::local_endpoint() const {
-    DEGITX_CHECK_MSG(is_open(), "local_endpoint of a closed TcpSocket");
-    return detail::local_endpoint(socket_.get());
+Result<Address> TcpSocket::local_address() const {
+    DEGITX_CHECK_MSG(is_open(), "local_address of a closed TcpSocket");
+    return detail::local_address(socket_.get());
 }
 
-Result<Endpoint> TcpSocket::peer_endpoint() const {
-    DEGITX_CHECK_MSG(is_open(), "peer_endpoint of a closed TcpSocket");
-    return detail::peer_endpoint(socket_.get());
+Result<Address> TcpSocket::peer_address() const {
+    DEGITX_CHECK_MSG(is_open(), "peer_address of a closed TcpSocket");
+    return detail::peer_address(socket_.get());
 }
 
 Status TcpSocket::set_no_delay(bool enabled) {
@@ -263,13 +263,13 @@ Status TcpSocket::set_send_buffer_size(int bytes) {
 
 // --- TcpListener -----------------------------------------------------------------------------
 
-Result<TcpListener> TcpListener::listen(async::EventLoop& loop, const Endpoint& endpoint,
+Result<TcpListener> TcpListener::listen(async::EventLoop& loop, const Address& address,
                                         const ListenOptions& options) {
-    const auto failed = [&endpoint](Error error) {
-        return std::move(error).with_context(std::format("listening on {}", endpoint));
+    const auto failed = [&address](Error error) {
+        return std::move(error).with_context(std::format("listening on {}", address));
     };
     Result<detail::OwnedSocket> socket =
-        open_owned(loop, endpoint.address.family(), detail::SocketKind::tcp);
+        open_owned(loop, address.ip.family(), detail::SocketKind::tcp);
     if (!socket) {
         return failed(std::move(socket).error());
     }
@@ -278,12 +278,12 @@ Result<TcpListener> TcpListener::listen(async::EventLoop& loop, const Endpoint& 
     if (status) {
         status = detail::set_option(handle, detail::SocketOption::exclusive_address, 1);
     }
-    if (status && endpoint.address.is_v6()) {
+    if (status && address.ip.is_v6()) {
         status =
             detail::set_option(handle, detail::SocketOption::v6_only, options.dual_stack ? 0 : 1);
     }
     if (status) {
-        status = detail::bind_socket(handle, endpoint);
+        status = detail::bind_socket(handle, address);
     }
     if (status) {
         status = detail::listen_socket(handle, std::max(options.backlog, 1));
@@ -315,9 +315,9 @@ async::Task<Result<TcpSocket>> TcpListener::accept() {
     }
 }
 
-Result<Endpoint> TcpListener::local_endpoint() const {
-    DEGITX_CHECK_MSG(is_open(), "local_endpoint of a closed TcpListener");
-    return detail::local_endpoint(socket_.get());
+Result<Address> TcpListener::local_address() const {
+    DEGITX_CHECK_MSG(is_open(), "local_address of a closed TcpListener");
+    return detail::local_address(socket_.get());
 }
 
 } // namespace degitx::net

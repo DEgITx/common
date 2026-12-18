@@ -20,7 +20,7 @@
 #include <degitx/async/thread_pool.hpp>
 #include <degitx/core/export.hpp>
 #include <degitx/core/result.hpp>
-#include <degitx/net/endpoint.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/resolve.hpp>
 #include <degitx/net/tcp.hpp>
 
@@ -40,9 +40,9 @@ struct ConnectOptions {
     std::optional<IpFamily> family = std::nullopt;
 };
 
-// Connects to the first of `endpoints` to accept (see the file comment). Errc::invalid_argument
+// Connects to the first of `addresses` to accept (see the file comment). Errc::invalid_argument
 // for an empty list.
-[[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> connect(std::vector<Endpoint> endpoints,
+[[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> connect(std::vector<Address> addresses,
                                                                 ConnectOptions options = {});
 
 // Resolves `host` on `pool` (a numeric address needs no lookup) and connects to `port` on its
@@ -56,8 +56,8 @@ namespace detail {
 
 // The attempt order of RFC 8305 §4: families alternate, starting with the first address's, and
 // keep the resolver's order within each family.
-[[nodiscard]] DEGITX_API std::vector<Endpoint>
-interleave_families(const std::vector<Endpoint>& endpoints);
+[[nodiscard]] DEGITX_API std::vector<Address>
+interleave_families(const std::vector<Address>& addresses);
 
 } // namespace detail
 

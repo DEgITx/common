@@ -55,7 +55,7 @@ using async::Task;
 
 static_assert(Stream<AnyStream>);
 
-const Endpoint kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
+const Address kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
 
 ConstBuffer bytes(std::string_view text) {
     return std::as_bytes(std::span(text));
@@ -122,7 +122,7 @@ Task<Result<AnyStream>> accept_any(TcpListener* listener) {
     co_return AnyStream(std::move(socket));
 }
 
-Task<Result<AnyStream>> connect_any(Endpoint target) {
+Task<Result<AnyStream>> connect_any(Address target) {
     DEGITX_CO_TRY_ASSIGN(TcpSocket socket, co_await TcpSocket::connect(target));
     co_return AnyStream(std::move(socket));
 }
@@ -138,7 +138,7 @@ TEST(AnyStreamTest, OverTcp) {
     TcpListener listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
     auto [accepted, connected] =
         async::sync_wait(*loop, async::when_all(accept_any(&listener),
-                                                connect_any(listener.local_endpoint().value())));
+                                                connect_any(listener.local_address().value())));
     ASSERT_TRUE(accepted.has_value()) << accepted.error().message();
     ASSERT_TRUE(connected.has_value()) << connected.error().message();
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// Allocation-free text parsing shared by IpAddress and Endpoint.
+// Allocation-free text parsing shared by IpAddress and Address.
 
 #include <degitx/core/export.hpp>
 #include <degitx/net/ip_address.hpp>

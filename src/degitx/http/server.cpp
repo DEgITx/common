@@ -70,7 +70,7 @@ namespace detail {
 class ServerConnection {
 public:
     ServerConnection(Server& server, async::EventLoop& loop, net::AnyStream stream,
-                     const net::Endpoint& peer, async::StopToken idle_stop)
+                     const net::Address& peer, async::StopToken idle_stop)
         : server_(&server),
           loop_(&loop),
           options_(&server.options_),
@@ -90,7 +90,7 @@ public:
     // --- For Exchange -------------------------------------------------------------------------
 
     [[nodiscard]] Request& request() noexcept { return request_; }
-    [[nodiscard]] const net::Endpoint& peer() const noexcept { return peer_; }
+    [[nodiscard]] const net::Address& peer() const noexcept { return peer_; }
     [[nodiscard]] std::optional<std::uint64_t> content_length() const noexcept {
         return content_length_;
     }
@@ -139,7 +139,7 @@ private:
     async::EventLoop* loop_;
     const ServerOptions* options_;
     net::AnyStream stream_;
-    net::Endpoint peer_;
+    net::Address peer_;
     async::StopToken idle_stop_;
     net::ReceiveBuffer in_;
     RequestParser parser_;
@@ -640,7 +640,7 @@ const Request& Exchange::request() const noexcept {
 Request& Exchange::request() noexcept {
     return connection_->request();
 }
-const net::Endpoint& Exchange::peer() const noexcept {
+const net::Address& Exchange::peer() const noexcept {
     return connection_->peer();
 }
 std::optional<std::uint64_t> Exchange::content_length() const noexcept {
@@ -746,7 +746,7 @@ async::Task<void> Server::serve_socket(net::TcpSocket socket, async::StopToken i
         slots->release();
     }};
     async::EventLoop& loop = co_await async::current_loop();
-    const net::Endpoint peer = socket.peer_endpoint().value_or(net::Endpoint{});
+    const net::Address peer = socket.peer_address().value_or(net::Address{});
     [[maybe_unused]] const Status no_delay = socket.set_no_delay(true);
     net::AnyStream stream;
     if (options_.accept_stream) {

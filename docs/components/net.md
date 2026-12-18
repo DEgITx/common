@@ -1,13 +1,13 @@
 # degitx::net
 
-IP addresses and endpoints, TCP and UDP sockets on the event loop, name resolution, Happy
+IP addresses with and without a port, TCP and UDP sockets on the event loop, name resolution, Happy
 Eyeballs connect, receive and send buffers, and a token bucket.
 Design decisions: [ADR 0008](../adr/0008-networking.md). Runtime: [async](async.md).
 
 | Header | Contents |
 |---|---|
 | `ip_address.hpp` | `IpFamily`, `IpAddress` |
-| `endpoint.hpp` | `Endpoint`, `HostPort`, `split_host_port` |
+| `address.hpp` | `Address`, `HostPort`, `split_host_port` |
 | `io.hpp` | `ConstBuffer`, `MutableBuffer`, `IoResult`, `kMaxIoBuffers` |
 | `tcp.hpp` | `TcpSocket`, `TcpListener`, `ListenOptions` |
 | `udp.hpp` | `UdpSocket`, `UdpOptions`, `Datagram` |
@@ -39,7 +39,7 @@ async::Task<Result<std::string>> fetch(async::ThreadPool& pool) {
 
 // A server: one task per connection, all cancelled with the scope.
 async::Task<Status> serve(async::EventLoop& loop) {
-    const net::Endpoint any{net::IpAddress::any(net::IpFamily::v4), 8080};
+    const net::Address any{net::IpAddress::any(net::IpFamily::v4), 8080};
     DEGITX_CO_TRY_ASSIGN(net::TcpListener listener, net::TcpListener::listen(loop, any));
     async::TaskScope connections(loop, co_await async::current_stop_token());
     while (true) {
@@ -74,7 +74,7 @@ async::Task<Status> serve(async::EventLoop& loop) {
   - `from_bytes` / `bytes()` give the 4- or 16-byte wire form.
   - Benchmarks (MSVC x64): `parse` takes 25 ns for IPv4 and 39 ns for IPv6. Windows
     `inet_pton` takes 27 ns and 120 ns. Formatting IPv6 takes 37 ns.
-- **`Endpoint`**: an address and a port. Its text form is `a.b.c.d:port` or `[v6]:port`;
+- **`Address`**: an IP (`ip`) and a port. Its text form is `a.b.c.d:port` or `[v6]:port`;
   brackets appear exactly for IPv6, and ports have no sign and no leading zeros.
 - **`split_host_port`**: splits `host:port` or `[v6]:port` for configuration values. The host
   is a view into the text and is resolved later.
@@ -134,7 +134,7 @@ async::Task<Status> serve(async::EventLoop& loop) {
   - Cancellation resumes the task at once. The OS call finishes on its worker and its result
     is dropped, so keep the pool alive until then (its destructor runs pending work).
   - `resolve_blocking` is the same call for threads that may block.
-- **`connect(endpoints)` / `connect(pool, host, port)`** implement Happy Eyeballs (RFC 8305).
+- **`connect(addresses)` / `connect(pool, host, port)`** implement Happy Eyeballs (RFC 8305).
   - Families alternate, starting with the first address's family.
   - A new attempt starts when the previous one fails or after `attempt_delay` (250 ms).
   - The first connection established wins, and the rest are cancelled.

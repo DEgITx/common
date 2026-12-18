@@ -37,7 +37,7 @@ namespace {
 using namespace std::chrono_literals;
 using async::Task;
 
-const net::Endpoint kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
+const net::Address kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
 constexpr MaskKey kKey{std::byte{0x37}, std::byte{0xFA}, std::byte{0x21}, std::byte{0x3D}};
 
 #define EXPECT_OK(status) EXPECT_TRUE(status) << (status).error().message()
@@ -182,7 +182,7 @@ protected:
     std::pair<net::TcpSocket, net::TcpSocket> sockets() {
         auto [accepted, connected] = async::sync_wait(
             *loop_, async::when_all(listener_.accept(),
-                                    net::TcpSocket::connect(listener_.local_endpoint().value())));
+                                    net::TcpSocket::connect(listener_.local_address().value())));
         EXPECT_TRUE(accepted.has_value() && connected.has_value());
         return {std::move(accepted).value(), std::move(connected).value()};
     }
@@ -674,7 +674,7 @@ protected:
         loop_ = async::EventLoop::create().value();
         pool_ = async::ThreadPool::create({.workers = 1}).value();
         listener_ = net::TcpListener::listen(*loop_, kLoopbackAnyPort).value();
-        base_ = listener_.local_endpoint().value().to_string();
+        base_ = listener_.local_address().value().to_string();
     }
 
     // Runs `scenario` while an http::Server with route() serves.

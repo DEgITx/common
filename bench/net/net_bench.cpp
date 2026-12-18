@@ -1,6 +1,6 @@
 // degitx::net costs.
 //
-//   parse_v4 / parse_v6 / format_v6 / parse_endpoint
+//   parse_v4 / parse_v6 / format_v6 / parse_address
 //                       text forms of addresses (per address); inet_pton_v4 / inet_pton_v6 are
 //                       the OS parser as the baseline;
 //   send_buffer_small   append a 40-byte message, gather, pop it: the steady drip of small
@@ -81,12 +81,12 @@ void BM_format_v6(benchmark::State& state) {
 }
 BENCHMARK(BM_format_v6);
 
-void BM_parse_endpoint(benchmark::State& state) {
+void BM_parse_address(benchmark::State& state) {
     for (auto _ : state) {
-        benchmark::DoNotOptimize(Endpoint::parse("[2001:db8::1]:8443"));
+        benchmark::DoNotOptimize(Address::parse("[2001:db8::1]:8443"));
     }
 }
-BENCHMARK(BM_parse_endpoint);
+BENCHMARK(BM_parse_address);
 
 void BM_send_buffer_small(benchmark::State& state) {
     SendBuffer buffer;
@@ -137,8 +137,8 @@ std::unique_ptr<async::EventLoop> make_loop() {
 // A connected pair of TcpSockets on `loop`.
 std::pair<TcpSocket, TcpSocket> connected_pair(async::EventLoop& loop) {
     TcpListener listener =
-        TcpListener::listen(loop, Endpoint{IpAddress::loopback(IpFamily::v4), 0}).value();
-    const Endpoint target = listener.local_endpoint().value();
+        TcpListener::listen(loop, Address{IpAddress::loopback(IpFamily::v4), 0}).value();
+    const Address target = listener.local_address().value();
     auto [client, server] =
         async::sync_wait(loop, async::when_all(TcpSocket::connect(target), listener.accept()));
     TcpSocket a = std::move(client).value();

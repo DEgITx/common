@@ -1,12 +1,12 @@
 degitx_add_component(net
     SOURCES
+        address.cpp
+        address.hpp
         any_stream.hpp
         connect.cpp
         connect.hpp
         detail/owned_socket.hpp
         detail/parse.hpp
-        endpoint.cpp
-        endpoint.hpp
         interfaces.hpp
         io.hpp
         ip_address.cpp

@@ -1,9 +1,9 @@
 #pragma once
 
-// OS socket headers and the conversions between Endpoint and sockaddr (private).
+// OS socket headers and the conversions between Address and sockaddr (private).
 
 #include <degitx/core/error.hpp>
-#include <degitx/net/endpoint.hpp>
+#include <degitx/net/address.hpp>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -49,49 +49,48 @@ struct SockAddr {
     }
 };
 
-[[nodiscard]] inline SockAddr to_sockaddr(const Endpoint& endpoint) noexcept {
-    SockAddr address;
-    const auto bytes = endpoint.address.bytes();
-    if (endpoint.address.is_v4()) {
+[[nodiscard]] inline SockAddr to_sockaddr(const Address& address) noexcept {
+    SockAddr raw;
+    const auto bytes = address.ip.bytes();
+    if (address.ip.is_v4()) {
         sockaddr_in in{};
         in.sin_family = AF_INET;
-        in.sin_port = htons(endpoint.port);
+        in.sin_port = htons(address.port);
         std::memcpy(&in.sin_addr, bytes.data(), 4);
-        std::memcpy(&address.storage, &in, sizeof(in));
-        address.length = static_cast<SockLen>(sizeof(in));
+        std::memcpy(&raw.storage, &in, sizeof(in));
+        raw.length = static_cast<SockLen>(sizeof(in));
     } else {
         sockaddr_in6 in6{};
         in6.sin6_family = AF_INET6;
-        in6.sin6_port = htons(endpoint.port);
+        in6.sin6_port = htons(address.port);
         std::memcpy(&in6.sin6_addr, bytes.data(), 16);
-        in6.sin6_scope_id = endpoint.address.scope_id();
-        std::memcpy(&address.storage, &in6, sizeof(in6));
-        address.length = static_cast<SockLen>(sizeof(in6));
+        in6.sin6_scope_id = address.ip.scope_id();
+        std::memcpy(&raw.storage, &in6, sizeof(in6));
+        raw.length = static_cast<SockLen>(sizeof(in6));
     }
-    return address;
+    return raw;
 }
 
 // AF_INET or AF_INET6; nullopt for other families.
-[[nodiscard]] inline std::optional<Endpoint> from_sockaddr(const sockaddr* address,
-                                                           std::size_t length) noexcept {
-    if (address == nullptr || length < sizeof(address->sa_family)) {
+[[nodiscard]] inline std::optional<Address> from_sockaddr(const sockaddr* raw,
+                                                          std::size_t length) noexcept {
+    if (raw == nullptr || length < sizeof(raw->sa_family)) {
         return std::nullopt;
     }
-    if (address->sa_family == AF_INET && length >= sizeof(sockaddr_in)) {
+    if (raw->sa_family == AF_INET && length >= sizeof(sockaddr_in)) {
         sockaddr_in in{};
-        std::memcpy(&in, address, sizeof(in));
+        std::memcpy(&in, raw, sizeof(in));
         std::array<std::uint8_t, 4> bytes{};
         std::memcpy(bytes.data(), &in.sin_addr, 4);
-        return Endpoint{.address = IpAddress::v4(bytes[0], bytes[1], bytes[2], bytes[3]),
-                        .port = ntohs(in.sin_port)};
+        return Address{.ip = IpAddress::v4(bytes[0], bytes[1], bytes[2], bytes[3]),
+                       .port = ntohs(in.sin_port)};
     }
-    if (address->sa_family == AF_INET6 && length >= sizeof(sockaddr_in6)) {
+    if (raw->sa_family == AF_INET6 && length >= sizeof(sockaddr_in6)) {
         sockaddr_in6 in6{};
-        std::memcpy(&in6, address, sizeof(in6));
+        std::memcpy(&in6, raw, sizeof(in6));
         std::array<std::uint8_t, 16> bytes{};
         std::memcpy(bytes.data(), &in6.sin6_addr, 16);
-        return Endpoint{.address = IpAddress::v6(bytes, in6.sin6_scope_id),
-                        .port = ntohs(in6.sin6_port)};
+        return Address{.ip = IpAddress::v6(bytes, in6.sin6_scope_id), .port = ntohs(in6.sin6_port)};
     }
     return std::nullopt;
 }

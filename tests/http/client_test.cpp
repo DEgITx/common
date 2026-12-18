@@ -42,7 +42,7 @@ namespace {
 using namespace std::chrono_literals;
 using async::Task;
 
-const net::Endpoint kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
+const net::Address kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
 
 #define EXPECT_OK(status) EXPECT_TRUE(status) << (status).error().message()
 
@@ -213,7 +213,7 @@ protected:
         loop_ = async::EventLoop::create().value();
         pool_ = async::ThreadPool::create({.workers = 1}).value();
         listener_ = net::TcpListener::listen(*loop_, kLoopbackAnyPort).value();
-        base_ = std::format("http://{}", listener_.local_endpoint().value().to_string());
+        base_ = std::format("http://{}", listener_.local_address().value().to_string());
     }
 
     [[nodiscard]] url::Url at(std::string_view path) const {
@@ -502,7 +502,7 @@ Task<Status> cross_origin(Client* client, url::Url start) {
 
 TEST_F(ClientTest, RedirectsToAnotherOriginDropCredentials) {
     // "localhost" and "127.0.0.1" are different origins on the same server.
-    const std::uint16_t port = listener_.local_endpoint().value().port;
+    const std::uint16_t port = listener_.local_address().value().port;
     Client client(*pool_, {.connect = {.family = net::IpFamily::v4}});
     const url::Url start = at(std::format("/to/302?http://localhost:{}/echo", port));
     EXPECT_OK(serve(cross_origin(&client, start)));

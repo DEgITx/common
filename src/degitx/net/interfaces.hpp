@@ -22,7 +22,7 @@
 namespace degitx::net {
 
 struct InterfaceAddress {
-    IpAddress address;
+    IpAddress ip;
     // The length of the network prefix (24 for a /24, 64 for a usual IPv6 subnet).
     std::uint8_t prefix_length = 0;
 };

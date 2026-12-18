@@ -31,7 +31,7 @@ namespace {
 using namespace std::chrono_literals;
 using async::Task;
 
-const net::Endpoint kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
+const net::Address kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
 
 Task<void> run_server(Server* server, net::TcpListener* listener, Status* served) {
     *served = co_await server->run(*listener);
@@ -53,7 +53,7 @@ protected:
     void SetUp() override {
         loop_ = async::EventLoop::create().value();
         listener_ = net::TcpListener::listen(*loop_, kLoopbackAnyPort).value();
-        target_ = listener_.local_endpoint().value();
+        target_ = listener_.local_address().value();
     }
 
     // Serves with `handler` and `options` while `client` runs; the client's result.
@@ -69,7 +69,7 @@ protected:
 
     std::unique_ptr<async::EventLoop> loop_;
     net::TcpListener listener_;
-    net::Endpoint target_;
+    net::Address target_;
 };
 
 #define EXPECT_OK(status) EXPECT_TRUE(status) << (status).error().message()
@@ -112,7 +112,7 @@ Handler bodies(std::size_t limit = 1024) {
 
 // --- Responses ----------------------------------------------------------------------------------
 
-Task<Status> two_requests(net::Endpoint target) {
+Task<Status> two_requests(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(get("/hello")));
     DEGITX_CO_TRY_ASSIGN(const Reply first, co_await client.read());
@@ -137,7 +137,7 @@ TEST_F(ServerTest, RespondsAndKeepsTheConnection) {
     EXPECT_EQ(calls, 2);
 }
 
-Task<Status> pipelined(net::Endpoint target) {
+Task<Status> pipelined(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(get("/a") + get("/b") + "\r\n" + get("/c")));
     for (const std::string_view expected : {"/a", "/b", "/c"}) {
@@ -153,7 +153,7 @@ TEST_F(ServerTest, AnswersPipelinedRequestsInOrder) {
     EXPECT_EQ(calls, 3);
 }
 
-Task<Status> no_date(net::Endpoint target) {
+Task<Status> no_date(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(get("/")));
     DEGITX_CO_TRY_ASSIGN(const Reply reply, co_await client.read());
@@ -168,7 +168,7 @@ TEST_F(ServerTest, DateCanBeLeftOut) {
 
 // --- Request bodies -----------------------------------------------------------------------------
 
-Task<Status> post_bodies(net::Endpoint target) {
+Task<Status> post_bodies(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(
         co_await client.send("POST /p HTTP/1.1\r\nHost: t\r\nContent-Length: 5\r\n\r\nhel"));
@@ -210,7 +210,7 @@ Task<Status> join_pieces(Exchange& exchange) {
     co_return co_await exchange.respond(Response{}, joined);
 }
 
-Task<Status> chunks_one_by_one(net::Endpoint target) {
+Task<Status> chunks_one_by_one(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(
         "POST /p HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n"));
@@ -234,7 +234,7 @@ struct Rejected {
 };
 
 // Each request on a connection of its own: answered with `status`, then the connection closes.
-Task<Status> rejected(net::Endpoint target, std::vector<Rejected> cases) {
+Task<Status> rejected(net::Address target, std::vector<Rejected> cases) {
     for (const Rejected& rejection : cases) {
         DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
         DEGITX_CO_TRY(co_await client.send(rejection.request));
@@ -338,7 +338,7 @@ Task<Status> bodiless(Exchange& exchange) {
     co_return co_await exchange.respond(std::move(response), "twelve bytes");
 }
 
-Task<Status> without_bodies(net::Endpoint target) {
+Task<Status> without_bodies(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send("HEAD /x HTTP/1.1\r\nHost: t\r\n\r\n"));
     DEGITX_CO_TRY_ASSIGN(const Reply head, co_await client.read("HEAD"));
@@ -409,7 +409,7 @@ Task<Status> streamed(Exchange& exchange) {
     co_return co_await exchange.write("auto");
 }
 
-Task<Status> streamed_responses(net::Endpoint target) {
+Task<Status> streamed_responses(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(get("/chunked")));
     DEGITX_CO_TRY_ASSIGN(const Reply chunked, co_await client.read());
@@ -471,7 +471,7 @@ Task<Status> expect_connection(RawClient& client, std::string request,
     co_return Status{};
 }
 
-Task<Status> connection_rules(net::Endpoint target) {
+Task<Status> connection_rules(net::Address target) {
     {
         DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
         DEGITX_CO_TRY(co_await expect_connection(client, "GET / HTTP/1.0\r\n\r\n", "close", true));
@@ -501,7 +501,7 @@ TEST_F(ServerTest, KeepsConnectionsAsTheClientAsks) {
     EXPECT_OK(run(targets(&calls), connection_rules(target_)));
 }
 
-Task<Status> request_limit(net::Endpoint target) {
+Task<Status> request_limit(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await expect_connection(client, get("/"), std::nullopt, false));
     DEGITX_CO_TRY(co_await expect_connection(client, get("/"), "close", true));
@@ -513,7 +513,7 @@ TEST_F(ServerTest, RequestsPerConnection) {
     EXPECT_OK(run(targets(&calls), request_limit(target_), {.max_requests_per_connection = 2}));
 }
 
-Task<Status> continue_expected(net::Endpoint target) {
+Task<Status> continue_expected(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await client.send(
         "POST / HTTP/1.1\r\nHost: t\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n"));
@@ -531,7 +531,7 @@ TEST_F(ServerTest, SendsContinueWhenTheBodyIsRead) {
     EXPECT_OK(run(bodies(), continue_expected(target_)));
 }
 
-Task<Status> continue_refused(net::Endpoint target) {
+Task<Status> continue_refused(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
     // Answered without reading the body: no 100, and the connection closes (the client may or
     // may not send the body).
@@ -546,7 +546,7 @@ TEST_F(ServerTest, NoContinueWhenTheBodyIsNotRead) {
     EXPECT_OK(run(targets(&calls), continue_refused(target_)));
 }
 
-Task<Status> unread_bodies(net::Endpoint target) {
+Task<Status> unread_bodies(net::Address target) {
     {
         DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
         const std::string small =
@@ -585,7 +585,7 @@ TEST_F(ServerTest, DropsUnreadBodiesToKeepTheConnection) {
 
 // --- Timeouts -----------------------------------------------------------------------------------
 
-Task<Status> slow_clients(net::Endpoint target) {
+Task<Status> slow_clients(net::Address target) {
     {
         // Idle: closed without a response.
         DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
@@ -663,7 +663,7 @@ Task<Status> upgrade_echo(Exchange& exchange) {
     }
 }
 
-Task<Status> upgrades(net::Endpoint target) {
+Task<Status> upgrades(net::Address target) {
     {
         DEGITX_CO_TRY_ASSIGN(RawClient client, co_await RawClient::connect(target));
         // The bytes after the request belong to the new protocol.
@@ -722,7 +722,7 @@ Task<Status> gated(Exchange& exchange, Gate* gate) {
     co_return co_await exchange.respond(Response{}, "done");
 }
 
-Task<Status> stop_while_busy(Server* server, net::TcpListener* listener, net::Endpoint target,
+Task<Status> stop_while_busy(Server* server, net::TcpListener* listener, net::Address target,
                              Gate* gate, bool release) {
     async::TaskScope serving(co_await async::current_loop());
     Status served;
@@ -770,7 +770,7 @@ TEST_F(ServerTest, StopCancelsHandlersAfterTheDrainTimeout) {
         async::sync_wait(*loop_, stop_while_busy(&server, &listener_, target_, &gate, false)));
 }
 
-Task<Status> one_at_a_time(net::Endpoint target) {
+Task<Status> one_at_a_time(net::Address target) {
     DEGITX_CO_TRY_ASSIGN(RawClient first, co_await RawClient::connect(target));
     DEGITX_CO_TRY(co_await first.send(get("/1")));
     DEGITX_CO_TRY_ASSIGN(const Reply one, co_await first.read());

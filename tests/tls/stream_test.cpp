@@ -30,14 +30,14 @@ namespace {
 
 using namespace std::chrono_literals;
 using async::Task;
-using net::Endpoint;
+using net::Address;
 using net::TcpListener;
 using net::TcpSocket;
 using TlsStream = Stream<TcpSocket>;
 
 static_assert(net::Stream<TlsStream>);
 
-const Endpoint kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
+const Address kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
 
 std::span<const std::byte> bytes(std::string_view text) {
     return std::as_bytes(std::span{text.data(), text.size()});
@@ -52,7 +52,7 @@ Task<Result<TlsStream>> accept_one(TcpListener* listener, Context context) {
     co_return co_await TlsStream::accept(std::move(context), std::move(tcp));
 }
 
-Task<Result<TlsStream>> connect_to(Endpoint target, Context context, std::string host) {
+Task<Result<TlsStream>> connect_to(Address target, Context context, std::string host) {
     DEGITX_CO_TRY_ASSIGN(TcpSocket tcp, co_await TcpSocket::connect(target));
     co_return co_await TlsStream::connect(std::move(context), std::move(tcp), std::move(host));
 }
@@ -97,7 +97,7 @@ protected:
     void SetUp() override {
         loop_ = async::EventLoop::create().value();
         listener_ = TcpListener::listen(*loop_, kLoopbackAnyPort).value();
-        target_ = listener_.local_endpoint().value();
+        target_ = listener_.local_address().value();
         roots_ = TrustStore::from_pem(ca_->certificate_pem).value();
     }
 
@@ -125,7 +125,7 @@ protected:
     static std::unique_ptr<test::Issued> leaf_;
     std::unique_ptr<async::EventLoop> loop_;
     TcpListener listener_;
-    Endpoint target_;
+    Address target_;
     TrustStore roots_;
 };
 

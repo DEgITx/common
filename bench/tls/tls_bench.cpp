@@ -27,12 +27,12 @@ namespace degitx::tls {
 namespace {
 
 using async::Task;
-using net::Endpoint;
+using net::Address;
 using net::TcpListener;
 using net::TcpSocket;
 using TlsStream = Stream<TcpSocket>;
 
-const Endpoint kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
+const Address kLoopbackAnyPort{net::IpAddress::loopback(net::IpFamily::v4), 0};
 
 struct Setup {
     Setup() {
@@ -46,7 +46,7 @@ struct Setup {
         client = std::make_unique<Context>(Context::client({.trust = &roots}).value());
         loop = async::EventLoop::create().value();
         listener = TcpListener::listen(*loop, kLoopbackAnyPort).value();
-        target = listener.local_endpoint().value();
+        target = listener.local_address().value();
     }
 
     TrustStore roots;
@@ -54,7 +54,7 @@ struct Setup {
     std::unique_ptr<Context> client;
     std::unique_ptr<async::EventLoop> loop;
     TcpListener listener;
-    Endpoint target;
+    Address target;
 };
 
 Task<Result<TlsStream>> accept_one(TcpListener* listener, Context context) {
@@ -62,7 +62,7 @@ Task<Result<TlsStream>> accept_one(TcpListener* listener, Context context) {
     co_return co_await TlsStream::accept(std::move(context), std::move(tcp));
 }
 
-Task<Result<TlsStream>> connect_to(Endpoint target, Context context) {
+Task<Result<TlsStream>> connect_to(Address target, Context context) {
     DEGITX_CO_TRY_ASSIGN(TcpSocket tcp, co_await TcpSocket::connect(target));
     co_return co_await TlsStream::connect(std::move(context), std::move(tcp), "localhost");
 }

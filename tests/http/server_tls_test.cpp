@@ -36,7 +36,7 @@ Task<Status> hello(Exchange& exchange) {
     co_return co_await exchange.respond(Response{}, "over tls " + exchange.request().target);
 }
 
-Task<Status> tls_client(net::Endpoint target, tls::Context context) {
+Task<Status> tls_client(net::Address target, tls::Context context) {
     DEGITX_CO_TRY_ASSIGN(net::TcpSocket socket, co_await net::TcpSocket::connect(target));
     DEGITX_CO_TRY_ASSIGN(TlsStream stream, co_await TlsStream::connect(
                                                std::move(context), std::move(socket), "localhost"));
@@ -58,7 +58,7 @@ Task<Status> scenario(Server* server, net::TcpListener* listener, tls::Context c
     async::TaskScope scope(co_await async::current_loop());
     Status served;
     scope.spawn(serve(server, listener, &served));
-    Status result = co_await tls_client(listener->local_endpoint().value(), std::move(client));
+    Status result = co_await tls_client(listener->local_address().value(), std::move(client));
     scope.request_stop();
     co_await scope.join();
     EXPECT_TRUE(served) << served.error().message();

@@ -121,7 +121,7 @@ TEST(ConnectionTlsTest, ReadsAndWritesAtOnceOverTls) {
                         }});
     http::Client client(*pool, {.tls = tls::Context::client({.trust = &roots}).value()});
     const std::string url =
-        std::format("wss://{}/echo", listener.local_endpoint().value().to_string());
+        std::format("wss://{}/echo", listener.local_address().value().to_string());
     const Status result = async::sync_wait(*loop, scenario(&server, &listener, talk(&client, url)));
     EXPECT_TRUE(result) << result.error().message();
 }

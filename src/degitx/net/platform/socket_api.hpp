@@ -7,7 +7,7 @@
 
 #include <degitx/async/socket_handle.hpp>
 #include <degitx/core/result.hpp>
-#include <degitx/net/endpoint.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/io.hpp>
 
 #include <cstdint>
@@ -44,11 +44,11 @@ void close_socket(SocketHandle socket) noexcept;
 [[nodiscard]] Status set_option(SocketHandle socket, SocketOption option, int value);
 [[nodiscard]] Result<int> get_option(SocketHandle socket, SocketOption option);
 
-[[nodiscard]] Status bind_socket(SocketHandle socket, const Endpoint& endpoint);
+[[nodiscard]] Status bind_socket(SocketHandle socket, const Address& address);
 [[nodiscard]] Status listen_socket(SocketHandle socket, int backlog);
 // True if connected at once, false if the connect is in progress (wait for writability, then
 // connect_error()).
-[[nodiscard]] Result<bool> connect_socket(SocketHandle socket, const Endpoint& endpoint);
+[[nodiscard]] Result<bool> connect_socket(SocketHandle socket, const Address& address);
 // The outcome of an in-progress connect.
 [[nodiscard]] Status connect_error(SocketHandle socket);
 // An accepted socket (non-blocking), or kInvalidSocket if none is pending.
@@ -59,14 +59,14 @@ void close_socket(SocketHandle socket) noexcept;
 // At most kMaxIoBuffers buffers are passed on.
 [[nodiscard]] Result<IoResult> send_vectored(SocketHandle socket,
                                              std::span<const ConstBuffer> buffers);
-[[nodiscard]] Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Endpoint& to);
+[[nodiscard]] Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Address& to);
 // `truncated`: the datagram was larger than the buffer (its tail is lost).
 [[nodiscard]] Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer,
-                                            Endpoint& from, bool& truncated);
+                                            Address& from, bool& truncated);
 [[nodiscard]] Status shutdown_send(SocketHandle socket);
 
-[[nodiscard]] Result<Endpoint> local_endpoint(SocketHandle socket);
-[[nodiscard]] Result<Endpoint> peer_endpoint(SocketHandle socket);
+[[nodiscard]] Result<Address> local_address(SocketHandle socket);
+[[nodiscard]] Result<Address> peer_address(SocketHandle socket);
 
 // getaddrinfo (GetAddrInfoW on Windows): the addresses of `host`, without duplicates.
 [[nodiscard]] Result<std::vector<IpAddress>> os_resolve(const std::string& host,

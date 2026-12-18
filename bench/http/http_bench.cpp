@@ -215,7 +215,7 @@ void server_requests(benchmark::State& state, int batch) {
     const auto loop = async::EventLoop::create().value();
     net::TcpListener listener =
         net::TcpListener::listen(*loop, {net::IpAddress::loopback(net::IpFamily::v4), 0}).value();
-    const net::Endpoint target = listener.local_endpoint().value();
+    const net::Address target = listener.local_address().value();
     Server server([](Exchange& exchange) { return hello(exchange); });
     async::TaskScope scope(*loop);
     scope.spawn(serve(&server, &listener));
@@ -261,7 +261,7 @@ void BM_client_request(benchmark::State& state) {
     net::TcpListener listener =
         net::TcpListener::listen(*loop, {net::IpAddress::loopback(net::IpFamily::v4), 0}).value();
     const url::Url url =
-        url::Url::parse(std::format("http://{}/", listener.local_endpoint().value().to_string()))
+        url::Url::parse(std::format("http://{}/", listener.local_address().value().to_string()))
             .value();
     Server server([](Exchange& exchange) { return hello(exchange); });
     async::TaskScope scope(*loop);

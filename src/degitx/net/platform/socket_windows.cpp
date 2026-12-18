@@ -156,9 +156,9 @@ Result<int> get_option(SocketHandle socket, SocketOption option) {
     return length == 1 ? (value & 0xFF) : value;
 }
 
-Status bind_socket(SocketHandle socket, const Endpoint& endpoint) {
-    const SockAddr address = to_sockaddr(endpoint);
-    if (::bind(native(socket), address.get(), address.length) != 0) {
+Status bind_socket(SocketHandle socket, const Address& address) {
+    const SockAddr raw = to_sockaddr(address);
+    if (::bind(native(socket), raw.get(), raw.length) != 0) {
         return os_error("bind");
     }
     return {};
@@ -171,9 +171,9 @@ Status listen_socket(SocketHandle socket, int backlog) {
     return {};
 }
 
-Result<bool> connect_socket(SocketHandle socket, const Endpoint& endpoint) {
-    const SockAddr address = to_sockaddr(endpoint);
-    if (::connect(native(socket), address.get(), address.length) == 0) {
+Result<bool> connect_socket(SocketHandle socket, const Address& address) {
+    const SockAddr raw = to_sockaddr(address);
+    if (::connect(native(socket), raw.get(), raw.length) == 0) {
         return true;
     }
     if (::WSAGetLastError() == WSAEWOULDBLOCK) {
@@ -270,10 +270,10 @@ Result<IoResult> send_vectored(SocketHandle socket, std::span<const ConstBuffer>
     return os_error("WSASend");
 }
 
-Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Endpoint& to) {
-    const SockAddr address = to_sockaddr(to);
+Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Address& to) {
+    const SockAddr raw = to_sockaddr(to);
     const int sent = ::sendto(native(socket), reinterpret_cast<const char*>(data.data()),
-                              clamp_length(data.size()), 0, address.get(), address.length);
+                              clamp_length(data.size()), 0, raw.get(), raw.length);
     if (sent >= 0) {
         return IoResult::done(static_cast<std::size_t>(sent));
     }
@@ -283,16 +283,15 @@ Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Endpoint& 
     return os_error("sendto");
 }
 
-Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Endpoint& from,
+Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Address& from,
                               bool& truncated) {
-    SockAddr address;
-    address.length = sizeof(address.storage);
+    SockAddr raw;
+    raw.length = sizeof(raw.storage);
     const int received = ::recvfrom(native(socket), reinterpret_cast<char*>(buffer.data()),
-                                    clamp_length(buffer.size()), 0, address.get(), &address.length);
+                                    clamp_length(buffer.size()), 0, raw.get(), &raw.length);
     truncated = false;
     if (received >= 0) {
-        from = from_sockaddr(address.get(), static_cast<std::size_t>(address.length))
-                   .value_or(Endpoint{});
+        from = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length)).value_or(Address{});
         return IoResult::done(static_cast<std::size_t>(received));
     }
     const int error = ::WSAGetLastError();
@@ -302,8 +301,7 @@ Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Endpoin
     if (error == WSAEMSGSIZE) {
         // The buffer is full of the datagram's head; the tail is lost.
         truncated = true;
-        from = from_sockaddr(address.get(), static_cast<std::size_t>(address.length))
-                   .value_or(Endpoint{});
+        from = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length)).value_or(Address{});
         return IoResult::done(static_cast<std::size_t>(clamp_length(buffer.size())));
     }
     return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("recvfrom");
@@ -316,28 +314,26 @@ Status shutdown_send(SocketHandle socket) {
     return {};
 }
 
-Result<Endpoint> local_endpoint(SocketHandle socket) {
-    SockAddr address;
-    address.length = sizeof(address.storage);
-    if (::getsockname(native(socket), address.get(), &address.length) != 0) {
+Result<Address> local_address(SocketHandle socket) {
+    SockAddr raw;
+    raw.length = sizeof(raw.storage);
+    if (::getsockname(native(socket), raw.get(), &raw.length) != 0) {
         return os_error("getsockname");
     }
-    if (const auto endpoint =
-            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
-        return *endpoint;
+    if (const auto address = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length))) {
+        return *address;
     }
     return Error(Errc::unsupported, "getsockname: not an IP socket");
 }
 
-Result<Endpoint> peer_endpoint(SocketHandle socket) {
-    SockAddr address;
-    address.length = sizeof(address.storage);
-    if (::getpeername(native(socket), address.get(), &address.length) != 0) {
+Result<Address> peer_address(SocketHandle socket) {
+    SockAddr raw;
+    raw.length = sizeof(raw.storage);
+    if (::getpeername(native(socket), raw.get(), &raw.length) != 0) {
         return os_error("getpeername");
     }
-    if (const auto endpoint =
-            from_sockaddr(address.get(), static_cast<std::size_t>(address.length))) {
-        return *endpoint;
+    if (const auto address = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length))) {
+        return *address;
     }
     return Error(Errc::unsupported, "getpeername: not an IP socket");
 }

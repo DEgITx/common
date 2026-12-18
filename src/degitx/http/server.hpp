@@ -10,7 +10,7 @@
 //       DEGITX_CO_TRY(response.headers.add("Content-Type", "text/plain"));
 //       co_return co_await exchange.respond(std::move(response), "hello");
 //   });
-//   DEGITX_CO_TRY_ASSIGN(net::TcpListener listener, net::TcpListener::listen(loop, endpoint));
+//   DEGITX_CO_TRY_ASSIGN(net::TcpListener listener, net::TcpListener::listen(loop, address));
 //   co_await server.run(listener);          // until cancelled
 //
 // run() accepts connections and serves each in a task of its own; on a connection, requests are
@@ -69,8 +69,8 @@
 #include <degitx/http/message.hpp>
 #include <degitx/http/parser.hpp>
 #include <degitx/http/upgraded.hpp>
+#include <degitx/net/address.hpp>
 #include <degitx/net/any_stream.hpp>
-#include <degitx/net/endpoint.hpp>
 #include <degitx/net/tcp.hpp>
 
 #include <chrono>
@@ -133,7 +133,7 @@ public:
     // Mutable, so the handler can move parts out.
     [[nodiscard]] DEGITX_API Request& request() noexcept;
     // The client's address (unspecified if the OS could not tell).
-    [[nodiscard]] DEGITX_API const net::Endpoint& peer() const noexcept;
+    [[nodiscard]] DEGITX_API const net::Address& peer() const noexcept;
 
     // --- The request body ---------------------------------------------------------------------
 

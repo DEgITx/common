@@ -1,11 +1,11 @@
 #pragma once
 
-// degitx::net: IP addresses and endpoints, TCP and UDP sockets on the event loop, name
+// degitx::net: IP addresses with and without a port, TCP and UDP sockets on the event loop, name
 // resolution, Happy Eyeballs connect, I/O buffers. See docs/components/net.md.
 
+#include <degitx/net/address.hpp>
 #include <degitx/net/any_stream.hpp>
 #include <degitx/net/connect.hpp>
-#include <degitx/net/endpoint.hpp>
 #include <degitx/net/interfaces.hpp>
 #include <degitx/net/io.hpp>
 #include <degitx/net/ip_address.hpp>

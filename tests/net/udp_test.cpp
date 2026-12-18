@@ -26,7 +26,7 @@ class UdpTest : public async::test::LoopTest {};
 INSTANTIATE_TEST_SUITE_P(Backends, UdpTest, ::testing::ValuesIn(async::test::backends()),
                          async::test::backend_name);
 
-const Endpoint kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
+const Address kLoopbackAnyPort{IpAddress::loopback(IpFamily::v4), 0};
 
 std::span<const std::byte> bytes(std::string_view text) {
     return std::as_bytes(std::span(text));
@@ -36,12 +36,12 @@ TEST_P(UdpTest, SendsAndReceives) {
     const auto loop = make_loop();
     UdpSocket a = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
     UdpSocket b = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
-    const Endpoint a_address = a.local_endpoint().value();
-    const Endpoint b_address = b.local_endpoint().value();
+    const Address a_address = a.local_address().value();
+    const Address b_address = b.local_address().value();
     EXPECT_NE(a_address.port, b_address.port);
 
     const auto scenario = [](UdpSocket* left, UdpSocket* right,
-                             Endpoint to) -> Task<Result<Datagram>> {
+                             Address to) -> Task<Result<Datagram>> {
         DEGITX_CO_TRY(co_await left->send_to(bytes("datagram"), to));
         DEGITX_CO_TRY(co_await left->send_to({}, to)); // empty datagrams are datagrams too
         std::array<std::byte, 64> buffer{};
@@ -63,13 +63,13 @@ TEST_P(UdpTest, ReportsTruncation) {
     UdpSocket a = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
     UdpSocket b = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
     const auto scenario = [](UdpSocket* left, UdpSocket* right,
-                             Endpoint to) -> Task<Result<Datagram>> {
+                             Address to) -> Task<Result<Datagram>> {
         DEGITX_CO_TRY(co_await left->send_to(bytes("0123456789abcdef"), to));
         std::array<std::byte, 10> buffer{};
         co_return co_await right->receive_from(buffer);
     };
     const Result<Datagram> received =
-        async::sync_wait(*loop, scenario(&a, &b, b.local_endpoint().value()));
+        async::sync_wait(*loop, scenario(&a, &b, b.local_address().value()));
     ASSERT_TRUE(received.has_value()) << received.error().message();
     EXPECT_TRUE(received->truncated);
     EXPECT_EQ(received->size, 10U);
@@ -84,8 +84,7 @@ TEST_P(UdpTest, TryReceiveAndCancellation) {
         async::sync_wait(*loop, async::with_timeout(socket.receive_from(buffer), 20ms)).error(),
         Errc::timed_out);
 
-    const IoResult sent =
-        socket.try_send_to(bytes("self"), socket.local_endpoint().value()).value();
+    const IoResult sent = socket.try_send_to(bytes("self"), socket.local_address().value()).value();
     EXPECT_EQ(sent.bytes, 4U);
     const Datagram received = async::sync_wait(*loop, socket.receive_from(buffer)).value();
     EXPECT_EQ(received.size, 4U);
@@ -94,10 +93,10 @@ TEST_P(UdpTest, TryReceiveAndCancellation) {
 TEST_P(UdpTest, UnreachablePeerDoesNotFailReceives) {
     const auto loop = make_loop();
     UdpSocket socket = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
-    Endpoint closed;
+    Address closed;
     {
         const UdpSocket gone = UdpSocket::bind(*loop, kLoopbackAnyPort).value();
-        closed = gone.local_endpoint().value();
+        closed = gone.local_address().value();
     }
     // The ICMP "port unreachable" this provokes must not fail the next receive (Windows).
     EXPECT_TRUE(async::sync_wait(*loop, socket.send_to(bytes("lost"), closed)).has_value());
@@ -116,16 +115,16 @@ TEST_P(UdpTest, OptionsAndDualStack) {
     EXPECT_TRUE(socket.set_send_buffer_size(256 * 1024).has_value());
 
     Result<UdpSocket> v6 =
-        UdpSocket::bind(*loop, Endpoint{IpAddress::any(IpFamily::v6), 0}, {.dual_stack = true});
+        UdpSocket::bind(*loop, Address{IpAddress::any(IpFamily::v6), 0}, {.dual_stack = true});
     if (!v6) {
         GTEST_SKIP() << "no IPv6: " << v6.error().message();
     }
-    const Endpoint to{IpAddress::loopback(IpFamily::v4), v6->local_endpoint().value().port};
+    const Address to{IpAddress::loopback(IpFamily::v4), v6->local_address().value().port};
     EXPECT_EQ(socket.try_send_to(bytes("4to6"), to).value().bytes, 4U);
     std::array<std::byte, 16> buffer{};
     const Datagram received = async::sync_wait(*loop, v6->receive_from(buffer)).value();
-    EXPECT_TRUE(received.from.address.is_v4_mapped());
-    EXPECT_EQ(received.from.port, socket.local_endpoint().value().port);
+    EXPECT_TRUE(received.from.ip.is_v4_mapped());
+    EXPECT_EQ(received.from.port, socket.local_address().value().port);
 }
 
 TEST(UdpDeathTest, ClosedSocketsAreChecked) {

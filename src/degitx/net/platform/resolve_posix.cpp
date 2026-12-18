@@ -59,9 +59,9 @@ Result<std::vector<IpAddress>> os_resolve(const std::string& host, std::optional
     }
     std::vector<IpAddress> addresses;
     for (const addrinfo* entry = list; entry != nullptr; entry = entry->ai_next) {
-        if (const auto endpoint =
+        if (const auto address =
                 from_sockaddr(entry->ai_addr, static_cast<std::size_t>(entry->ai_addrlen))) {
-            addresses.push_back(endpoint->address);
+            addresses.push_back(address->ip);
         }
     }
     remove_duplicates(addresses);
