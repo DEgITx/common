@@ -193,9 +193,19 @@ public:
         return *this;
     }
 
-    [[nodiscard]] friend BitSet operator&(BitSet a, const BitSet& b) noexcept { return a &= b; }
-    [[nodiscard]] friend BitSet operator|(BitSet a, const BitSet& b) noexcept { return a |= b; }
-    [[nodiscard]] friend BitSet operator^(BitSet a, const BitSet& b) noexcept { return a ^= b; }
+    // Not `return a &= b`: that returns a reference, so the result would be a copy of `a`.
+    [[nodiscard]] friend BitSet operator&(BitSet a, const BitSet& b) noexcept {
+        a &= b;
+        return a;
+    }
+    [[nodiscard]] friend BitSet operator|(BitSet a, const BitSet& b) noexcept {
+        a |= b;
+        return a;
+    }
+    [[nodiscard]] friend BitSet operator^(BitSet a, const BitSet& b) noexcept {
+        a ^= b;
+        return a;
+    }
 
     // Whether some bit is set in both: "does the peer have a piece I do not?" is
     // `theirs.intersects(~mine)`, or without a copy, `!theirs.is_subset_of(mine)`.

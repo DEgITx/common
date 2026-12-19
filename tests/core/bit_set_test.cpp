@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace degitx {
@@ -138,6 +139,20 @@ TEST(BitSetTest, SetOperations) {
     EXPECT_NE(a, b);
     EXPECT_EQ(a, BitSet(a));
     EXPECT_NE(BitSet(3), BitSet(4)); // same bits, different sizes
+}
+
+// The result of a binary operator takes over the left operand's words: no second allocation.
+TEST(BitSetTest, BinaryOperatorsDoNotCopyTheLeftOperand) {
+    const BitSet mask(130, true);
+    const auto keeps_memory = [&mask](auto operation) {
+        BitSet bits(130, true);
+        const BitSet::Word* const words = bits.words().data();
+        const BitSet result = operation(std::move(bits), mask);
+        return result.words().data() == words;
+    };
+    EXPECT_TRUE(keeps_memory([](BitSet a, const BitSet& b) { return std::move(a) & b; }));
+    EXPECT_TRUE(keeps_memory([](BitSet a, const BitSet& b) { return std::move(a) | b; }));
+    EXPECT_TRUE(keeps_memory([](BitSet a, const BitSet& b) { return std::move(a) ^ b; }));
 }
 
 TEST(BitSetTest, WireFormMsbFirstIsTheBitTorrentBitfield) {

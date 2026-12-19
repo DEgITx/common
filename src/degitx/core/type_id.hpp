@@ -67,23 +67,23 @@ template <class T>
 // The part of the signature that names T.
 template <class T>
 [[nodiscard]] constexpr std::string_view raw() noexcept {
-    constexpr std::string_view sig = signature<T>();
+    constexpr std::string_view kSignature = signature<T>();
 #if defined(__clang__) || defined(__GNUC__)
     // Clang: "... signature() [T = int]"; GCC: "... signature() [with T = int; ...]".
-    constexpr std::size_t marker = sig.find("T = ");
-    static_assert(marker != std::string_view::npos, "unexpected function signature format");
-    const std::string_view tail = sig.substr(marker + 4);
+    constexpr std::size_t kMarker = kSignature.find("T = ");
+    static_assert(kMarker != std::string_view::npos, "unexpected function signature format");
+    const std::string_view tail = kSignature.substr(kMarker + 4);
     const std::size_t semicolon = tail.find(';');
     const std::size_t bracket = tail.rfind(']');
     return tail.substr(0, semicolon < bracket ? semicolon : bracket);
 #else
     // MSVC: "class std::basic_string_view<...> __cdecl
     // degitx::detail::type_name::signature<int>(void)".
-    constexpr std::string_view marker = "signature<";
-    constexpr std::size_t begin = sig.find(marker);
-    static_assert(begin != std::string_view::npos, "unexpected function signature format");
-    const std::size_t end = sig.rfind('>');
-    return sig.substr(begin + marker.size(), end - begin - marker.size());
+    constexpr std::string_view kMarker = "signature<";
+    constexpr std::size_t kBegin = kSignature.find(kMarker);
+    static_assert(kBegin != std::string_view::npos, "unexpected function signature format");
+    const std::size_t end = kSignature.rfind('>');
+    return kSignature.substr(kBegin + kMarker.size(), end - kBegin - kMarker.size());
 #endif
 }
 
@@ -111,7 +111,7 @@ inline constexpr Respelling kRespellings[] = {
 // Normalizes `name` into `out` (or only counts when `out` is null): the same code measures and
 // writes, so the storage size cannot disagree with its contents.
 constexpr std::size_t normalize(std::string_view name, char* out) noexcept {
-    constexpr std::string_view dropped[] = {"struct ", "class ", "enum ", "union "};
+    constexpr std::string_view kDropped[] = {"struct ", "class ", "enum ", "union "};
     std::size_t written = 0;
     char previous = '\0'; // the last character written
     const auto emit = [&](char c) {
@@ -126,7 +126,7 @@ constexpr std::size_t normalize(std::string_view name, char* out) noexcept {
         const bool word_start = written == 0 || !is_identifier_char(previous);
         if (word_start && (i == 0 || !is_identifier_char(name[i - 1]))) {
             bool skipped = false;
-            for (const std::string_view keyword : dropped) {
+            for (const std::string_view keyword : kDropped) {
                 if (rest.starts_with(keyword)) {
                     i += keyword.size();
                     skipped = true;
@@ -175,8 +175,8 @@ struct Storage {
 
 template <class T>
 [[nodiscard]] constexpr auto make() noexcept {
-    constexpr std::size_t length = normalize(raw<T>(), nullptr);
-    Storage<length> storage;
+    constexpr std::size_t kLength = normalize(raw<T>(), nullptr);
+    Storage<kLength> storage;
     normalize(raw<T>(), &storage.text[0]);
     return storage;
 }
@@ -190,15 +190,15 @@ inline constexpr auto kStorage = make<T>();
 // standard library prints no defaults). Null-terminated, in static storage.
 template <class T>
 [[nodiscard]] constexpr std::string_view type_name() noexcept {
-    constexpr const auto& storage = detail::type_name::kStorage<T>;
-    return std::string_view(&storage.text[0], sizeof(storage.text) - 1);
+    constexpr const auto& kText = detail::type_name::kStorage<T>;
+    return std::string_view(&kText.text[0], sizeof(kText.text) - 1);
 }
 
 // The key of T: hash_bytes() of type_name<T>(), never zero.
 template <class T>
 [[nodiscard]] constexpr TypeId type_id() noexcept {
-    constexpr std::uint64_t hash = hash_bytes(type_name<T>());
-    return TypeId(hash != 0 ? hash : 1);
+    constexpr std::uint64_t kHash = hash_bytes(type_name<T>());
+    return TypeId(kHash != 0 ? kHash : 1);
 }
 
 template <>

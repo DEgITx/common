@@ -370,6 +370,7 @@ private:
         return static_cast<std::uint32_t>(generations_.size());
     }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): push_back never reallocates here, see below
     void release(std::uint32_t index) noexcept {
         std::destroy_at(values_.data() + index);
         --size_;

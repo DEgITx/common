@@ -79,9 +79,9 @@ alignas(kGroupWidth) inline constexpr Ctrl kEmptyGroup[kGroupWidth] = {
     kEmpty,    kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty, kEmpty,
 };
 
-// The slots of a group that match a condition: bit i << kShift is slot i (NEON gives one bit per
-// 4-bit nibble, kShift 2; SSE2 and SWAR one bit per slot). Iterable over slot indices.
-template <class Word, int kShift>
+// The slots of a group that match a condition: bit i << Shift is slot i (NEON gives one bit per
+// 4-bit nibble, Shift 2; SSE2 and SWAR one bit per slot). Iterable over slot indices.
+template <class Word, int Shift>
 class BasicBitMask {
 public:
     constexpr explicit BasicBitMask(Word bits) noexcept : bits_(bits) {}
@@ -93,12 +93,12 @@ public:
         // MSVC's std::countr_zero checks the CPU on every call (tzcnt or bsf); the mask is never
         // zero here, where bsf is exact. `index` is left uninitialized: an initializer becomes a
         // store to the stack in every probe.
-        static_assert(sizeof(Word) == 4 && kShift == 0);
+        static_assert(sizeof(Word) == 4 && Shift == 0);
         unsigned long index;
         _BitScanForward(&index, bits_);
         return index;
 #else
-        return static_cast<std::size_t>(std::countr_zero(bits_)) >> kShift;
+        return static_cast<std::size_t>(std::countr_zero(bits_)) >> Shift;
 #endif
     }
 
@@ -681,6 +681,8 @@ private:
               capacity(slot_count) {}
         Block(const Block&) = delete;
         Block& operator=(const Block&) = delete;
+        Block(Block&&) = delete;
+        Block& operator=(Block&&) = delete;
         ~Block() {
             if (memory != nullptr) {
                 deallocate_bytes(memory);
