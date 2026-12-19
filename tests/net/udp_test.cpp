@@ -301,6 +301,20 @@ TEST_P(UdpTest, MulticastReachesEverySocketThatJoined) {
     }
 }
 
+#if defined(__APPLE__)
+// Where this goes through options of its own. Not run elsewhere: it tells the network.
+TEST_P(UdpTest, JoinsAGroupOnTheInterfaceTheSystemPicks) {
+    const auto loop = make_loop();
+    UdpSocket socket =
+        UdpSocket::bind(*loop, {.ip = IpAddress::any(IpFamily::v4), .port = 0}).value();
+    const IpAddress group = IpAddress::v4(239, 255, 71, 13);
+    const Status joined = socket.join_group(group);
+    ASSERT_TRUE(joined.has_value()) << joined.error().message();
+    EXPECT_TRUE(socket.leave_group(group).has_value());
+    EXPECT_FALSE(socket.leave_group(group).has_value());
+}
+#endif
+
 TEST_P(UdpTest, OnlyAGroupOfTheSocketsFamilyIsJoined) {
     const auto loop = make_loop();
     UdpSocket socket = UdpSocket::bind(*loop, kLoopbackAnyPort).value();

@@ -127,6 +127,25 @@ void finish_receive(ReceiveSlot& slot, msghdr& message, std::size_t size) noexce
     return set_native(socket, group.is_v4() ? IPPROTO_IP : IPPROTO_IPV6, option, request, what);
 }
 
+#if defined(__APPLE__)
+// MCAST_JOIN_GROUP and MCAST_LEAVE_GROUP want an interface named there; leaving the choice to the
+// system takes the older options.
+[[nodiscard]] Status change_group_anywhere(SocketHandle socket, bool join, const IpAddress& group) {
+    const auto bytes = group.bytes();
+    if (group.is_v4()) {
+        ip_mreq request{};
+        std::memcpy(&request.imr_multiaddr, bytes.data(), bytes.size());
+        return set_native(
+            socket, IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, request,
+            join ? "setsockopt(IP_ADD_MEMBERSHIP)" : "setsockopt(IP_DROP_MEMBERSHIP)");
+    }
+    ipv6_mreq request{};
+    std::memcpy(&request.ipv6mr_multiaddr, bytes.data(), bytes.size());
+    return set_native(socket, IPPROTO_IPV6, join ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, request,
+                      join ? "setsockopt(IPV6_JOIN_GROUP)" : "setsockopt(IPV6_LEAVE_GROUP)");
+}
+#endif
+
 } // namespace
 
 Result<IoResult> send_to(SocketHandle socket, IpFamily family, ConstBuffer data,
@@ -319,11 +338,21 @@ Status enable_packet_info(SocketHandle socket, IpFamily family, bool /*dual_stac
 }
 
 Status join_group(SocketHandle socket, const IpAddress& group, std::uint32_t interface_index) {
+#if defined(__APPLE__)
+    if (interface_index == 0) {
+        return change_group_anywhere(socket, true, group);
+    }
+#endif
     return change_group(socket, MCAST_JOIN_GROUP, group, interface_index,
                         "setsockopt(MCAST_JOIN_GROUP)");
 }
 
 Status leave_group(SocketHandle socket, const IpAddress& group, std::uint32_t interface_index) {
+#if defined(__APPLE__)
+    if (interface_index == 0) {
+        return change_group_anywhere(socket, false, group);
+    }
+#endif
     return change_group(socket, MCAST_LEAVE_GROUP, group, interface_index,
                         "setsockopt(MCAST_LEAVE_GROUP)");
 }

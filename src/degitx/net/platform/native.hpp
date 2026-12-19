@@ -92,6 +92,9 @@ struct SockAddr {
     const auto bytes = address.ip.bytes();
     if (address.ip.is_v4()) {
         sockaddr_in in{};
+#if defined(__APPLE__)
+        in.sin_len = sizeof(in); // which the multicast options insist on
+#endif
         in.sin_family = AF_INET;
         in.sin_port = htons(address.port);
         std::memcpy(&in.sin_addr, bytes.data(), 4);
@@ -99,6 +102,9 @@ struct SockAddr {
         raw.length = static_cast<SockLen>(sizeof(in));
     } else {
         sockaddr_in6 in6{};
+#if defined(__APPLE__)
+        in6.sin6_len = sizeof(in6);
+#endif
         in6.sin6_family = AF_INET6;
         in6.sin6_port = htons(address.port);
         std::memcpy(&in6.sin6_addr, bytes.data(), 16);
