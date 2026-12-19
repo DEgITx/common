@@ -8,6 +8,9 @@
 //   timer_fire          per-timer cost of firing a batch of due timers;
 //   io_ping             one byte through one ready socket out of N registered: cost per event as
 //                       the registered set grows; reports_per_message must stay 1.00;
+//   end_of_turn         N callbacks in one iteration that each want one shared piece of work done
+//                       when the iteration ends (a batched flush): by one defer() per iteration
+//                       (defer:1), against calling it by hand after run_once() (defer:0);
 //   parallel_for        fork-join overhead of an almost empty loop;
 //   submit              tasks per second through the FIFO queue.
 //
@@ -49,32 +52,20 @@ std::unique_ptr<EventLoop> make_loop(Clock* clock = nullptr) {
 }
 
 // A loop running on its own thread until destroyed.
-class LoopThread {
-public:
-    LoopThread() : loop_(make_loop()), thread_([this] { static_cast<void>(loop_->run()); }) {}
-    LoopThread(const LoopThread&) = delete;
-    LoopThread& operator=(const LoopThread&) = delete;
-    LoopThread(LoopThread&&) = delete;
-    LoopThread& operator=(LoopThread&&) = delete;
-    ~LoopThread() {
-        loop_->stop();
-        thread_.join();
-    }
-    EventLoop& operator*() const noexcept { return *loop_; }
-    EventLoop* operator->() const noexcept { return loop_.get(); }
-
-private:
-    std::unique_ptr<EventLoop> loop_;
-    std::thread thread_;
-};
+std::unique_ptr<LoopThread> start_loop() {
+    std::unique_ptr<LoopThread> thread = *LoopThread::create();
+    static_cast<void>(thread->start());
+    return thread;
+}
 
 void BM_post_round_trip(benchmark::State& state) {
-    LoopThread loop;
+    const std::unique_ptr<LoopThread> thread = start_loop();
+    EventLoop& loop = thread->loop();
     std::atomic<std::uint64_t> done{0};
     std::uint64_t sent = 0;
     for (auto _ : state) {
         ++sent;
-        loop->post([&] { done.fetch_add(1, std::memory_order_release); });
+        loop.post([&] { done.fetch_add(1, std::memory_order_release); });
         while (done.load(std::memory_order_acquire) != sent) {
         }
     }
@@ -82,13 +73,14 @@ void BM_post_round_trip(benchmark::State& state) {
 BENCHMARK(BM_post_round_trip)->UseRealTime();
 
 void BM_post_throughput(benchmark::State& state) {
-    LoopThread loop;
+    const std::unique_ptr<LoopThread> thread = start_loop();
+    EventLoop& loop = thread->loop();
     std::atomic<std::uint64_t> done{0};
     constexpr std::uint64_t kBatch = 1000;
     std::uint64_t sent = 0;
     for (auto _ : state) {
         for (std::uint64_t i = 0; i < kBatch; ++i) {
-            loop->post([&] { done.fetch_add(1, std::memory_order_relaxed); });
+            loop.post([&] { done.fetch_add(1, std::memory_order_relaxed); });
         }
         sent += kBatch;
         while (done.load(std::memory_order_relaxed) != sent) {
@@ -169,6 +161,36 @@ void BM_io_ping(benchmark::State& state) {
 }
 // At most 400 pairs: 800 descriptors stay under the common 1024 limit of Linux CI runners.
 BENCHMARK(BM_io_ping)->Arg(1)->Arg(100)->Arg(400)->UseRealTime();
+
+void BM_end_of_turn(benchmark::State& state) {
+    auto loop = make_loop();
+    const bool use_defer = state.range(0) != 0;
+    const std::int64_t callbacks = state.range(1);
+    std::vector<std::int64_t> dirty;
+    std::int64_t flushed = 0;
+    const auto flush = [&] {
+        flushed += static_cast<std::int64_t>(dirty.size());
+        dirty.clear();
+    };
+    for (auto _ : state) {
+        for (std::int64_t i = 0; i < callbacks; ++i) {
+            loop->post([&, i] {
+                if (use_defer && dirty.empty()) {
+                    loop->defer([&flush] { flush(); });
+                }
+                dirty.push_back(i);
+            });
+        }
+        benchmark::DoNotOptimize(loop->run_once(0s));
+        if (!use_defer) {
+            flush();
+        }
+    }
+    if (flushed != state.iterations() * callbacks) {
+        state.SkipWithError("work left over");
+    }
+}
+BENCHMARK(BM_end_of_turn)->ArgNames({"defer", "callbacks"})->ArgsProduct({{0, 1}, {1, 64}});
 
 void BM_parallel_for(benchmark::State& state) {
     auto pool = *ThreadPool::create();

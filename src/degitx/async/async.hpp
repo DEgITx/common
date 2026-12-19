@@ -6,6 +6,7 @@
 #include <degitx/async/channel.hpp>
 #include <degitx/async/clock.hpp>
 #include <degitx/async/event_loop.hpp>
+#include <degitx/async/loop_thread.hpp>
 #include <degitx/async/offload.hpp>
 #include <degitx/async/readiness.hpp>
 #include <degitx/async/sleep.hpp>

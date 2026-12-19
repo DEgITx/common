@@ -15,13 +15,11 @@ static_assert(Stream<TcpSocket>);
 namespace detail {
 
 Result<OwnedSocket> OwnedSocket::create(async::EventLoop& loop, async::SocketHandle socket) {
-    Result<async::Readiness> readiness = async::Readiness::create(loop, socket);
-    if (!readiness) {
-        close_socket(socket);
-        return std::move(readiness).error();
+    DEGITX_ASSERT_MSG(loop.in_loop_thread(), "socket created outside its loop thread");
+    if (socket == async::kInvalidSocket) {
+        return Error{Errc::invalid_argument, "not a socket"};
     }
     OwnedSocket owned;
-    owned.readiness_ = std::move(*readiness);
     owned.socket_ = socket;
     owned.loop_ = &loop;
     return owned;
@@ -30,10 +28,34 @@ Result<OwnedSocket> OwnedSocket::create(async::EventLoop& loop, async::SocketHan
 void OwnedSocket::close() noexcept {
     if (socket_ != async::kInvalidSocket) {
         // Unregister before closing: the OS may reuse the number at once.
+        watch_.reset();
         readiness_.reset();
         close_socket(std::exchange(socket_, async::kInvalidSocket));
         loop_ = nullptr;
     }
+}
+
+async::Readiness& OwnedSocket::readiness() {
+    DEGITX_CHECK_MSG(!watch_.active(), "a task waits on a socket that a callback watches");
+    if (!readiness_.active()) {
+        // Cannot fail: nothing is registered with the OS before the first wait.
+        readiness_ = async::Readiness::create(*loop_, socket_).value();
+    }
+    return readiness_;
+}
+
+Status OwnedSocket::watch(async::Interest interest, async::EventLoop::IoCallback callback) {
+    DEGITX_CHECK_MSG(is_open(), "watch on a closed socket");
+    // A registration with the OS outlives the watch or the wait that asked for it.
+    watch_.reset();
+    readiness_.reset();
+    DEGITX_TRY_ASSIGN(watch_, loop_->watch(socket_, interest, std::move(callback)));
+    return {};
+}
+
+Status OwnedSocket::set_interest(async::Interest interest) {
+    DEGITX_CHECK_MSG(watch_.active(), "set_interest on a socket without a watch");
+    return watch_.set_interest(interest);
 }
 
 } // namespace detail
@@ -47,6 +69,10 @@ namespace {
     return detail::OwnedSocket::create(loop, socket);
 }
 
+[[nodiscard]] Error connect_failed(const Address& address, Error error) {
+    return std::move(error).with_context(std::format("connecting to {}", address));
+}
+
 } // namespace
 
 // --- TcpSocket -------------------------------------------------------------------------------
@@ -56,30 +82,34 @@ Result<TcpSocket> TcpSocket::adopt(async::EventLoop& loop, async::SocketHandle s
     return TcpSocket(std::move(owned));
 }
 
-async::Task<Result<TcpSocket>> TcpSocket::connect(Address address) {
-    async::EventLoop& loop = co_await async::current_loop();
-    const auto failed = [&address](Error error) {
-        return std::move(error).with_context(std::format("connecting to {}", address));
-    };
+Result<TcpSocket> TcpSocket::start_connect(async::EventLoop& loop, const Address& address) {
     Result<detail::OwnedSocket> socket =
         open_owned(loop, address.ip.family(), detail::SocketKind::tcp);
     if (!socket) {
-        co_return failed(std::move(socket).error());
+        return connect_failed(address, std::move(socket).error());
     }
-    const Result<bool> connected = detail::connect_socket(socket->get(), address);
-    if (!connected) {
-        co_return failed(connected.error());
+    if (Status status = detail::connect_socket(socket->get(), address); !status) {
+        return connect_failed(address, std::move(status).error());
     }
-    if (!*connected) {
-        // Writable (or failed) when the handshake ends; SO_ERROR tells which.
-        if (Result<async::IoEvents> waited = co_await socket->readiness().writable(); !waited) {
-            co_return failed(std::move(waited).error());
-        }
-        if (Status status = detail::connect_error(socket->get()); !status) {
-            co_return failed(std::move(status).error());
-        }
+    return TcpSocket(std::move(*socket));
+}
+
+Status TcpSocket::finish_connect(async::IoEvents events) {
+    DEGITX_CHECK_MSG(is_open(), "finish_connect on a closed TcpSocket");
+    return detail::connect_result(socket_.get(), events);
+}
+
+async::Task<Result<TcpSocket>> TcpSocket::connect(Address address) {
+    async::EventLoop& loop = co_await async::current_loop();
+    DEGITX_CO_TRY_ASSIGN(TcpSocket socket, start_connect(loop, address));
+    const Result<async::IoEvents> events = co_await socket.socket_.readiness().writable();
+    if (!events) {
+        co_return connect_failed(address, events.error());
     }
-    co_return TcpSocket(std::move(*socket));
+    if (Status status = socket.finish_connect(*events); !status) {
+        co_return connect_failed(address, std::move(status).error());
+    }
+    co_return socket;
 }
 
 Result<IoResult> TcpSocket::try_read_some(MutableBuffer buffer) {
@@ -259,6 +289,11 @@ Status TcpSocket::set_receive_buffer_size(int bytes) {
 Status TcpSocket::set_send_buffer_size(int bytes) {
     DEGITX_CHECK_MSG(is_open(), "option of a closed TcpSocket");
     return detail::set_option(socket_.get(), detail::SocketOption::send_buffer, bytes);
+}
+
+Status TcpSocket::set_unsent_limit(int bytes) {
+    DEGITX_CHECK_MSG(is_open(), "option of a closed TcpSocket");
+    return detail::set_option(socket_.get(), detail::SocketOption::unsent_limit, bytes);
 }
 
 // --- TcpListener -----------------------------------------------------------------------------

@@ -382,9 +382,10 @@ using Status = Result<void>;
 - **Timers**: indexed d-ary heap with O(log n) true cancellation (no tombstone growth);
   the loop computes its poll timeout from the nearest deadline, rounded up (no busy-spin);
   the clock is injectable for deterministic tests.
-- **Callback API** (`watch`, `add_timer`, `post`) is public and stable: it is the migration
-  path for librats, which can run its reactors on a degitx loop before (or without) moving
-  to coroutines.
+- **Callback API** (`watch`, `add_timer`, `post`, and `watch` on the `net` sockets, ADR 0023) is
+  public and stable: librats runs its reactors on it, without coroutines on the data path.
+- **`LoopThread`** is a loop and its thread; `stop()` runs what was posted before it. Work for the
+  end of an iteration (batched writes) is one `defer` per iteration.
 - **Coroutines** (ADR 0007): `Task<T>` is lazy, move-only, single-awaiter, uses symmetric
   transfer. The promise carries the task's loop and stop token, inherited by awaited tasks. An
   awaiter always resumes on its own loop, also when the task it awaited moved elsewhere with

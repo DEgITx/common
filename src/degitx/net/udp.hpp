@@ -10,7 +10,8 @@
 //   // datagram.size bytes from datagram.from; datagram.truncated if it did not fit
 //
 // Like the TCP sockets: non-blocking, one loop, used from its thread; task operations are
-// cancellable, try_ operations never wait. One task may receive while another sends.
+// cancellable, try_ operations never wait. One task may receive while another sends. Callback
+// code uses watch() and the try_ operations.
 //
 // On Windows an ICMP "port unreachable" for an earlier datagram does not fail later receives
 // (SIO_UDP_CONNRESET is off), so every OS behaves the same.
@@ -65,6 +66,15 @@ public:
     [[nodiscard]] DEGITX_API async::Task<Result<Datagram>> receive_from(MutableBuffer buffer);
     // A pending datagram, nullopt if there is none.
     [[nodiscard]] DEGITX_API Result<std::optional<Datagram>> try_receive_from(MutableBuffer buffer);
+
+    // Callbacks instead of tasks: see TcpSocket::watch.
+    [[nodiscard]] Status watch(async::Interest interest, async::EventLoop::IoCallback callback) {
+        return socket_.watch(interest, std::move(callback));
+    }
+    [[nodiscard]] Status set_interest(async::Interest interest) {
+        return socket_.set_interest(interest);
+    }
+    void unwatch() noexcept { socket_.unwatch(); }
 
     [[nodiscard]] DEGITX_API Result<Address> local_address() const;
     [[nodiscard]] DEGITX_API Status set_receive_buffer_size(int bytes);

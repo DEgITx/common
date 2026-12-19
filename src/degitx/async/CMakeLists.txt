@@ -9,6 +9,8 @@ degitx_add_component(async
         detail/wait_queue.hpp
         event_loop.cpp
         event_loop.hpp
+        loop_thread.cpp
+        loop_thread.hpp
         offload.hpp
         platform/poller.hpp
         readiness.cpp

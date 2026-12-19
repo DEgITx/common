@@ -413,13 +413,15 @@ libdegitx adds for it. Split into steps that can land independently:
   triplets for iOS 16.3, CI builds both and runs the tests in a Simulator. Open: system roots on
   iOS (SecTrust verification), OpenSSL in the Simulator (needs a newer openssl port); librats ships an xcframework and a
   React Native module.
-- **13c async for a reactor** — what librats' transport reactor needs from `EventLoop` through the
-  callback API: a loop group (N loops on named threads, start / stop / join; generic, also for
-  dxdemon) if it stays small; a per-turn hook only if `defer` measures worse for librats'
-  dirty-flush batching. Benchmarks: librats' poller and transport suites against their baseline.
-- **13d net from callbacks** — callback use of `net` sockets without coroutines: non-blocking TCP
-  connect, and a callback watch that shares the socket's poller registration with its internal
-  `Readiness` (today a second `watch` on `native_handle()` would collide). ADR.
+- **13c async for a reactor** (done 2026-12-19, ADR 0023) — `LoopThread`: a loop on a named
+  thread, whose `stop()` runs what was posted before it. No group type: several loops are a vector
+  of these. No end-of-iteration hook: one `defer` per iteration costs about 10 ns. librats'
+  transport suites against their baseline run when its reactor moves (its step 2.4).
+- **13d net from callbacks** (done 2026-12-19, ADR 0023) — `watch` / `set_interest` / `unwatch` on
+  `TcpSocket`, `TcpListener` and `UdpSocket` (tasks and callbacks take turns on one
+  registration), `TcpSocket::start_connect` / `finish_connect`, `set_unsent_limit`
+  (`TCP_NOTSENT_LOWAT`). Fixed on the way: `TcpSocket::connect` could block the loop for about
+  10 ms on Windows.
 - **13e UDP** — batched I/O on `UdpSocket` from librats `core/udp_io` (`sendmmsg` / `recvmmsg`,
   `UDP_SEGMENT` / `UDP_GRO`, Windows USO / URO, per-socket fallback when the kernel refuses);
   multicast join / leave per interface (v4 and v6), multicast TTL and loop, `SO_REUSEPORT`,

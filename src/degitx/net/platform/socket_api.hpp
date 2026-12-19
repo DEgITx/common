@@ -5,6 +5,7 @@
 // inherited by child processes, and never raises SIGPIPE. Failures are OS errors (Error with
 // the native code); "would block" is IoResult::blocked() or kInvalidSocket from accept.
 
+#include <degitx/async/event_loop.hpp>
 #include <degitx/async/socket_handle.hpp>
 #include <degitx/core/result.hpp>
 #include <degitx/net/address.hpp>
@@ -35,6 +36,7 @@ enum class SocketOption : std::uint8_t {
     broadcast,         // SO_BROADCAST
     receive_buffer,    // SO_RCVBUF
     send_buffer,       // SO_SNDBUF
+    unsent_limit,      // TCP_NOTSENT_LOWAT (not on Windows)
     linger_reset,      // SO_LINGER {1, 0}: close() resets instead of a graceful shutdown
 };
 
@@ -46,11 +48,10 @@ void close_socket(SocketHandle socket) noexcept;
 
 [[nodiscard]] Status bind_socket(SocketHandle socket, const Address& address);
 [[nodiscard]] Status listen_socket(SocketHandle socket, int backlog);
-// True if connected at once, false if the connect is in progress (wait for writability, then
-// connect_error()).
-[[nodiscard]] Result<bool> connect_socket(SocketHandle socket, const Address& address);
-// The outcome of an in-progress connect.
-[[nodiscard]] Status connect_error(SocketHandle socket);
+// Starts connecting. The socket is writable when the attempt ends (at once if it already has);
+// then connect_result() tells how, from the events reported and the socket itself.
+[[nodiscard]] Status connect_socket(SocketHandle socket, const Address& address);
+[[nodiscard]] Status connect_result(SocketHandle socket, async::IoEvents events);
 // An accepted socket (non-blocking), or kInvalidSocket if none is pending.
 [[nodiscard]] Result<SocketHandle> accept_socket(SocketHandle listener);
 

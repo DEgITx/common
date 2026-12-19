@@ -94,6 +94,8 @@ struct OptionName {
         return {.level = SOL_SOCKET, .name = SO_RCVBUF};
     case SocketOption::send_buffer:
         return {.level = SOL_SOCKET, .name = SO_SNDBUF};
+    case SocketOption::unsent_limit:
+        return {.level = IPPROTO_TCP, .name = TCP_NOTSENT_LOWAT};
     case SocketOption::linger_reset:
         return {.level = SOL_SOCKET, .name = SO_LINGER};
     }
@@ -192,19 +194,17 @@ Status listen_socket(SocketHandle socket, int backlog) {
     return {};
 }
 
-Result<bool> connect_socket(SocketHandle socket, const Address& address) {
+Status connect_socket(SocketHandle socket, const Address& address) {
     const SockAddr raw = to_sockaddr(address);
-    if (::connect(native(socket), raw.get(), raw.length) == 0) {
-        return true;
-    }
     // EINTR: the connect goes on asynchronously, like EINPROGRESS.
-    if (errno == EINPROGRESS || errno == EINTR) {
-        return false;
+    if (::connect(native(socket), raw.get(), raw.length) == 0 || errno == EINPROGRESS ||
+        errno == EINTR) {
+        return {};
     }
     return os_error("connect");
 }
 
-Status connect_error(SocketHandle socket) {
+Status connect_result(SocketHandle socket, async::IoEvents /*events*/) {
     int error = 0;
     socklen_t length = sizeof(error);
     if (::getsockopt(native(socket), SOL_SOCKET, SO_ERROR, &error, &length) != 0) {

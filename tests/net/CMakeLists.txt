@@ -3,6 +3,7 @@ degitx_add_test(net
         address_test.cpp
         any_stream_test.cpp
         buffer_test.cpp
+        callback_test.cpp
         connect_test.cpp
         ip_address_test.cpp
         tcp_test.cpp

@@ -10,6 +10,7 @@ Design decisions: [ADR 0006](../adr/0006-event-loop.md) (loop),
 |---|---|
 | `event_loop.hpp` | `EventLoop`, `EventLoopOptions`, `Watch`, `Timer`, `Interest`, `IoEvents`, `kWaitForever` |
 | `clock.hpp` | `Clock`, `steady_clock()`, `ManualClock` |
+| `loop_thread.hpp` | `LoopThread`, `LoopThreadOptions` |
 | `thread_pool.hpp` | `ThreadPool`, `ThreadPoolOptions` |
 | `socket_handle.hpp` | `SocketHandle`, `kInvalidSocket` |
 | `task.hpp` | `Task<T>`, `sync_wait`, `current_loop`, `current_stop_token`, `yield`, `resume_on` |
@@ -73,12 +74,40 @@ DEGITX_TRY(loop->run());                        // until loop->stop(), from any 
     (eventfd, `EVFILT_USER`, `PostQueuedCompletionStatus`).
 - **`defer(task)`**: runs `task` after the current callbacks, before the next wait, with no system
   call. A task deferred from a deferred task runs in the next iteration, which then does not wait.
+  Work that one iteration's callbacks share (a batched flush) is one `defer` by the first of them:
+  about 10 ns.
 - **Destruction.** Every `Watch` and `Timer` must be gone first (`DEGITX_CHECK`). Tasks still
   queued are destroyed without running.
 - Callbacks are `InplaceFunction` (48 bytes of captures, no allocation); larger state goes behind
   a pointer.
 
+## LoopThread
+
+A loop on a thread of its own:
+
+```cpp
+DEGITX_TRY_ASSIGN(std::unique_ptr<async::LoopThread> network,
+                  async::LoopThread::create({.name = "network"}));
+DEGITX_TRY_ASSIGN(listener_, net::TcpListener::listen(network->loop(), address));
+DEGITX_TRY(network->start());
+network->loop().post([this] { ... });           // from any thread
+DEGITX_TRY(network->stop());                    // runs what was posted before, then joins
+listener_.close();                              // the loop is the owner's again
+```
+
+- Before `start()` and after `stop()` the loop belongs to the owner, who sets up and tears down
+  watches, timers and sockets directly. In between only `post()` reaches it.
+- `stop()` runs every task posted before it, so a last `post` is the place for cleaning up on the
+  loop thread. It returns the error if the loop ended early because waiting for events failed.
+  Calling it on the loop's own thread is a `DEGITX_CHECK`.
+- It can be started again. The destructor stops it.
+- Several loops are a `std::vector<std::unique_ptr<LoopThread>>`.
+
 ## Watching sockets
+
+The sockets of [net](net.md) have their own `watch()`, which takes care of the order of closing.
+This is the layer below.
+
 
 - `watch(socket, interest, callback)` registers a non-blocking socket and returns a move-only
   `Watch`. Destroy or `reset()` the watch **before closing the socket**.

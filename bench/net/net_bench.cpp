@@ -10,6 +10,8 @@
 //   tcp_ping            32 bytes each way between two TcpSockets over loopback per item:
 //                       round-trip latency through the coroutine API (compare with the async
 //                       benchmark readiness_ping, the same without TcpSocket);
+//   tcp_ping_callback   the same from callbacks (watch and the try_ operations);
+//   tcp_connect         one connection over loopback, set up and closed; max_ms is the slowest;
 //   tcp_stream          bulk transfer over loopback (write_all 64 KiB / read_some into a
 //                       ReceiveBuffer): throughput.
 
@@ -18,7 +20,9 @@
 
 #include <benchmark/benchmark.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -181,6 +185,61 @@ void BM_tcp_ping(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * kRounds);
 }
 BENCHMARK(BM_tcp_ping)->UseRealTime();
+
+void BM_tcp_ping_callback(benchmark::State& state) {
+    const auto loop = make_loop();
+    auto [a, b] = connected_pair(*loop);
+    std::int64_t rounds = 0;
+    bool failed = false;
+    // Reads a message and sends it back; messages this small come and go whole.
+    const auto bounce = [&failed](TcpSocket& socket) {
+        std::array<std::byte, 32> buffer{};
+        const Result<IoResult> read = socket.try_read_some(buffer);
+        if (!read || read->would_block || !socket.try_write_some(buffer)) {
+            failed = true;
+        }
+    };
+    static_cast<void>(b.watch(async::Interest::read, [&](async::IoEvents) { bounce(b); }));
+    static_cast<void>(a.watch(async::Interest::read, [&](async::IoEvents) {
+        ++rounds;
+        bounce(a);
+    }));
+    const std::array<std::byte, 32> first{};
+    static_cast<void>(a.try_write_some(first));
+    for (auto _ : state) {
+        const std::int64_t target = rounds + 1;
+        while (rounds < target && !failed) {
+            benchmark::DoNotOptimize(loop->run_once());
+        }
+        if (failed) {
+            state.SkipWithError("socket error");
+            break;
+        }
+    }
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_tcp_ping_callback)->UseRealTime();
+
+void BM_tcp_connect(benchmark::State& state) {
+    const auto loop = make_loop();
+    TcpListener listener =
+        TcpListener::listen(*loop, Address{IpAddress::loopback(IpFamily::v4), 0}).value();
+    const Address target = listener.local_address().value();
+    std::chrono::duration<double, std::milli> slowest{0};
+    for (auto _ : state) {
+        const auto start = std::chrono::steady_clock::now();
+        auto [client, server] =
+            async::sync_wait(*loop, async::when_all(TcpSocket::connect(target), listener.accept()));
+        if (!client || !server) {
+            state.SkipWithError("socket error");
+            break;
+        }
+        slowest = std::max<decltype(slowest)>(slowest, std::chrono::steady_clock::now() - start);
+        client->close_with_reset(); // no TIME_WAIT: the ports must last
+    }
+    state.counters["max_ms"] = slowest.count();
+}
+BENCHMARK(BM_tcp_connect)->UseRealTime()->Unit(benchmark::kMicrosecond);
 
 constexpr std::size_t kStreamBytes = std::size_t{64} * 1024 * 1024;
 

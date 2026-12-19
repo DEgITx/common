@@ -10,11 +10,18 @@
 //   DEGITX_CO_TRY(co_await socket.write_all("ping"));
 //   DEGITX_CO_TRY_ASSIGN(std::size_t n, co_await socket.read_some(buffer));   // 0: end of stream
 //
+//   // The same from callbacks:
+//   DEGITX_TRY_ASSIGN(socket_, net::TcpSocket::start_connect(loop, address));
+//   DEGITX_TRY(socket_.watch(async::Interest::write, [this](async::IoEvents events) {
+//       if (Status connected = socket_.finish_connect(events); !connected) { ... }
+//       ... socket_.watch(async::Interest::read, ...) and try_read_some() from there
+//   }));
+//
 // Sockets are non-blocking, belong to one event loop (the loop of the task that connected or of
 // the listener) and are used from that loop's thread only. The task operations wait through
 // async::Readiness, so they are cancellable (Errc::cancelled) and take a time limit with
-// async::with_timeout; the try_ operations never wait and suit callback code. One task may read
-// while another writes; two reads (or two writes) at once are a checked failure.
+// async::with_timeout. One task may read while another writes; two reads (or two writes) at once
+// are a checked failure. Callback code uses watch() and the try_ operations, which never wait.
 //
 // Operations that return a Task refer to the socket and to the buffers passed: both must outlive
 // the task (await it at once). An operation that fails or is cancelled part-way has transferred
@@ -50,8 +57,8 @@ public:
     // Not open.
     TcpSocket() noexcept = default;
 
-    // Takes a connected socket (made non-blocking) and prepares waits on `loop`. The socket is
-    // closed if this fails.
+    // Takes a connected, non-blocking socket for use on `loop`. Errc::invalid_argument for
+    // kInvalidSocket.
     [[nodiscard]] DEGITX_API static Result<TcpSocket> adopt(async::EventLoop& loop,
                                                             async::SocketHandle socket);
 
@@ -59,6 +66,14 @@ public:
     // unreachable host otherwise takes the OS's connect timeout, minutes on some systems). To
     // connect by name or to several addresses, use net::connect().
     [[nodiscard]] DEGITX_API static async::Task<Result<TcpSocket>> connect(Address address);
+
+    // Starts connecting to `address` and returns at once, for callback code. The socket becomes
+    // writable when the attempt ends: watch it for Interest::write, then call finish_connect().
+    // Nothing else bounds the attempt; closing the socket gives it up.
+    [[nodiscard]] DEGITX_API static Result<TcpSocket> start_connect(async::EventLoop& loop,
+                                                                    const Address& address);
+    // How the attempt ended: success, or why it failed. `events`: what the watch reported.
+    [[nodiscard]] DEGITX_API Status finish_connect(async::IoEvents events);
 
     [[nodiscard]] bool is_open() const noexcept { return socket_.is_open(); }
     [[nodiscard]] async::SocketHandle native_handle() const noexcept { return socket_.get(); }
@@ -94,6 +109,22 @@ public:
     [[nodiscard]] DEGITX_API Result<IoResult>
     try_write_vectored(std::span<const ConstBuffer> buffers);
 
+    // --- Callbacks ------------------------------------------------------------------------
+
+    // Calls `callback` while the socket is ready for `interest`, instead of tasks waiting for it
+    // (EventLoop::watch; use the try_ operations in the callback). The socket owns the watch:
+    // it moves with the socket and ends with unwatch(), close() or destruction, which the
+    // callback may do itself. Watching again replaces the callback. Until unwatch() no task may
+    // wait on the socket, and none may be waiting now (DEGITX_CHECK).
+    [[nodiscard]] Status watch(async::Interest interest, async::EventLoop::IoCallback callback) {
+        return socket_.watch(interest, std::move(callback));
+    }
+    // Changes what the callback waits for; Interest::none pauses it. The socket must be watched.
+    [[nodiscard]] Status set_interest(async::Interest interest) {
+        return socket_.set_interest(interest);
+    }
+    void unwatch() noexcept { socket_.unwatch(); }
+
     // --- Connection -----------------------------------------------------------------------
 
     // Ends the outgoing stream (the peer reads its end); reading goes on.
@@ -113,6 +144,10 @@ public:
     // SO_RCVBUF / SO_SNDBUF: the OS may round or cap the value.
     [[nodiscard]] DEGITX_API Status set_receive_buffer_size(int bytes);
     [[nodiscard]] DEGITX_API Status set_send_buffer_size(int bytes);
+    // TCP_NOTSENT_LOWAT: the socket takes more data (and is writable) only while it holds fewer
+    // than `bytes` not sent yet. What waits then waits in the caller's queue, where it can still
+    // be reordered or dropped. Nothing happens on Windows, which has no such option.
+    [[nodiscard]] DEGITX_API Status set_unsent_limit(int bytes);
 
 private:
     friend class TcpListener;
@@ -135,7 +170,7 @@ public:
     // Not open.
     TcpListener() noexcept = default;
 
-    // Binds `address` (port 0: any free port, see local_address()) and listens; waits run on
+    // Binds `address` (port 0: any free port, see local_address()) and listens, for use on
     // `loop`. On POSIX the address is reusable while old connections linger in TIME_WAIT; on
     // Windows it is bound exclusively. Errc::address_in_use if taken.
     [[nodiscard]] DEGITX_API static Result<TcpListener>
@@ -145,6 +180,15 @@ public:
     [[nodiscard]] DEGITX_API async::Task<Result<TcpSocket>> accept();
     // The next pending connection, nullopt if there is none.
     [[nodiscard]] DEGITX_API Result<std::optional<TcpSocket>> try_accept();
+
+    // Callbacks instead of tasks: see TcpSocket::watch.
+    [[nodiscard]] Status watch(async::Interest interest, async::EventLoop::IoCallback callback) {
+        return socket_.watch(interest, std::move(callback));
+    }
+    [[nodiscard]] Status set_interest(async::Interest interest) {
+        return socket_.set_interest(interest);
+    }
+    void unwatch() noexcept { socket_.unwatch(); }
 
     [[nodiscard]] DEGITX_API Result<Address> local_address() const;
 

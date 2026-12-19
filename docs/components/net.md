@@ -2,7 +2,8 @@
 
 IP addresses with and without a port, TCP and UDP sockets on the event loop, name resolution, Happy
 Eyeballs connect, receive and send buffers, and a token bucket.
-Design decisions: [ADR 0008](../adr/0008-networking.md). Runtime: [async](async.md).
+Design decisions: [ADR 0008](../adr/0008-networking.md),
+[ADR 0023](../adr/0023-sockets-from-callbacks.md) (callbacks). Runtime: [async](async.md).
 
 | Header | Contents |
 |---|---|
@@ -101,13 +102,34 @@ async::Task<Status> serve(async::EventLoop& loop) {
   `try_accept`, `try_send_to`, `try_receive_from`) never wait. They report `IoResult`
   (`would_block` or `bytes`), or an empty optional. Use them in callback code, or in a protocol
   layer that schedules its own waits.
+- **Callbacks** instead of tasks: `watch(interest, callback)` on `TcpSocket`, `TcpListener` and
+  `UdpSocket` calls back while the socket is ready.
+
+  ```cpp
+  DEGITX_TRY_ASSIGN(socket_, net::TcpSocket::start_connect(loop, address));
+  DEGITX_TRY(socket_.watch(async::Interest::write, [this](async::IoEvents events) {
+      if (Status connected = socket_.finish_connect(events); !connected) {
+          return give_up(connected.error());     // may close or destroy socket_
+      }
+      on_connected();                            // watches for read, uses try_read_some()
+  }));
+  ```
+
+  - The socket owns the watch: it moves with the socket and ends before the socket closes. The
+    callback may close or destroy its socket, or replace itself by watching again.
+  - `set_interest` changes what it waits for, `Interest::none` pauses it, `unwatch` ends it.
+    Reports are level-triggered, as in [async](async.md).
+  - Tasks and callbacks take turns on a socket. A task that waits on a watched socket, or a
+    `watch` while a task waits, is a `DEGITX_CHECK`.
+  - `start_connect` returns at once. Nothing but the OS bounds the attempt, so add a timer.
 - **Vectored writes** pass up to `kMaxIoBuffers` (64) buffers per call: `sendmsg` with `IOV_MAX`
   respected, `WSASend` on Windows. `write_all(SendBuffer&)` gathers at most 1 MiB per call.
 - **Closing**: `close` is a graceful close, and so is destruction. `close_with_reset`
   (`SO_LINGER` 0) makes the peer see `connection_reset`. `shutdown_write` ends the outgoing
   stream and reading goes on. No task may be waiting on a socket when it is closed.
 - **Options**: `set_no_delay`, `set_keep_alive`, `set_receive_buffer_size`,
-  `set_send_buffer_size`.
+  `set_send_buffer_size`, `set_unsent_limit` (`TCP_NOTSENT_LOWAT`: the kernel takes more data only
+  while it holds little that is unsent; not on Windows).
   - `ListenOptions`: `backlog` and `dual_stack`. `UdpOptions`: `dual_stack`, `broadcast` and
     `reuse_address` (POSIX only).
   - IPv6 sockets are IPv6-only unless `dual_stack` is set; peers of a dual-stack socket appear
@@ -124,6 +146,8 @@ async::Task<Status> serve(async::EventLoop& loop) {
 - Benchmarks (MSVC x64, loopback):
   - a 32-byte ping-pong through `TcpSocket` takes 14.6 µs per round trip (68 k/s), against
     13.9 µs for the bare `Readiness` benchmark in `async`;
+  - the same ping-pong from callbacks takes 13.4 µs;
+  - a connection is set up and closed in 88 µs;
   - bulk `write_all` / `read_some` runs at 4.3 GiB/s.
 
 ## Name resolution and connecting

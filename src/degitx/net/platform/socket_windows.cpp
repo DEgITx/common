@@ -56,6 +56,8 @@ struct OptionName {
         return {.level = SOL_SOCKET, .name = SO_RCVBUF};
     case SocketOption::send_buffer:
         return {.level = SOL_SOCKET, .name = SO_SNDBUF};
+    case SocketOption::unsent_limit:
+        return {.level = -1, .name = -1};
     case SocketOption::linger_reset:
         return {.level = SOL_SOCKET, .name = SO_LINGER};
     }
@@ -171,18 +173,22 @@ Status listen_socket(SocketHandle socket, int backlog) {
     return {};
 }
 
-Result<bool> connect_socket(SocketHandle socket, const Address& address) {
+Status connect_socket(SocketHandle socket, const Address& address) {
     const SockAddr raw = to_sockaddr(address);
-    if (::connect(native(socket), raw.get(), raw.length) == 0) {
-        return true;
-    }
-    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
-        return false;
+    if (::connect(native(socket), raw.get(), raw.length) == 0 ||
+        ::WSAGetLastError() == WSAEWOULDBLOCK) {
+        return {};
     }
     return os_error("connect");
 }
 
-Status connect_error(SocketHandle socket) {
+Status connect_result(SocketHandle socket, async::IoEvents events) {
+    // A failed connect is reported as an error, never as writable, so writable is the answer.
+    // SO_ERROR must not be asked then: the event comes a moment before Winsock has finished the
+    // connect on its side, and getsockopt could block the loop for about 10 ms.
+    if (events.writable()) {
+        return {};
+    }
     int error = 0;
     int length = sizeof(error);
     if (::getsockopt(native(socket), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error),
@@ -192,7 +198,7 @@ Status connect_error(SocketHandle socket) {
     if (error != 0) {
         return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("connect");
     }
-    return {};
+    return Error{Errc::connection_reset, "the connection ended as soon as it was made"};
 }
 
 Result<SocketHandle> accept_socket(SocketHandle listener) {

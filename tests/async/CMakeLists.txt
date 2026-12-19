@@ -4,6 +4,7 @@ degitx_add_test(async
         event_loop_test.cpp
         io_test.cpp
         loop_fixture.hpp
+        loop_thread_test.cpp
         offload_test.cpp
         readiness_test.cpp
         sockets.cpp

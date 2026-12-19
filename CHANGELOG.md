@@ -5,6 +5,13 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- Sockets and loops for callback code (ADR 0023), for librats' transport:
+  - `net`: `watch`, `set_interest` and `unwatch` on `TcpSocket`, `TcpListener` and `UdpSocket`;
+    `TcpSocket::start_connect` and `finish_connect`; `TcpSocket::set_unsent_limit`
+    (`TCP_NOTSENT_LOWAT`).
+  - `async`: `LoopThread`, an event loop on a thread of its own.
+  - Fixed: on Windows `TcpSocket::connect` could block its event loop for about 10 ms after the
+    connection was made.
 - `sys`: files, paths and the host, for librats, whose `util/fs` and `util/os` they replace.
   - `File`: `OpenMode::read_write`, `read_at`, `write_at`, `resize`, `adopt` (takes over an open
     handle).
