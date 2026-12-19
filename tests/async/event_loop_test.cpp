@@ -320,6 +320,37 @@ TEST_P(EventLoopTest, RealTimerSleepsUntilItsDeadline) {
     EXPECT_LE(iterations, 3);
 }
 
+// What held the loop up is reported, whether it was posted, deferred or a timer.
+TEST(EventLoopSlowCallbackTest, IsReportedWithHowLongItTook) {
+    static std::vector<Clock::Duration> slow;
+    slow.clear();
+    ManualClock clock;
+    auto loop = EventLoop::create({
+        .clock = &clock,
+        .on_slow_callback = [](Clock::Duration took) { slow.push_back(took); },
+        .slow_after = 10ms,
+    });
+    ASSERT_TRUE(loop.has_value());
+    (*loop)->post([&] { clock.advance(9ms); });
+    (*loop)->post([&] { clock.advance(10ms); });
+    (*loop)->defer([&] { clock.advance(20ms); });
+    const Timer timer = (*loop)->add_timer(0ms, [&] { clock.advance(30ms); });
+    ASSERT_EQ((*loop)->run_once(0s), 4U);
+    EXPECT_EQ(slow, (std::vector<Clock::Duration>{30ms, 10ms, 20ms}));
+}
+
+TEST(IoEventsTest, CombineToWhatEitherSays) {
+    constexpr IoEvents readable(IoEvents::kReadable);
+    constexpr IoEvents writable(IoEvents::kWritable);
+    static_assert((readable | writable) == IoEvents(IoEvents::kReadable | IoEvents::kWritable));
+    static_assert((readable | IoEvents()) == readable);
+    IoEvents events;
+    events |= writable;
+    events |= readable;
+    EXPECT_TRUE(events.readable() && events.writable());
+    EXPECT_FALSE(events.error() || events.hangup());
+}
+
 TEST(EventLoopDeathTest, DestroyedWithLiveHandles) {
     EXPECT_DEATH_IF_SUPPORTED(
         {

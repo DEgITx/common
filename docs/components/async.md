@@ -51,6 +51,8 @@ DEGITX_TRY(loop->run());                        // until loop->stop(), from any 
 - **Creating.** `EventLoop::create(options)` returns `std::unique_ptr<EventLoop>`; handles point
   at the loop, so it never moves.
   - Options: backend (`native` or `poll`), `clock`, and `max_events` per wait (256).
+  - `on_slow_callback` and `slow_after` (50 ms) find what blocks a loop, in development: the
+    function is told how long each callback or task ran that took that long or longer.
   - Errors: OS limits, and `Errc::unsupported` for `poll` on Windows.
 - **Running.**
   - `run()` iterates until `stop()`. A `stop()` before `run()` makes it return at once; each

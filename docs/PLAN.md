@@ -415,7 +415,8 @@ libdegitx adds for it. Split into steps that can land independently:
   React Native module.
 - **13c async for a reactor** (done 2026-12-19, ADR 0023) — `LoopThread`: a loop on a named
   thread, whose `stop()` runs what was posted before it. No group type: several loops are a vector
-  of these. No end-of-iteration hook: one `defer` per iteration costs about 10 ns. librats'
+  of these. No end-of-iteration hook: one `defer` per iteration costs about 10 ns.
+  `EventLoopOptions::on_slow_callback` reports a callback that blocks its loop. librats'
   transport suites against their baseline run when its reactor moves (its step 2.4).
 - **13d net from callbacks** (done 2026-12-19, ADR 0023) — `watch` / `set_interest` / `unwatch` on
   `TcpSocket`, `TcpListener` and `UdpSocket` (tasks and callbacks take turns on one

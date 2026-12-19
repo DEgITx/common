@@ -136,6 +136,8 @@ Result<std::unique_ptr<EventLoop>> EventLoop::create(const EventLoopOptions& opt
 EventLoop::EventLoop(PrivateTag /*tag*/, const EventLoopOptions& options,
                      std::unique_ptr<detail::Poller> poller)
     : clock_(options.clock != nullptr ? options.clock : &steady_clock()),
+      on_slow_callback_(options.on_slow_callback),
+      slow_after_(options.slow_after),
       poller_(std::move(poller)),
       events_(std::max<std::size_t>(options.max_events, 1)) {}
 
@@ -163,6 +165,20 @@ std::string_view EventLoop::backend_name() const noexcept {
 
 void EventLoop::assert_loop_thread() const noexcept {
     DEGITX_ASSERT_MSG(in_loop_thread(), "EventLoop used outside its loop thread");
+}
+
+template <class Callback, class... Args>
+void EventLoop::call(Callback& callback, Args... args) {
+    if (on_slow_callback_ == nullptr) {
+        callback(args...);
+        return;
+    }
+    const Clock::TimePoint start = clock_->now();
+    callback(args...);
+    const Clock::Duration took = clock_->now() - start;
+    if (took >= slow_after_) {
+        on_slow_callback_(took);
+    }
 }
 
 Status EventLoop::run() {
@@ -350,7 +366,7 @@ std::size_t EventLoop::dispatch_io(std::size_t count) {
             continue;
         }
         slot.running = true;
-        slot.callback(IoEvents(bits));
+        call(slot.callback, IoEvents(bits));
         slot.running = false; // deque element: still valid however many watches were added
         ++ran;
         if (slot.release_pending) {
@@ -435,7 +451,7 @@ std::size_t EventLoop::run_timers() {
         timer_heap_.pop();
         TimerSlot& slot = timers_[index];
         slot.running = true;
-        slot.callback();
+        call(slot.callback);
         slot.running = false;
         ++ran;
         if (slot.release_pending) {
@@ -457,7 +473,7 @@ std::size_t EventLoop::run_posted() {
     }
     const std::size_t count = running_tasks_.size();
     for (Task& task : running_tasks_) {
-        task();
+        call(task);
     }
     running_tasks_.clear();
     return count;
@@ -471,7 +487,7 @@ std::size_t EventLoop::run_deferred() {
     running_tasks_.swap(deferred_);
     const std::size_t count = running_tasks_.size();
     for (Task& task : running_tasks_) {
-        task();
+        call(task);
     }
     running_tasks_.clear();
     return count;

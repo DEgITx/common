@@ -95,6 +95,11 @@ public:
     [[nodiscard]] constexpr bool empty() const noexcept { return bits_ == 0; }
 
     friend constexpr bool operator==(IoEvents, IoEvents) noexcept = default;
+    // What either says.
+    friend constexpr IoEvents operator|(IoEvents a, IoEvents b) noexcept {
+        return IoEvents(static_cast<std::uint8_t>(a.bits_ | b.bits_));
+    }
+    constexpr IoEvents& operator|=(IoEvents other) noexcept { return *this = *this | other; }
 
 private:
     std::uint8_t bits_ = 0;
@@ -114,6 +119,11 @@ struct EventLoopOptions {
     Clock* clock = nullptr;
     // Readiness events taken from the OS per wait.
     std::size_t max_events = 256;
+    // Finds what blocks the loop, in development: called after a callback or task that ran for
+    // `slow_after` or longer, with how long that was. Everything else on the loop waited. Set, it
+    // costs two readings of the clock per callback. nullptr: nobody is told.
+    void (*on_slow_callback)(Clock::Duration took) = nullptr;
+    Clock::Duration slow_after = std::chrono::milliseconds(50);
 };
 
 class EventLoop;
@@ -297,10 +307,15 @@ private:
     [[nodiscard]] DEGITX_API std::chrono::nanoseconds
     wait_time(std::chrono::nanoseconds max_wait) const;
     DEGITX_API void assert_loop_thread() const noexcept;
+    // Runs a callback or task, and reports it if it was slow.
+    template <class Callback, class... Args>
+    void call(Callback& callback, Args... args);
     // Makes the calling thread the loop thread; false if it already was.
     [[nodiscard]] DEGITX_API bool claim_thread() noexcept;
 
     Clock* clock_;
+    void (*on_slow_callback_)(Clock::Duration took);
+    Clock::Duration slow_after_;
     std::unique_ptr<detail::Poller> poller_;
 
     // Loop-thread state. Slots live in deques: callbacks may add slots while another slot's
