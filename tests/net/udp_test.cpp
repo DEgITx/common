@@ -272,8 +272,9 @@ TEST_P(UdpTest, MulticastReachesEverySocketThatJoined) {
         ASSERT_TRUE(sender.set_multicast_loopback(true).has_value());
         const Result<IoResult> sent =
             sender.try_send_to(bytes("all"), {.ip = group, .port = any.port});
-        if (family == IpFamily::v6 && !sent && sent.error() == Errc::network_unreachable) {
-            continue; // no route for IPv6 multicast over loopback: Android has none
+        if (family == IpFamily::v6 && !sent &&
+            (sent.error() == Errc::network_unreachable || sent.error() == Errc::host_unreachable)) {
+            continue; // no route for IPv6 multicast over loopback: on Android, on some macOS
         }
         ASSERT_TRUE(sent.has_value()) << sent.error().message();
         std::array<std::byte, 16> buffer{};
