@@ -359,7 +359,7 @@ TEST_P(TcpTest, Ipv6Loopback) {
     EXPECT_EQ(echoed.value(), "six");
 }
 
-TEST_P(TcpTest, DualStackListenerSeesMappedPeers) {
+TEST_P(TcpTest, DualStackListenerSeesIpv4Peers) {
     const auto loop = make_loop();
     Result<TcpListener> listener = listen_v6(*loop, IpAddress::any(IpFamily::v6), true);
     if (!listener) {
@@ -376,8 +376,7 @@ TEST_P(TcpTest, DualStackListenerSeesMappedPeers) {
     };
     const Result<Address> peer = async::sync_wait(*loop, scenario(&*listener, port));
     ASSERT_TRUE(peer.has_value()) << peer.error().message();
-    EXPECT_TRUE(peer->ip.is_v4_mapped()) << peer->to_string();
-    EXPECT_EQ(peer->ip.unmapped(), IpAddress::loopback(IpFamily::v4));
+    EXPECT_EQ(peer->ip, IpAddress::loopback(IpFamily::v4));
 }
 
 TEST(TcpDeathTest, ClosedSocketsAreChecked) {

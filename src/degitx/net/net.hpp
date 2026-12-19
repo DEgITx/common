@@ -16,3 +16,4 @@
 #include <degitx/net/tcp.hpp>
 #include <degitx/net/token_bucket.hpp>
 #include <degitx/net/udp.hpp>
+#include <degitx/net/udp_batch.hpp>

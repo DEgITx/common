@@ -422,11 +422,13 @@ libdegitx adds for it. Split into steps that can land independently:
   registration), `TcpSocket::start_connect` / `finish_connect`, `set_unsent_limit`
   (`TCP_NOTSENT_LOWAT`). Fixed on the way: `TcpSocket::connect` could block the loop for about
   10 ms on Windows.
-- **13e UDP** — batched I/O on `UdpSocket` from librats `core/udp_io` (`sendmmsg` / `recvmmsg`,
-  `UDP_SEGMENT` / `UDP_GRO`, Windows USO / URO, per-socket fallback when the kernel refuses);
-  multicast join / leave per interface (v4 and v6), multicast TTL and loop, `SO_REUSEPORT`,
-  `IP_PKTINFO` / `IPV6_RECVPKTINFO`. Benchmarks: datagrams/s and bytes/s on loopback, batch vs
-  single.
+- **13e UDP** (done 2026-12-19, ADR 0024) — `UdpSendBatch` / `UdpReceiveBatch` (`sendmmsg` /
+  `recvmmsg`, `UDP_SEGMENT` / `UDP_GRO`, Windows USO / URO, single datagrams where the kernel
+  refuses); multicast join / leave per interface (v4 and v6), outgoing interface, hops and
+  loopback; `share_port` (`SO_REUSEADDR` and `SO_REUSEPORT`); `packet_info` (`IP_PKTINFO`). With
+  offload a datagram costs 0.15 µs instead of 2.5 µs on Windows and 2.8 instead of 6.1 µs on a
+  phone. Fixed on the way: an IPv4 peer of a dual-stack socket has an IPv4 address; a UDP port is
+  exclusive on Windows; Linux sockets hear only the groups they joined.
 - **13f interface monitor** — `net::InterfaceMonitor` on an `EventLoop`: netlink (Linux,
   Android), `PF_ROUTE` (macOS, iOS, BSD), `NotifyIpInterfaceChange` (Windows); debounced change
   callback plus the `network_interfaces()` snapshot.
@@ -604,7 +606,7 @@ Source: L = librats, ii, dx, "new" = written from scratch. Reference code is alw
 `Event`, `Semaphore`, `Mutex`, `Channel<T>`, `Readiness` (new); `ThreadPool`, `offload` (ii + new).
 
 **net / crypto / tls**: `net::IpAddress`, `Address`, `HostPort`/`split_host_port`, `TcpSocket`, `TcpListener`,
-`UdpSocket`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
+`UdpSocket`, `UdpSendBatch`, `UdpReceiveBatch`, `resolve`, `connect` (Happy Eyeballs), `IoResult`, `ReceiveBuffer`, `SendBuffer`, `TokenBucket` (L, dx),
 `Stream` concept, `network_interfaces` (new; ADR 0008), `AnyStream` (new; ADR 0014);
 `crypto::Sha1`, `Sha256`, `Sha512`, `Hmac<Hash>`, `HashFunction`, `hkdf_extract`, `hkdf_expand`, `hkdf`,
 `constant_time_equal`, `secure_zero` (new, from FIPS 180-4 / RFC 2104 / RFC 5869; ADR 0009);

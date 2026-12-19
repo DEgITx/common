@@ -31,24 +31,12 @@ constexpr int kSendFlags = 0;
 #define DEGITX_NET_HAS_SOCK_FLAGS 0
 #endif
 
-[[nodiscard]] NativeSocket native(SocketHandle socket) noexcept {
-    return static_cast<NativeSocket>(socket);
-}
-
 [[nodiscard]] SocketHandle handle(NativeSocket socket) noexcept {
     return static_cast<SocketHandle>(socket);
 }
 
-[[nodiscard]] bool would_block(int error) noexcept {
-#if EAGAIN == EWOULDBLOCK
-    return error == EAGAIN; // GCC -Wlogical-op rejects comparing with the same value twice
-#else
-    return error == EAGAIN || error == EWOULDBLOCK;
-#endif
-}
-
 [[nodiscard]] Error os_error(const char* what) {
-    return Error::from_errno(errno).with_context(what);
+    return socket_error(errno, what);
 }
 
 #if !DEGITX_NET_HAS_SOCK_FLAGS
@@ -71,6 +59,24 @@ constexpr int kSendFlags = 0;
 }
 #endif
 
+// On Linux a UDP socket bound to the wildcard address hears every group that any socket of the
+// host has joined, on any interface. After this it hears those it joined itself, as elsewhere.
+void hear_joined_groups_only([[maybe_unused]] NativeSocket socket,
+                             [[maybe_unused]] IpFamily family) noexcept {
+#if defined(__linux__)
+#if !defined(IPV6_MULTICAST_ALL)
+#define IPV6_MULTICAST_ALL 29
+#endif
+    const int off = 0;
+    if (family == IpFamily::v6) {
+        // Linux 4.20; not a failure before: such a kernel only delivers more than was asked for.
+        ::setsockopt(socket, IPPROTO_IPV6, IPV6_MULTICAST_ALL, &off, sizeof(off));
+    }
+    // An IPv6 socket has both: a dual-stack one receives IPv4 groups too.
+    ::setsockopt(socket, IPPROTO_IP, IP_MULTICAST_ALL, &off, sizeof(off));
+#endif
+}
+
 struct OptionName {
     int level;
     int name;
@@ -83,6 +89,7 @@ struct OptionName {
     case SocketOption::keep_alive:
         return {.level = SOL_SOCKET, .name = SO_KEEPALIVE};
     case SocketOption::reuse_address:
+    case SocketOption::share_port:
         return {.level = SOL_SOCKET, .name = SO_REUSEADDR};
     case SocketOption::exclusive_address:
         return {.level = -1, .name = -1}; // Windows only
@@ -96,6 +103,14 @@ struct OptionName {
         return {.level = SOL_SOCKET, .name = SO_SNDBUF};
     case SocketOption::unsent_limit:
         return {.level = IPPROTO_TCP, .name = TCP_NOTSENT_LOWAT};
+    case SocketOption::multicast_hops_v4:
+        return {.level = IPPROTO_IP, .name = IP_MULTICAST_TTL};
+    case SocketOption::multicast_hops_v6:
+        return {.level = IPPROTO_IPV6, .name = IPV6_MULTICAST_HOPS};
+    case SocketOption::multicast_loop_v4:
+        return {.level = IPPROTO_IP, .name = IP_MULTICAST_LOOP};
+    case SocketOption::multicast_loop_v6:
+        return {.level = IPPROTO_IPV6, .name = IPV6_MULTICAST_LOOP};
     case SocketOption::linger_reset:
         return {.level = SOL_SOCKET, .name = SO_LINGER};
     }
@@ -127,6 +142,9 @@ Result<SocketHandle> open_socket(IpFamily family, SocketKind kind) {
         return prepared.error();
     }
 #endif
+    if (kind == SocketKind::udp) {
+        hear_joined_groups_only(socket, family);
+    }
     return handle(socket);
 }
 
@@ -152,6 +170,12 @@ Status set_option(SocketHandle socket, SocketOption option, int value) {
     } else {
         result = ::setsockopt(native(socket), name.level, name.name, &value, sizeof(value));
     }
+#if defined(SO_REUSEPORT)
+    // BSD systems share a port only between sockets that set this one.
+    if (result == 0 && option == SocketOption::share_port) {
+        result = ::setsockopt(native(socket), SOL_SOCKET, SO_REUSEPORT, &value, sizeof(value));
+    }
+#endif
     if (result != 0) {
         return os_error("setsockopt");
     }
@@ -300,52 +324,6 @@ Result<IoResult> send_vectored(SocketHandle socket, std::span<const ConstBuffer>
         }
         if (errno != EINTR) {
             return os_error("sendmsg");
-        }
-    }
-}
-
-Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Address& to) {
-    const SockAddr raw = to_sockaddr(to);
-    while (true) {
-        const ssize_t sent =
-            ::sendto(native(socket), data.data(), data.size(), kSendFlags, raw.get(), raw.length);
-        if (sent >= 0) {
-            return IoResult::done(static_cast<std::size_t>(sent));
-        }
-        if (would_block(errno)) {
-            return IoResult::blocked();
-        }
-        if (errno != EINTR) {
-            return os_error("sendto");
-        }
-    }
-}
-
-Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Address& from,
-                              bool& truncated) {
-    SockAddr raw;
-    iovec vector{};
-    vector.iov_base = buffer.data();
-    vector.iov_len = buffer.size();
-    msghdr message{};
-    message.msg_name = &raw.storage;
-    message.msg_namelen = sizeof(raw.storage);
-    message.msg_iov = &vector;
-    message.msg_iovlen = 1;
-    while (true) {
-        const ssize_t received = ::recvmsg(native(socket), &message, 0);
-        if (received >= 0) {
-            truncated = (message.msg_flags & MSG_TRUNC) != 0;
-            // socklen_t is a signed int on 32-bit Android; the kernel never returns a negative one.
-            from = from_sockaddr(raw.get(), static_cast<std::size_t>(message.msg_namelen))
-                       .value_or(Address{});
-            return IoResult::done(static_cast<std::size_t>(received));
-        }
-        if (would_block(errno)) {
-            return IoResult::blocked();
-        }
-        if (errno != EINTR) {
-            return os_error("recvmsg");
         }
     }
 }

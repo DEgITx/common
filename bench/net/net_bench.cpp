@@ -13,7 +13,14 @@
 //   tcp_ping_callback   the same from callbacks (watch and the try_ operations);
 //   tcp_connect         one connection over loopback, set up and closed; max_ms is the slowest;
 //   tcp_stream          bulk transfer over loopback (write_all 64 KiB / read_some into a
-//                       ReceiveBuffer): throughput.
+//                       ReceiveBuffer): throughput;
+//   udp_single          datagrams of 1200 bytes over loopback, one call each (try_send_to and
+//                       try_receive_from): the baseline of the batches;
+//   udp_batch/0, /1     the same through a UdpSendBatch and a UdpReceiveBatch, without and with
+//                       UdpOptions::offload;
+//   udp_send_one/0, /1  a single small datagram sent alone, through try_send_to and through a
+//                       batch: what a batch costs where it saves nothing;
+//   udp_send_batch      filling a batch, the system calls left out (per datagram).
 
 #include <degitx/async/async.hpp>
 #include <degitx/net/net.hpp>
@@ -279,6 +286,101 @@ void BM_tcp_stream(benchmark::State& state) {
     state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(kStreamBytes));
 }
 BENCHMARK(BM_tcp_stream)->UseRealTime()->Unit(benchmark::kMillisecond);
+
+constexpr std::size_t kDatagram = 1200;
+constexpr std::int64_t kDatagrams = 48; // in flight at once: fits any receive buffer
+
+struct UdpPair {
+    std::unique_ptr<async::EventLoop> loop = make_loop();
+    UdpSocket sender;
+    UdpSocket receiver;
+    Address to;
+
+    explicit UdpPair(const UdpOptions& options) {
+        const Address any_port{.ip = IpAddress::loopback(IpFamily::v4), .port = 0};
+        sender = UdpSocket::bind(*loop, any_port, options).value();
+        receiver = UdpSocket::bind(*loop, any_port, options).value();
+        static_cast<void>(receiver.set_receive_buffer_size(1 << 20));
+        to = receiver.local_address().value();
+    }
+};
+
+void BM_udp_single(benchmark::State& state) {
+    UdpPair sockets({});
+    const std::array<std::byte, kDatagram> datagram{};
+    std::array<std::byte, 1500> buffer{};
+    for (auto _ : state) {
+        for (std::int64_t i = 0; i < kDatagrams; ++i) {
+            benchmark::DoNotOptimize(sockets.sender.try_send_to(datagram, sockets.to));
+        }
+        for (std::int64_t received = 0; received < kDatagrams;) {
+            if (sockets.receiver.try_receive_from(buffer).value()) {
+                ++received;
+            }
+        }
+    }
+    state.SetItemsProcessed(state.iterations() * kDatagrams);
+    state.SetBytesProcessed(state.iterations() * kDatagrams * static_cast<std::int64_t>(kDatagram));
+}
+BENCHMARK(BM_udp_single)->UseRealTime();
+
+void BM_udp_batch(benchmark::State& state) {
+    UdpPair sockets({.offload = state.range(0) != 0});
+    const std::array<std::byte, kDatagram> datagram{};
+    UdpSendBatch outgoing;
+    UdpReceiveBatch incoming(1500);
+    std::int64_t receives = 0;
+    for (auto _ : state) {
+        for (std::int64_t i = 0; i < kDatagrams; ++i) {
+            benchmark::DoNotOptimize(outgoing.add(datagram, sockets.to));
+        }
+        benchmark::DoNotOptimize(sockets.sender.try_send(outgoing));
+        for (std::int64_t received = 0; received < kDatagrams; ++receives) {
+            static_cast<void>(sockets.receiver.try_receive(incoming));
+            for (const BatchDatagram& each : incoming) {
+                benchmark::DoNotOptimize(each.data.data());
+                ++received;
+            }
+        }
+    }
+    state.SetItemsProcessed(state.iterations() * kDatagrams);
+    state.SetBytesProcessed(state.iterations() * kDatagrams * static_cast<std::int64_t>(kDatagram));
+    state.counters["receives"] =
+        benchmark::Counter(static_cast<double>(receives), benchmark::Counter::kAvgIterations);
+    state.counters["cut"] = sockets.sender.offload().segmented_send ? 1 : 0;
+    state.counters["merged"] = sockets.receiver.offload().merged_receive ? 1 : 0;
+}
+BENCHMARK(BM_udp_batch)->Arg(0)->Arg(1)->UseRealTime();
+
+void BM_udp_send_one(benchmark::State& state) {
+    UdpPair sockets({});
+    const std::array<std::byte, 40> datagram{};
+    UdpSendBatch batch;
+    const bool batched = state.range(0) != 0;
+    for (auto _ : state) {
+        if (batched) {
+            benchmark::DoNotOptimize(batch.add(datagram, sockets.to));
+            benchmark::DoNotOptimize(sockets.sender.try_send(batch));
+        } else {
+            benchmark::DoNotOptimize(sockets.sender.try_send_to(datagram, sockets.to));
+        }
+    }
+}
+BENCHMARK(BM_udp_send_one)->Arg(0)->Arg(1);
+
+void BM_udp_send_batch(benchmark::State& state) {
+    UdpSendBatch batch;
+    const Address to{.ip = IpAddress::loopback(IpFamily::v4), .port = 1000};
+    const std::array<std::byte, 64> datagram{};
+    for (auto _ : state) {
+        for (std::int64_t i = 0; i < kDatagrams; ++i) {
+            benchmark::DoNotOptimize(batch.add(datagram, to));
+        }
+        batch.clear();
+    }
+    state.SetItemsProcessed(state.iterations() * kDatagrams);
+}
+BENCHMARK(BM_udp_send_batch);
 
 } // namespace
 } // namespace degitx::net

@@ -160,7 +160,7 @@ private:
 struct ListenOptions {
     // Pending connections the OS queues before accept().
     int backlog = 128;
-    // For an IPv6 address: also accept IPv4 connections (peers appear IPv4-mapped). Off by
+    // For an IPv6 address: also accept IPv4 connections (peers have IPv4 addresses). Off by
     // default, the same on every OS.
     bool dual_stack = false;
 };

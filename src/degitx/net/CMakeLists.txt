@@ -27,15 +27,19 @@ degitx_add_component(net
         token_bucket.hpp
         udp.cpp
         udp.hpp
+        udp_batch.cpp
+        udp_batch.hpp
     WINDOWS_SOURCES
         platform/gateways_windows.cpp
         platform/interfaces_windows.cpp
         platform/resolve_windows.cpp
         platform/socket_windows.cpp
+        platform/udp_windows.cpp
     POSIX_SOURCES
         platform/interfaces_posix.cpp
         platform/resolve_posix.cpp
         platform/socket_posix.cpp
+        platform/udp_posix.cpp
     LINUX_SOURCES
         platform/gateways_linux.cpp
     APPLE_SOURCES

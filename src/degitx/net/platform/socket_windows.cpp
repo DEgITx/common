@@ -10,6 +10,9 @@
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
+#ifndef SIO_UDP_NETRESET
+#define SIO_UDP_NETRESET _WSAIOW(IOC_VENDOR, 15)
+#endif
 
 #include <algorithm>
 #include <array>
@@ -18,12 +21,8 @@
 namespace degitx::net::detail {
 namespace {
 
-[[nodiscard]] NativeSocket native(SocketHandle socket) noexcept {
-    return static_cast<NativeSocket>(socket);
-}
-
 [[nodiscard]] Error os_error(const char* what) {
-    return Error::from_win32(static_cast<std::uint32_t>(::WSAGetLastError())).with_context(what);
+    return socket_error(last_error(), what);
 }
 
 // Winsock takes int and ULONG lengths: a larger buffer is passed in part (the call reports how
@@ -44,12 +43,14 @@ struct OptionName {
     case SocketOption::keep_alive:
         return {.level = SOL_SOCKET, .name = SO_KEEPALIVE};
     case SocketOption::reuse_address:
-        // SO_REUSEADDR on Windows lets another socket steal the port: never used.
+        // Never: there SO_REUSEADDR shares the port, which is share_port.
         return {.level = -1, .name = -1};
     case SocketOption::exclusive_address:
         return {.level = SOL_SOCKET, .name = SO_EXCLUSIVEADDRUSE};
     case SocketOption::v6_only:
         return {.level = IPPROTO_IPV6, .name = IPV6_V6ONLY};
+    case SocketOption::share_port:
+        return {.level = SOL_SOCKET, .name = SO_REUSEADDR};
     case SocketOption::broadcast:
         return {.level = SOL_SOCKET, .name = SO_BROADCAST};
     case SocketOption::receive_buffer:
@@ -58,6 +59,14 @@ struct OptionName {
         return {.level = SOL_SOCKET, .name = SO_SNDBUF};
     case SocketOption::unsent_limit:
         return {.level = -1, .name = -1};
+    case SocketOption::multicast_hops_v4:
+        return {.level = IPPROTO_IP, .name = IP_MULTICAST_TTL};
+    case SocketOption::multicast_hops_v6:
+        return {.level = IPPROTO_IPV6, .name = IPV6_MULTICAST_HOPS};
+    case SocketOption::multicast_loop_v4:
+        return {.level = IPPROTO_IP, .name = IP_MULTICAST_LOOP};
+    case SocketOption::multicast_loop_v6:
+        return {.level = IPPROTO_IPV6, .name = IPV6_MULTICAST_LOOP};
     case SocketOption::linger_reset:
         return {.level = SOL_SOCKET, .name = SO_LINGER};
     }
@@ -95,12 +104,15 @@ Result<SocketHandle> open_socket(IpFamily family, SocketKind kind) {
         return error;
     }
     if (kind == SocketKind::udp) {
-        // An ICMP "port unreachable" for an earlier datagram would otherwise fail the next
-        // receive with WSAECONNRESET, which a datagram socket has no use for.
-        BOOL report = FALSE;
-        DWORD returned = 0;
-        ::WSAIoctl(socket, SIO_UDP_CONNRESET, &report, sizeof(report), nullptr, 0, &returned,
-                   nullptr, nullptr);
+        // An ICMP "port unreachable" or "time exceeded" for an earlier datagram would otherwise
+        // fail the next receive (WSAECONNRESET, WSAENETRESET), which a datagram socket has no
+        // use for.
+        for (const DWORD code : {SIO_UDP_CONNRESET, SIO_UDP_NETRESET}) {
+            BOOL report = FALSE;
+            DWORD returned = 0;
+            ::WSAIoctl(socket, code, &report, sizeof(report), nullptr, 0, &returned, nullptr,
+                       nullptr);
+        }
     }
     return static_cast<SocketHandle>(socket);
 }
@@ -274,43 +286,6 @@ Result<IoResult> send_vectored(SocketHandle socket, std::span<const ConstBuffer>
         return IoResult::blocked();
     }
     return os_error("WSASend");
-}
-
-Result<IoResult> send_to(SocketHandle socket, ConstBuffer data, const Address& to) {
-    const SockAddr raw = to_sockaddr(to);
-    const int sent = ::sendto(native(socket), reinterpret_cast<const char*>(data.data()),
-                              clamp_length(data.size()), 0, raw.get(), raw.length);
-    if (sent >= 0) {
-        return IoResult::done(static_cast<std::size_t>(sent));
-    }
-    if (::WSAGetLastError() == WSAEWOULDBLOCK) {
-        return IoResult::blocked();
-    }
-    return os_error("sendto");
-}
-
-Result<IoResult> receive_from(SocketHandle socket, MutableBuffer buffer, Address& from,
-                              bool& truncated) {
-    SockAddr raw;
-    raw.length = sizeof(raw.storage);
-    const int received = ::recvfrom(native(socket), reinterpret_cast<char*>(buffer.data()),
-                                    clamp_length(buffer.size()), 0, raw.get(), &raw.length);
-    truncated = false;
-    if (received >= 0) {
-        from = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length)).value_or(Address{});
-        return IoResult::done(static_cast<std::size_t>(received));
-    }
-    const int error = ::WSAGetLastError();
-    if (error == WSAEWOULDBLOCK) {
-        return IoResult::blocked();
-    }
-    if (error == WSAEMSGSIZE) {
-        // The buffer is full of the datagram's head; the tail is lost.
-        truncated = true;
-        from = from_sockaddr(raw.get(), static_cast<std::size_t>(raw.length)).value_or(Address{});
-        return IoResult::done(static_cast<std::size_t>(clamp_length(buffer.size())));
-    }
-    return Error::from_win32(static_cast<std::uint32_t>(error)).with_context("recvfrom");
 }
 
 Status shutdown_send(SocketHandle socket) {

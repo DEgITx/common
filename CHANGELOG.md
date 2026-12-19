@@ -5,6 +5,19 @@ Versions are `0.x` until the API settles; consumers pin commits.
 
 ## Unreleased
 
+- `net`: datagrams in bulk and multicast (ADR 0024), from librats' `core/udp_io` and for its mDNS.
+  - `UdpSendBatch`, `UdpReceiveBatch` with `UdpSocket::try_send` / `send` / `try_receive` /
+    `receive`: `sendmmsg` and `recvmmsg` on Linux, and with `UdpOptions::offload` `UDP_SEGMENT`,
+    `UDP_GRO` and Windows' USO and URO.
+  - `join_group` and `leave_group` per interface, `set_multicast_interface`, `set_multicast_hops`,
+    `set_multicast_loopback`; `UdpOptions::packet_info` (`Datagram::to`, `interface_index`).
+  - Breaking: `UdpOptions::reuse_address` is now `share_port`, works on Windows too and is ignored
+    for port 0. Migration: rename it.
+  - Breaking: an IPv4 peer of a dual-stack socket (UDP and TCP) has an IPv4 address, not
+    `::ffff:a.b.c.d`. Migration: drop the `unmapped()` calls on peer addresses; a dual-stack
+    `UdpSocket` takes IPv4 destinations as they are.
+  - A UDP port is exclusive on Windows unless it is shared on purpose, and on Linux a socket hears
+    only the multicast groups it joined itself.
 - Sockets and loops for callback code (ADR 0023), for librats' transport:
   - `net`: `watch`, `set_interest` and `unwatch` on `TcpSocket`, `TcpListener` and `UdpSocket`;
     `TcpSocket::start_connect` and `finish_connect`; `TcpSocket::set_unsent_limit`

@@ -1,7 +1,9 @@
 #pragma once
 
-// OS socket headers and the conversions between Address and sockaddr (private).
+// OS socket headers, the OS errors of socket calls, and the conversions between Address and
+// sockaddr (private).
 
+#include <degitx/async/socket_handle.hpp>
 #include <degitx/core/error.hpp>
 #include <degitx/net/address.hpp>
 
@@ -15,8 +17,13 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
+#if defined(__APPLE__) && !defined(__APPLE_USE_RFC_3542)
+#define __APPLE_USE_RFC_3542 // IPV6_RECVPKTINFO // NOLINT(bugprone-reserved-identifier)
+#endif
 #include <netinet/in.h>
 #include <sys/socket.h>
+
+#include <cerrno>
 #endif
 
 #include <array>
@@ -33,6 +40,37 @@ using SockLen = int;
 using NativeSocket = int;
 using SockLen = socklen_t;
 #endif
+
+[[nodiscard]] inline NativeSocket native(async::SocketHandle socket) noexcept {
+    return static_cast<NativeSocket>(socket);
+}
+
+// The error of the socket call that just failed.
+[[nodiscard]] inline int last_error() noexcept {
+#if defined(_WIN32)
+    return ::WSAGetLastError();
+#else
+    return errno;
+#endif
+}
+
+[[nodiscard]] inline bool would_block(int error) noexcept {
+#if defined(_WIN32)
+    return error == WSAEWOULDBLOCK;
+#elif EAGAIN == EWOULDBLOCK
+    return error == EAGAIN; // GCC -Wlogical-op rejects comparing with the same value twice
+#else
+    return error == EAGAIN || error == EWOULDBLOCK;
+#endif
+}
+
+[[nodiscard]] inline Error socket_error(int error, const char* what) {
+#if defined(_WIN32)
+    return Error::from_win32(static_cast<std::uint32_t>(error)).with_context(what);
+#else
+    return Error::from_errno(error).with_context(what);
+#endif
+}
 
 // sockaddr_storage with the length that is in use.
 struct SockAddr {
@@ -71,7 +109,26 @@ struct SockAddr {
     return raw;
 }
 
-// AF_INET or AF_INET6; nullopt for other families.
+// For a socket of `family`: an IPv6 socket takes an IPv4 address only as ::ffff:a.b.c.d.
+[[nodiscard]] inline SockAddr to_sockaddr(const Address& address, IpFamily family) noexcept {
+    if (family == IpFamily::v6 && address.ip.is_v4()) {
+        return to_sockaddr(Address{.ip = address.ip.to_v6(), .port = address.port});
+    }
+    return to_sockaddr(address);
+}
+
+[[nodiscard]] inline IpAddress from_native_v6(const std::array<std::uint8_t, 16>& bytes,
+                                              std::uint32_t scope_id) noexcept {
+    const IpAddress ip = IpAddress::v6(bytes);
+    if (ip.is_link_local() || ip.is_multicast()) {
+        return IpAddress::v6(bytes, scope_id);
+    }
+    return ip.unmapped();
+}
+
+// AF_INET or AF_INET6; nullopt for other families. One address has one value, whatever socket
+// reports it: an IPv4 peer of a dual-stack socket (::ffff:a.b.c.d) is an IPv4 address, and only
+// an address that means nothing without its zone carries one.
 [[nodiscard]] inline std::optional<Address> from_sockaddr(const sockaddr* raw,
                                                           std::size_t length) noexcept {
     if (raw == nullptr || length < sizeof(raw->sa_family)) {
@@ -90,7 +147,8 @@ struct SockAddr {
         std::memcpy(&in6, raw, sizeof(in6));
         std::array<std::uint8_t, 16> bytes{};
         std::memcpy(bytes.data(), &in6.sin6_addr, 16);
-        return Address{.ip = IpAddress::v6(bytes, in6.sin6_scope_id), .port = ntohs(in6.sin6_port)};
+        return Address{.ip = from_native_v6(bytes, in6.sin6_scope_id),
+                       .port = ntohs(in6.sin6_port)};
     }
     return std::nullopt;
 }

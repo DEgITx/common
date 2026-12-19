@@ -196,7 +196,7 @@ components listed in its "depends on" column. `core` depends on the standard lib
 | crypto | `degitx::crypto` | SHA-1/256/512 (hardware SHA where present), BLAKE2s/b, HMAC, HKDF, ChaCha20 (AVX2/SSE2/NEON), Poly1305, ChaCha20-Poly1305, X25519, constant-time compare, secure zero | core | — |
 | compress | `degitx::compress` | deflate/inflate/gzip, streaming, output limits | core | zlib (optional) |
 | async | `degitx::async` | event loop + pollers (epoll / kqueue / AFD), timers, `post`, callback API, `Task<T>`, `TaskScope`, cancellation & timeouts, async sync primitives, channels, `ThreadPool` | core, sys | — |
-| net | `degitx::net` | IP addresses with and without a port, TCP/UDP sockets, async socket ops, DNS, Happy Eyeballs connect, receive/send buffers, token bucket, `Stream` abstraction | core, sys, async | — |
+| net | `degitx::net` | IP addresses with and without a port, TCP/UDP sockets, async socket ops, UDP batches, multicast, DNS, Happy Eyeballs connect, receive/send buffers, token bucket, `Stream` abstraction | core, sys, async | — |
 | tls | `degitx::tls` | TLS client/server over `net::Stream`, system trust stores | net, crypto | OpenSSL (optional) |
 | http | `degitx::http` | incremental HTTP/1.1 parser, client (pool, redirects, gzip, conditional requests), server | net, url, [tls], [compress] | — |
 | ws | `degitx::ws` | WebSocket client/server (RFC 6455) | http, crypto, sys | — |

@@ -3,7 +3,9 @@
 IP addresses with and without a port, TCP and UDP sockets on the event loop, name resolution, Happy
 Eyeballs connect, receive and send buffers, and a token bucket.
 Design decisions: [ADR 0008](../adr/0008-networking.md),
-[ADR 0023](../adr/0023-sockets-from-callbacks.md) (callbacks). Runtime: [async](async.md).
+[ADR 0023](../adr/0023-sockets-from-callbacks.md) (callbacks),
+[ADR 0024](../adr/0024-udp-batches-and-multicast.md) (UDP batches, multicast). Runtime:
+[async](async.md).
 
 | Header | Contents |
 |---|---|
@@ -11,7 +13,8 @@ Design decisions: [ADR 0008](../adr/0008-networking.md),
 | `address.hpp` | `Address`, `HostPort`, `split_host_port` |
 | `io.hpp` | `ConstBuffer`, `MutableBuffer`, `IoResult`, `kMaxIoBuffers` |
 | `tcp.hpp` | `TcpSocket`, `TcpListener`, `ListenOptions` |
-| `udp.hpp` | `UdpSocket`, `UdpOptions`, `Datagram` |
+| `udp.hpp` | `UdpSocket`, `UdpOptions`, `Datagram`, `UdpOffload` |
+| `udp_batch.hpp` | `UdpSendBatch`, `UdpReceiveBatch`, `BatchDatagram`, `UdpSendResult` |
 | `resolve.hpp` | `resolve`, `resolve_blocking`, `ResolveOptions` |
 | `connect.hpp` | `connect` (Happy Eyeballs), `ConnectOptions` |
 | `stream.hpp` | the `Stream` concept (TCP now, TLS in stage 5c) |
@@ -130,14 +133,17 @@ async::Task<Status> serve(async::EventLoop& loop) {
 - **Options**: `set_no_delay`, `set_keep_alive`, `set_receive_buffer_size`,
   `set_send_buffer_size`, `set_unsent_limit` (`TCP_NOTSENT_LOWAT`: the kernel takes more data only
   while it holds little that is unsent; not on Windows).
-  - `ListenOptions`: `backlog` and `dual_stack`. `UdpOptions`: `dual_stack`, `broadcast` and
-    `reuse_address` (POSIX only).
-  - IPv6 sockets are IPv6-only unless `dual_stack` is set; peers of a dual-stack socket appear
-    IPv4-mapped.
+  - `ListenOptions`: `backlog` and `dual_stack`. `UdpOptions`: `dual_stack`, `broadcast`,
+    `share_port`, `packet_info` and `offload`.
+  - IPv6 sockets are IPv6-only unless `dual_stack` is set. An IPv4 peer of a dual-stack socket has
+    an IPv4 address, not `::ffff:a.b.c.d`, and a UDP one sends to IPv4 addresses as they are.
 - **The same behaviour on every OS** (ADR 0008):
   - sockets are non-blocking, close-on-exec and never raise `SIGPIPE`;
   - listeners rebind past `TIME_WAIT` on POSIX and are exclusive on Windows;
-  - Windows UDP ignores ICMP resets;
+  - a UDP port is exclusive unless `share_port` is set;
+  - a UDP socket receives only the multicast groups it joined (Linux would give it those of every
+    socket of the host; for IPv6 this needs Linux 4.20);
+  - Windows UDP ignores ICMP reports about earlier datagrams;
   - `WSAStartup` runs once, on first use.
 - **`UdpSocket::receive_from`** returns a `Datagram`: its size, its sender, and `truncated` if
   the buffer was too small (the tail is lost).
@@ -149,6 +155,73 @@ async::Task<Status> serve(async::EventLoop& loop) {
   - the same ping-pong from callbacks takes 13.4 µs;
   - a connection is set up and closed in 88 µs;
   - bulk `write_all` / `read_some` runs at 4.3 GiB/s.
+
+## UDP in bulk
+
+```cpp
+DEGITX_TRY_ASSIGN(socket_, net::UdpSocket::bind(loop, any, {.offload = true}));
+
+net::UdpReceiveBatch incoming(1500);             // members, reused for every read
+net::UdpSendBatch outgoing;
+
+while (socket_.try_receive(incoming).value_or(false)) {
+    for (const net::BatchDatagram& datagram : incoming) {
+        handle(datagram.data, datagram.from);    // adds its answers to `outgoing`
+    }
+}
+const net::UdpSendResult result = socket_.try_send(outgoing);
+if (result.would_block) {
+    outgoing.clear();                            // lost, as on the way; or keep it and send later
+}
+```
+
+- **`UdpSendBatch`** collects datagrams for any destinations: `add` copies one, `prepare` and
+  `commit` let it be written where it leaves from. It holds 256 KiB unless told otherwise, and says
+  when there is no room.
+- **`try_send`** sends them in order. What a destination refuses is dropped and counted (`refused`,
+  `error`); what the send buffer has no room for stays in the batch (`would_block`). The task
+  `send` waits until everything is out.
+- **`UdpReceiveBatch`** is a range of `BatchDatagram`: a `Datagram` with its `data`, which is
+  writable and valid until the next receive. Repeat `try_receive` until it says false.
+- **`UdpOptions::offload`** lets the kernel cut a run of datagrams (one destination, equal sizes, the
+  last may be shorter) and merge received ones. `UdpSocket::offload()` tells what the system has:
+  - Linux and Android: `UDP_SEGMENT` (4.18) and `UDP_GRO` (5.0);
+  - Windows: USO (Windows 10 2004) and URO (Windows 11);
+  - Apple: nothing, a batch is one call per datagram.
+  - Where the kernel refuses to cut, the datagrams go out singly; nothing is lost and nothing needs
+    to be done.
+  - Merged datagrams need a `UdpReceiveBatch`: `receive_from` on such a socket is a `DEGITX_CHECK`.
+- Benchmarks (48 datagrams of 1200 bytes over loopback, sent and received, per datagram):
+
+  | | Windows 11, x64 | Android 13, arm64 |
+  |---|---|---|
+  | `try_send_to`, `try_receive_from` | 2.5 µs | 6.1 µs |
+  | batch | 2.5 µs | 6.1 µs |
+  | batch with `offload` | 0.15 µs | 2.8 µs |
+
+## Multicast
+
+```cpp
+const net::UdpOptions options{.share_port = true, .packet_info = true};
+DEGITX_TRY_ASSIGN(net::UdpSocket socket, net::UdpSocket::bind(loop, any_v4_5353, options));
+DEGITX_TRY_ASSIGN(const auto interfaces, net::network_interfaces());
+for (const net::NetworkInterface& nic : interfaces) {
+    if (nic.up && nic.multicast) {
+        static_cast<void>(socket.join_group(group, nic.index));   // one may have no IPv4
+    }
+}
+```
+
+- Groups are joined per interface, by index; 0 lets the OS pick one. A socket serves one family, so
+  a service for IPv4 and IPv6 has two.
+- `packet_info` tells which interface a datagram came in on and which address it was sent to
+  (`Datagram::interface_index`, `to`). Answer on the same one with `set_multicast_interface`.
+- `share_port` lets several sockets have the port, as mDNS needs: the system's own service usually
+  holds it. All of them get every multicast datagram, but a unicast one goes to just one, so a port
+  that serves unicast must not be shared.
+- `set_multicast_hops` (1 by default: the local network), `set_multicast_loopback` (on by default:
+  sockets of the sending host hear it too; Windows asks the receiving socket, other systems the
+  sending one).
 
 ## Name resolution and connecting
 
